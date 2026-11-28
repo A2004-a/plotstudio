@@ -2,8 +2,8 @@
   const $ = id => document.getElementById(id);
   const esc = s => String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
   const num = v => { v = String(v==null?'':v).trim(); if(v==='') return undefined; const n = parseFloat(v); return Number.isFinite(n) ? n : undefined; };
-  const paperColor = () => { try{ return document.body.getAttribute('data-theme')==='dark' ? '#1e242c' : '#ffffff'; }catch(_){ return '#ffffff'; } };
-  const isDark = () => { try{ return document.body.getAttribute('data-theme')==='dark'; }catch(_){ return false; } };
+  const isDark = () => { try{ return window._psEffectiveDark ? window._psEffectiveDark() : (document.body.getAttribute('data-theme')==='dark'); }catch(_){ return false; } };
+  const paperColor = () => isDark() ? '#1e242c' : '#ffffff';
 
   window._psDetails = window._psDetails || {};
   window._psPlotGroup = window._psPlotGroup || {};

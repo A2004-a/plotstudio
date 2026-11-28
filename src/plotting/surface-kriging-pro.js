@@ -451,12 +451,15 @@
   }
 
   /* ---- SVG Renderers (Variogram, Publication Contour+Colorbar, Slice Profile) ---- */
-  function svgWrap(w, h, inner){
-    return '<svg viewBox="0 0 '+w+' '+h+'" xmlns="http://www.w3.org/2000/svg"><rect x="0" y="0" width="'+w+'" height="'+h+'" fill="#fff"/>'+inner+'</svg>';
+  function sfPal(d){ return d ? {bg:'#181e27',ink:'#e2e8f0',sub:'#94a3b8',border:'#64748b',iso:'rgba(241,245,249,0.52)',ptFill:'#0f172a',ptStroke:'#e2e8f0',curve:'#2dd4bf',dot:'#38bdf8'} : {bg:'#fff',ink:'#1e293b',sub:'#334155',border:'#1e293b',iso:'rgba(15,23,42,0.52)',ptFill:'#fff',ptStroke:'#0f172a',curve:'#0d9488',dot:'#0369a1'}; }
+  function svgWrap(w, h, inner, dark){
+    return '<svg viewBox="0 0 '+w+' '+h+'" width="'+w+'" height="'+h+'" xmlns="http://www.w3.org/2000/svg"><rect x="0" y="0" width="'+w+'" height="'+h+'" fill="'+(dark?'#181e27':'#fff')+'"/>'+inner+'</svg>';
   }
 
   function renderContourSvg(grid, opt){
     opt = opt || {};
+    const d = opt.dark !== undefined ? !!opt.dark : (document.body.getAttribute('data-theme')==='dark');
+    const T = sfPal(d);
     const W = 520, H = 266, pad = { l: 46, r: 78, t: 18, b: 34 };
     const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
     const { nx, ny, xGrid, yGrid, zMat, zMin, zMax } = grid;
@@ -485,14 +488,14 @@
         const segs = extractIsolines(grid, lev);
         let d = '';
         segs.forEach(([a, b]) => { d += 'M'+px(a[0]).toFixed(1)+','+py(a[1]).toFixed(1)+' L'+px(b[0]).toFixed(1)+','+py(b[1]).toFixed(1)+' '; });
-        if(d) out += '<path d="'+d+'" fill="none" stroke="rgba(15,23,42,0.52)" stroke-width="0.9"/>';
+        if(d) out += '<path d="'+d+'" fill="none" stroke="'+T.iso+'" stroke-width="0.9"/>';
       }
     }
 
     // Scattered sample points overlay
     if(opt.showPts !== false && grid.xs){
       for(let i = 0; i < grid.xs.length; i++){
-        out += '<circle cx="'+px(grid.xs[i]).toFixed(1)+'" cy="'+py(grid.ys[i]).toFixed(1)+'" r="2.6" fill="#fff" stroke="#0f172a" stroke-width="1"/>';
+        out += '<circle cx="'+px(grid.xs[i]).toFixed(1)+'" cy="'+py(grid.ys[i]).toFixed(1)+'" r="2.6" fill="'+T.ptFill+'" stroke="'+T.ptStroke+'" stroke-width="1"/>';
       }
     }
 
@@ -501,7 +504,7 @@
       out += '<line x1="'+px(opt.cut.x0).toFixed(1)+'" y1="'+py(opt.cut.y0).toFixed(1)+'" x2="'+px(opt.cut.x1).toFixed(1)+'" y2="'+py(opt.cut.y1).toFixed(1)+'" stroke="#f43f5e" stroke-width="2" stroke-dasharray="5,3"/>';
     }
 
-    out += '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="#1e293b"/>';
+    out += '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="'+T.border+'"/>';
 
     // Publication vertical Colorbar
     const cbX = pad.l + pw + 14, cbW = 14, cbH = ph, nSteps = 32;
@@ -510,16 +513,17 @@
       const cy = pad.t + (s / nSteps) * cbH;
       out += '<rect x="'+cbX+'" y="'+cy.toFixed(1)+'" width="'+cbW+'" height="'+(cbH/nSteps + 0.6).toFixed(1)+'" fill="'+sampleCmap(cmap, t)+'"/>';
     }
-    out += '<rect x="'+cbX+'" y="'+pad.t+'" width="'+cbW+'" height="'+cbH+'" fill="none" stroke="#1e293b"/>';
+    out += '<rect x="'+cbX+'" y="'+pad.t+'" width="'+cbW+'" height="'+cbH+'" fill="none" stroke="'+T.border+'"/>';
     for(let t = 0; t <= 4; t++){
       const f = t / 4, val = zMax - f * zSpan, yt = pad.t + f * cbH;
-      out += '<text x="'+(cbX+cbW+4)+'" y="'+(yt+3).toFixed(1)+'" font-size="8.8" fill="#334155">'+fmt(val, 2)+'</text>';
+      out += '<text x="'+(cbX+cbW+4)+'" y="'+(yt+3).toFixed(1)+'" font-size="8.8" fill="'+T.sub+'">'+fmt(val, 2)+'</text>';
     }
-    out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-7)+'" font-size="9.5" text-anchor="middle" fill="#334155">X ['+fmt(x0,2)+' .. '+fmt(xGrid[nx-1],2)+']  |  Y ['+fmt(y0,2)+' .. '+fmt(yGrid[ny-1],2)+']</text>';
-    return svgWrap(W, H, out);
+    out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-7)+'" font-size="9.5" text-anchor="middle" fill="'+T.sub+'">X ['+fmt(x0,2)+' .. '+fmt(xGrid[nx-1],2)+']  |  Y ['+fmt(y0,2)+' .. '+fmt(yGrid[ny-1],2)+']</text>';
+    return svgWrap(W, H, out, d);
   }
 
-  function renderVariogramSvg(grid, viewMode){
+  function renderVariogramSvg(grid, viewMode, opt){
+    const d = (opt && opt.dark !== undefined) ? !!opt.dark : (document.body.getAttribute('data-theme')==='dark'), T = sfPal(d);
     const W = 520, H = 266, pad = { l: 48, r: 18, t: 20, b: 36 };
     const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
     let out = '';
@@ -527,47 +531,48 @@
       const lo = Math.min(...grid.zs, ...grid.looPred), hi = Math.max(...grid.zs, ...grid.looPred);
       const sp = Math.max(1e-9, hi - lo);
       const px = v => pad.l + ((v - lo) / sp) * pw, py = v => pad.t + ph * (1 - (v - lo) / sp);
-      out += '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="#334155"/>';
+      out += '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="'+T.border+'"/>';
       out += '<line x1="'+pad.l+'" y1="'+(pad.t+ph)+'" x2="'+(pad.l+pw)+'" y2="'+pad.t+'" stroke="#dc2626" stroke-dasharray="4,3"/>';
       grid.zs.forEach((z, i) => {
-        out += '<circle cx="'+px(z).toFixed(1)+'" cy="'+py(grid.looPred[i]).toFixed(1)+'" r="3.4" fill="#0369a1" opacity="0.82"/>';
+        out += '<circle cx="'+px(z).toFixed(1)+'" cy="'+py(grid.looPred[i]).toFixed(1)+'" r="3.4" fill="'+T.dot+'" opacity="0.85"/>';
       });
-      out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="10" text-anchor="middle" fill="#334155">LOO Cross-Val (RMSE='+fmt(grid.looRmse,3)+', R\u00b2='+grid.looR2.toFixed(3)+')</text>';
-      return svgWrap(W, H, out);
+      out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="10" text-anchor="middle" fill="'+T.sub+'">LOO Cross-Val (RMSE='+fmt(grid.looRmse,3)+', R\u00b2='+grid.looR2.toFixed(3)+')</text>';
+      return svgWrap(W, H, out, d);
     }
     const v = grid.variogram;
     const hMax = Math.max(v.maxLag, ...v.bins.map(b => b.h)) * 1.05;
     const gMax = Math.max(grid.nugget + grid.psill, ...v.bins.map(b => b.gamma)) * 1.15;
     const px = h => pad.l + (h / hMax) * pw, py = g => pad.t + ph * (1 - g / gMax);
-    out += '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="#334155"/>';
+    out += '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="'+T.border+'"/>';
     let pts = '';
     for(let i = 0; i <= 50; i++){
       const h = (i / 50) * hMax;
       pts += (i ? ' ' : '') + px(h).toFixed(1) + ',' + py(variogramEval(grid.modelUsed, h, grid.nugget, grid.psill, grid.range)).toFixed(1);
     }
-    out += '<polyline fill="none" stroke="#0d9488" stroke-width="2" points="'+pts+'"/>';
+    out += '<polyline fill="none" stroke="'+T.curve+'" stroke-width="2" points="'+pts+'"/>';
     v.bins.forEach(b => {
-      out += '<circle cx="'+px(b.h).toFixed(1)+'" cy="'+py(b.gamma).toFixed(1)+'" r="4" fill="#0369a1"/>';
+      out += '<circle cx="'+px(b.h).toFixed(1)+'" cy="'+py(b.gamma).toFixed(1)+'" r="4" fill="'+T.dot+'"/>';
     });
-    out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="10" text-anchor="middle" fill="#334155">Lag Distance h ('+grid.modelUsed+' range='+fmt(grid.range,2)+')</text>';
-    out += '<text x="13" y="'+(pad.t+ph/2)+'" font-size="10" text-anchor="middle" fill="#334155" transform="rotate(-90 13 '+(pad.t+ph/2)+')">Semivariance gamma(h)</text>';
-    return svgWrap(W, H, out);
+    out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="10" text-anchor="middle" fill="'+T.sub+'">Lag Distance h ('+grid.modelUsed+' range='+fmt(grid.range,2)+')</text>';
+    out += '<text x="13" y="'+(pad.t+ph/2)+'" font-size="10" text-anchor="middle" fill="'+T.sub+'" transform="rotate(-90 13 '+(pad.t+ph/2)+')">Semivariance gamma(h)</text>';
+    return svgWrap(W, H, out, d);
   }
 
-  function renderSliceSvg(sl, baseZ){
+  function renderSliceSvg(sl, baseZ, opt){
+    const d = (opt && opt.dark !== undefined) ? !!opt.dark : (document.body.getAttribute('data-theme')==='dark'), T = sfPal(d);
     const W = 520, H = 266, pad = { l: 48, r: 18, t: 20, b: 36 };
     const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
     const lo = Math.min(sl.zMin, baseZ), hi = Math.max(sl.zMax, baseZ), sp = Math.max(1e-9, hi - lo);
     const px = s => pad.l + (s / Math.max(1e-9, sl.totalLen)) * pw;
     const py = z => pad.t + ph * (1 - (z - (lo - 0.08 * sp)) / (1.16 * sp));
-    let out = '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="#334155"/>';
+    let out = '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="'+T.border+'"/>';
     const yb = py(baseZ);
     out += '<line x1="'+pad.l+'" y1="'+yb.toFixed(1)+'" x2="'+(pad.l+pw)+'" y2="'+yb.toFixed(1)+'" stroke="#dc2626" stroke-dasharray="4,3"/>';
     const pts = sl.s.map((sv, i) => px(sv).toFixed(1) + ',' + py(sl.z[i]).toFixed(1)).join(' ');
-    out += '<polyline fill="none" stroke="#0369a1" stroke-width="2.2" points="'+pts+'"/>';
-    out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="10" text-anchor="middle" fill="#334155">Cross-Section Path Distance s (Area = '+fmt(sl.sliceArea,3)+')</text>';
-    out += '<text x="13" y="'+(pad.t+ph/2)+'" font-size="10" text-anchor="middle" fill="#334155" transform="rotate(-90 13 '+(pad.t+ph/2)+')">Z(s)</text>';
-    return svgWrap(W, H, out);
+    out += '<polyline fill="none" stroke="'+T.dot+'" stroke-width="2.2" points="'+pts+'"/>';
+    out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="10" text-anchor="middle" fill="'+T.sub+'">Cross-Section Path Distance s (Area = '+fmt(sl.sliceArea,3)+')</text>';
+    out += '<text x="13" y="'+(pad.t+ph/2)+'" font-size="10" text-anchor="middle" fill="'+T.sub+'" transform="rotate(-90 13 '+(pad.t+ph/2)+')">Z(s)</text>';
+    return svgWrap(W, H, out, d);
   }
 
   /* ---- Modal UI Construction ---- */
@@ -639,6 +644,7 @@
         '<div id="psSfFoot">' +
           '<span id="psSfStatus" class="ps-sf-status">Ready — choose XYZ columns and compute grid.</span>' +
           '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
+            '<button id="psSfDockBtn" type="button" class="btn">📌 Dock to Graph</button>' +
             '<button id="psSfSheetBtn" type="button" class="btn">\u2192 Write Slice / XYZ to Sheet</button>' +
             '<button id="psSfReportBtn" type="button" class="btn">Report Sheet</button>' +
           '</div>' +
@@ -770,6 +776,17 @@
     $('psSfSlRun').onclick = runSliceVol;
     $('psSfFlRun').onclick = runFilter2D;
 
+    $('psSfDockBtn').onclick = () => {
+      if(!lastGrid || !window.PSK || !window.PSK.dockSvg) return;
+      const cmap=$('psSfCmap').value, nLev=Number($('psSfLevs').value)||9, iso=$('psSfIso').value==='1', curTab=activeTab, vMode=gridSvgMode;
+      const fn = curTab==='slice' && lastSlice
+        ? ({dark}) => renderSliceSvg(lastSlice, Number($('psSfBaseZ').value)||0, {dark})
+        : (curTab==='grid' && vMode!=='contour')
+          ? ({dark}) => renderVariogramSvg(lastGrid, vMode, {dark})
+          : ({dark}) => renderContourSvg(curTab==='filt'&&lastFilteredGrid?lastFilteredGrid:lastGrid, {cmap, nLevels:nLev, isolines:iso, dark});
+      window.PSK.dockSvg('surface_' + curTab, 'Surface Pro — ' + curTab.toUpperCase(), fn);
+      d.classList.remove('open');
+    };
     $('psSfSheetBtn').onclick = () => {
       const H2 = window._psHelpers;
       if(!H2 || typeof H2.addCols !== 'function') return;

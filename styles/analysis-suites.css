@@ -485,9 +485,10 @@
 .ps-sf-tbl th { position: sticky; top: 0; background: var(--o-sub, #e2e8f0); font-weight: 600; z-index: 1; }
 .ps-sf-svgbox {
   border: 1px solid var(--o-line-soft, #cbd5e1); border-radius: 4px;
-  background: #ffffff; padding: 5px; min-height: 265px;
+  background: var(--o-card, var(--panel, #ffffff)); padding: 5px; min-height: 265px;
   display: flex; flex-direction: column; align-items: center; justify-content: center;
 }
+[data-theme="dark"] .ps-sf-svgbox { background: #181e27; border-color: #334155; }
 .ps-sf-svgbox svg { width: 100%; height: 268px; display: block; }
 .ps-sf-subbar {
   display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 5px; width: 100%;

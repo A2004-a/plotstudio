@@ -4161,8 +4161,9 @@ class Mini3D{
     const {ctx, canvas} = this;
     ctx.clearRect(0,0,canvas.width,canvas.height);
     if(!this.scene) return;
-    const inkDim = (getComputedStyle(document.body).getPropertyValue('--ink-dim') || '#888').trim();
-    const ink = (getComputedStyle(document.body).getPropertyValue('--ink') || '#222').trim();
+    const _th = window._psInkSet ? window._psInkSet() : null;
+    const inkDim = _th ? _th.dim : (getComputedStyle(document.body).getPropertyValue('--ink-dim') || '#888').trim();
+    const ink = _th ? _th.ink : (getComputedStyle(document.body).getPropertyValue('--ink') || '#222').trim();
     this._drawBox(inkDim);
     if(this.scene.mode==='scatter') this._drawScatter();
     if(this.scene.mode==='surface') this._drawSurface();
@@ -4224,18 +4225,26 @@ class Mini3D{
     });
     if(scene.mode === 'surface' && scene.ranges.y && canvas.width > 260){
       const o = psGetSurfaceOpt();
-      const bx = canvas.width - 66, bw = 13, by = 34, bh = Math.max(80, Math.min(220, canvas.height - 84));
-      for(let k=0; k<bh; k++){
-        const t = 1 - k / Math.max(1, bh - 1);
-        ctx.fillStyle = psColorCss(o.colormap, t, o.reverse);
-        ctx.fillRect(bx, by + k, bw, 1.5);
+      const bx = canvas.width - 74, bw = 13, by = 34, bh = Math.max(80, Math.min(220, canvas.height - 84));
+      if(typeof window.psDrawColorbar === 'function'){
+        window.psDrawColorbar(ctx, {
+          x: bx, y: by, w: bw, h: bh, lo: r.y[0], hi: r.y[1],
+          sampleFn: t => psColorCss(o.colormap, t, o.reverse),
+          ink: color, dim: color, title: scene.axisLabels.y || 'Z', fmtFn: fmtNum
+        });
+      } else {
+        for(let k=0; k<bh; k++){
+          const t = 1 - k / Math.max(1, bh - 1);
+          ctx.fillStyle = psColorCss(o.colormap, t, o.reverse);
+          ctx.fillRect(bx, by + k, bw, 1.5);
+        }
+        ctx.strokeStyle = color; ctx.globalAlpha = 0.6; ctx.lineWidth = 1;
+        ctx.strokeRect(bx+0.5, by+0.5, bw, bh);
+        ctx.globalAlpha = 1; ctx.fillStyle = color; ctx.font = '10.5px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText(fmtNum(r.y[1]), bx + bw + 4, by + 8);
+        ctx.fillText(fmtNum((r.y[0]+r.y[1])/2), bx + bw + 4, by + bh/2 + 3);
+        ctx.fillText(fmtNum(r.y[0]), bx + bw + 4, by + bh);
       }
-      ctx.strokeStyle = color; ctx.globalAlpha = 0.6; ctx.lineWidth = 1;
-      ctx.strokeRect(bx+0.5, by+0.5, bw, bh);
-      ctx.globalAlpha = 1; ctx.fillStyle = color; ctx.font = '10.5px sans-serif'; ctx.textAlign = 'left';
-      ctx.fillText(fmtNum(r.y[1]), bx + bw + 4, by + 8);
-      ctx.fillText(fmtNum((r.y[0]+r.y[1])/2), bx + bw + 4, by + bh/2 + 3);
-      ctx.fillText(fmtNum(r.y[0]), bx + bw + 4, by + bh);
     }
   }
   _drawScatter(){
@@ -4414,21 +4423,27 @@ function destroyContourIfAny(){
   if(canvas && canvas._isWater){ canvas._isWater = false; const t3=document.getElementById('psWfTip'); if(t3) t3.style.display='none'; }
   if(canvas && canvas._isViolin){ canvas._isViolin = false; const t2=document.getElementById('psVioTip'); if(t2) t2.style.display='none'; }
   if(canvas && canvas._isHeat){ canvas._isHeat = false; const t=document.getElementById('psHeatTip'); if(t) t.style.display='none'; }
+  if(canvas && canvas._isSvgDock){ canvas._isSvgDock = false; canvas._psSvgDock = null; }
+  if(canvas && canvas._psk){ canvas._psk = null; canvas._hits = null; }
 }
 function renderContour(){
   const canvas = document.getElementById('mainChart');
   canvas.style.display = 'block';
-  const wrap = canvas.parentElement;
-  const rect = wrap.getBoundingClientRect();
-  canvas.width = Math.max(240, Math.floor(rect.width));
-  canvas.height = Math.max(220, Math.floor(rect.height));
-  canvas._isContour = true;
   const ctx = canvas.getContext('2d');
+  if(!(ctx && ctx._isSvgCtx)){
+    const wrap = canvas.parentElement;
+    const rect = wrap.getBoundingClientRect();
+    canvas.width = Math.max(240, Math.floor(rect.width));
+    canvas.height = Math.max(220, Math.floor(rect.height));
+  }
+  canvas._isContour = true;
+  canvas._isSvgDock = false; canvas._psSvgDock = null; canvas._psk = null;
   ctx.clearRect(0,0,canvas.width,canvas.height);
 
   const s = psResolveSurfaceData();
-  const ink = (getComputedStyle(document.body).getPropertyValue('--ink')||'#222').trim();
-  const inkDim = (getComputedStyle(document.body).getPropertyValue('--ink-dim')||'#666').trim();
+  const _thC = window._psInkSet ? window._psInkSet() : null;
+  const ink = _thC ? _thC.ink : (getComputedStyle(document.body).getPropertyValue('--ink')||'#222').trim();
+  const inkDim = _thC ? _thC.dim : (getComputedStyle(document.body).getPropertyValue('--ink-dim')||'#666').trim();
   if(!s){
     ctx.fillStyle = inkDim;
     ctx.font = '13px sans-serif'; ctx.textAlign='center';
@@ -4537,7 +4552,7 @@ function renderContour(){
           placedLabels.push({x:lx, y:ly, w:tw, h:th});
           ctx.save();
           ctx.translate(lx, ly); ctx.rotate(ang);
-          const _dkC = document.body.getAttribute('data-theme')==='dark';
+          const _dkC = _thC ? _thC.dark : (document.body.getAttribute('data-theme')==='dark');
           ctx.fillStyle = _dkC ? 'rgba(22,28,36,0.86)' : 'rgba(255,255,255,0.84)';
           ctx.fillRect(-tw/2, -th/2, tw, th);
           ctx.fillStyle = _dkC ? '#e2e8f0' : '#111'; ctx.textAlign='center'; ctx.textBaseline='middle';
@@ -4860,7 +4875,7 @@ function switchView(name){
   document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active', t.dataset.view===name));
   document.querySelectorAll('.tree-node[data-view]').forEach(t=>t.classList.toggle('active', t.dataset.view===name));
   document.querySelectorAll('.bn-item[data-bn]').forEach(b=>b.classList.toggle('active', b.dataset.bn===name));
-  if(name==='graph' && chart) chart.resize();
+  if(name==='graph' && chart && chart.canvas) chart.resize();
   if(name==='report'){
     try{ renderActiveReportSheet(); }catch(_){}
   }
@@ -12719,6 +12734,8 @@ try{
   Object.defineProperty(window,'activeSheetIdx',{configurable:true,get:()=>activeSheetIdx,set:v=>{activeSheetIdx=v;}});
   window.plotGraph=plotGraph; Object.defineProperty(window,'__psUndo',{configurable:true,get:()=>({undo:undoStack,redo:redoStack})});
   window.switchView=switchView;
+  window.destroyChart=destroyChart;
+  window.show3D=show3D;
   window.showStub=showStub;
   window.showPrompt=showPrompt;
   window.showNotice=showNotice;

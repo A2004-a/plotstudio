@@ -331,9 +331,10 @@
 .ps-sp2-ok { color: #065f46; font-weight: 700; }
 .ps-sp2-svgbox {
   border: 1px solid var(--o-line-soft, #cbd5e1); border-radius: 4px;
-  background: #ffffff; padding: 5px; min-height: 275px;
+  background: var(--o-card, var(--panel, #ffffff)); padding: 5px; min-height: 275px;
   display: flex; flex-direction: column; align-items: center; justify-content: center;
 }
+[data-theme="dark"] .ps-sp2-svgbox { background: #181e27; border-color: #334155; }
 .ps-sp2-svgbox svg { width: 100%; height: 276px; display: block; }
 #psSpPlFoot {
   display: flex; flex-wrap: wrap; gap: 7px; align-items: center; justify-content: space-between;

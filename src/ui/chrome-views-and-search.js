@@ -61,9 +61,38 @@ window.PSX=window.PSX||{};PSX.a11yStep1=true;
   var mq=window.matchMedia?matchMedia('(prefers-color-scheme: dark)'):null;
   function sysDark(){ return !!(mq&&mq.matches); }
   function redrawPlots(){
-    try{ if(typeof chart!=='undefined'&&chart&&typeof plotGraph==='function') plotGraph(); }catch(e){}
+    try{
+      if(typeof chart!=='undefined'&&chart){
+        var customPlugins=['psRadial','psBoxProDraw','psHistProDraw','psDotProDraw','psMarginal','psFitBands','psOhlc','psStars'];
+        var plugs=(chart.config&&chart.config.plugins)||[];
+        var isOverlay=plugs.some(function(p){ return p&&customPlugins.indexOf(p.id)>=0; });
+        if(isOverlay){
+          var inkDim=(getComputedStyle(document.body).getPropertyValue('--ink-dim')||'#555').trim();
+          var inkCol=(getComputedStyle(document.body).getPropertyValue('--ink')||'#222').trim();
+          Object.values((chart.options&&chart.options.scales)||{}).forEach(function(sc){
+            if(sc&&sc.ticks) sc.ticks.color=inkDim;
+            if(sc&&sc.title) sc.title.color=inkCol;
+          });
+          chart.update('none');
+        } else if(typeof plotGraph==='function'){
+          plotGraph();
+        }
+      }
+    }catch(e){}
     try{ if(typeof mini3d!=='undefined'&&mini3d&&mini3d.scene) mini3d.render(); }catch(e){}
-    try{ var mc=document.getElementById('mainChart'); if(mc&&mc._isContour&&typeof renderContour==='function') renderContour(); }catch(e){}
+    try{
+      var mc=document.getElementById('mainChart');
+      if(mc){
+        if(mc._isContour&&typeof renderContour==='function') renderContour();
+        else if(mc._isHeat&&window._psHeatmap) window._psHeatmap.render();
+        else if(mc._isViolin&&window._psViolin) window._psViolin.render();
+        else if(mc._isWater&&window._psWaterfall) window._psWaterfall.render();
+        else if(mc._isPanels&&window._psPanels) window._psPanels.render();
+        else if(mc._isPareto&&window._psPareto) window._psPareto.render();
+        else if(mc._isSvgDock&&window.PSK&&window.PSK.redrawDock) window.PSK.redrawDock(mc);
+        else if(mc._psk&&window._psExtra&&window._psExtra[mc._psk]) window._psExtra[mc._psk]();
+      }
+    }catch(e){}
   }
   function applyMode(mode, doRedraw){
     var pref=(mode==='light'||mode==='dark')?mode:'auto';

@@ -26,7 +26,7 @@
                                 if(p.ex2>0){ const b=X.getPixelForValue(p.x+p.ex2); if(isFinite(b)){ ctx.moveTo(x0,y0); ctx.lineTo(b,y0); capAt(b,y0,false); } } } });
       ctx.stroke(); ctx.setLineDash([]); dots.forEach(d=>{ ctx.beginPath(); ctx.arc(d[0],d[1],Math.max(2,(o.lw||1.5)+1),0,6.2832); ctx.fill(); }); });
     ctx.restore();
-    const lg=all.filter(o=>o.legend&&o.name); if(lg.length){ const dark=document.body.getAttribute('data-theme')==='dark'; ctx.save(); ctx.font='12px Arial,sans-serif'; ctx.textBaseline='middle';
+    const lg=all.filter(o=>o.legend&&o.name); if(lg.length){ const dark=window._psEffectiveDark?window._psEffectiveDark():(document.body.getAttribute('data-theme')==='dark'); ctx.save(); ctx.font='12px Arial,sans-serif'; ctx.textBaseline='middle';
       const w=__psMax(lg.map(o=>ctx.measureText('\u00b1 '+o.name).width))+40, x0=ca.left+8;
       let y0=ca.top+8; const lr=c._psLegendBoxRect; if(lr && lr.x < x0 + w && lr.x + lr.w > x0 && lr.y < y0 + lg.length*18+8 && lr.y + lr.h > y0) y0 = Math.max(y0, lr.y + lr.h + 6);
       ctx.fillStyle=dark?'rgba(26,32,42,.90)':'rgba(255,255,255,.90)'; ctx.fillRect(x0,y0,w,lg.length*18+8); ctx.strokeStyle=dark?'#475569':'#94a3b8'; ctx.lineWidth=1; ctx.strokeRect(x0+.5,y0+.5,w,lg.length*18+8);
@@ -112,7 +112,7 @@
           if(s==='square') ctx.rect(q[0]-r,q[1]-r,2*r,2*r); else if(s==='triangle'){ ctx.moveTo(q[0],q[1]-r*1.2); ctx.lineTo(q[0]+r*1.1,q[1]+r*.9); ctx.lineTo(q[0]-r*1.1,q[1]+r*.9); ctx.closePath(); }
           else if(s==='diamond'){ ctx.moveTo(q[0],q[1]-r*1.3); ctx.lineTo(q[0]+r*1.3,q[1]); ctx.lineTo(q[0],q[1]+r*1.3); ctx.lineTo(q[0]-r*1.3,q[1]); ctx.closePath(); }
           else ctx.arc(q[0],q[1],r,0,6.2832);
-          ctx.fillStyle=o.mFill===false?(document.body.getAttribute('data-theme')==='dark'?'#1e242c':'#fff'):o.color; ctx.fill(); ctx.strokeStyle=o.color; ctx.lineWidth=1.2; ctx.stroke(); }); });
+          ctx.fillStyle=o.mFill===false?((window._psEffectiveDark?window._psEffectiveDark():(document.body.getAttribute('data-theme')==='dark'))?'#1e242c':'#fff'):o.color; ctx.fill(); ctx.strokeStyle=o.color; ctx.lineWidth=1.2; ctx.stroke(); }); });
       ctx.restore(); }}); }
   if(window.Chart) install(); else if(window.__libsReady) window.__libsReady.then(install);
   R.add('Replicate Error Bars (mean ± SD/SEM/CI)…',()=>{
@@ -227,7 +227,7 @@
   function install(){ if(!window.Chart||install.done) return; install.done=true;
     Chart.register({id:'psBarErr',afterDatasetsDraw(c){
       const B=window._psBarErr; if(!B||!B.on||c.canvas.id!=='mainChart'||!isBar(c)) return; const ctx=c.ctx, horiz=c.options.indexAxis==='y';
-      const _dk=document.body.getAttribute('data-theme')==='dark'; ctx.save(); ctx.strokeStyle=(B.color&&B.color!=='#222222')?B.color:(_dk?'#e2e8f0':'#222'); ctx.lineWidth=B.lw||1.5; ctx.setLineDash(B.dash==='dashed'?[6,4]:B.dash==='dotted'?[2,3]:[]); ctx.beginPath();
+      const _dk=window._psEffectiveDark?window._psEffectiveDark():(document.body.getAttribute('data-theme')==='dark'); ctx.save(); ctx.strokeStyle=(B.color&&B.color!=='#222222')?B.color:(_dk?'#e2e8f0':'#222'); ctx.lineWidth=B.lw||1.5; ctx.setLineDash(B.dash==='dashed'?[6,4]:B.dash==='dotted'?[2,3]:[]); ctx.beginPath();
       c.data.datasets.forEach((ds,di)=>{ const cfg=B.series&&B.series[di]; if(!cfg||cfg.mode==='none') return; const meta=c.getDatasetMeta(di); if(meta.hidden||!meta.data) return;
         const V=meta.vScale, cache={}; if(!V) return;
         meta.data.forEach((el,j)=>{ const v=parseFloat(ds.data[j]); if(!isFinite(v)) return; const e=errAt(cfg,ds.data,j,cache); if(!(e>=0)||!isFinite(e)) return;

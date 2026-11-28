@@ -153,95 +153,95 @@
   }
 
   /* ---- SVG Renderers ---- */
-  function svgWrap(w, h, inner){
-    return '<svg viewBox="0 0 '+w+' '+h+'" width="'+w+' '+h+'" xmlns="http://www.w3.org/2000/svg"><rect x="0" y="0" width="'+w+'" height="'+h+'" fill="#fff"/>'+inner+'</svg>'.replace('width="'+w+' '+h+'"','width="'+w+'" height="'+h+'"');
+  function spPal(d){ return d ? {bg:'#181e27',face:'#1e2631',face2:'#132a28',ink:'#e2e8f0',sub:'#94a3b8',grid:'#475569',pt:'#4ade80',ptStroke:'#181e27',pooled:'#34d399'} : {bg:'#fff',face:'#f8fafc',face2:'#f0fdf4',ink:'#1e293b',sub:'#334155',grid:'#cbd5e1',pt:'#166534',ptStroke:'#fff',pooled:'#065f46'}; }
+  function svgWrap(w, h, inner, dark){
+    return '<svg viewBox="0 0 '+w+' '+h+'" width="'+w+'" height="'+h+'" xmlns="http://www.w3.org/2000/svg"><rect x="0" y="0" width="'+w+'" height="'+h+'" fill="'+(dark?'#181e27':'#fff')+'"/>'+inner+'</svg>';
   }
 
-  function renderTernSvg(tn){
-    const W = 450, H = 280, L = 210, x0 = (W - L) / 2, y0 = 232;
+  function renderTernSvg(tn, opt){
+    const d=!!(opt&&opt.dark), T=spPal(d), W = 450, H = 280, L = 210, x0 = (W - L) / 2, y0 = 232;
     const hTri = (Math.sqrt(3) / 2) * L;
     const px = (bx, by) => x0 + bx * L, py = (by) => y0 - by * L;
-    let out = '<polygon points="'+x0+','+y0+' '+(x0+L)+','+y0+' '+(x0+0.5*L)+','+(y0-hTri).toFixed(1)+'" fill="#f8fafc" stroke="#1e293b" stroke-width="1.6"/>';
+    let out = '<polygon points="'+x0+','+y0+' '+(x0+L)+','+y0+' '+(x0+0.5*L)+','+(y0-hTri).toFixed(1)+'" fill="'+T.face+'" stroke="'+T.ink+'" stroke-width="1.6"/>';
     for(let f = 0.2; f < 0.99; f += 0.2){
-      out += '<line x1="'+px(0.5*f, (Math.sqrt(3)/2)*f).toFixed(1)+'" y1="'+py((Math.sqrt(3)/2)*f).toFixed(1)+'" x2="'+px(1-0.5*f, (Math.sqrt(3)/2)*f).toFixed(1)+'" y2="'+py((Math.sqrt(3)/2)*f).toFixed(1)+'" stroke="#cbd5e1" stroke-dasharray="3,2"/>';
+      out += '<line x1="'+px(0.5*f, (Math.sqrt(3)/2)*f).toFixed(1)+'" y1="'+py((Math.sqrt(3)/2)*f).toFixed(1)+'" x2="'+px(1-0.5*f, (Math.sqrt(3)/2)*f).toFixed(1)+'" y2="'+py((Math.sqrt(3)/2)*f).toFixed(1)+'" stroke="'+T.grid+'" stroke-dasharray="3,2"/>';
     }
-    tn.pts.forEach(p => out += '<circle cx="'+px(p.bx,p.by).toFixed(1)+'" cy="'+py(p.by).toFixed(1)+'" r="4" fill="#166534" stroke="#fff"/>');
-    out += '<text x="'+(x0-8)+'" y="'+(y0+15)+'" font-size="10.5" font-weight="700" text-anchor="middle" fill="#1e293b">'+esc(tn.labels[0])+'</text>';
-    out += '<text x="'+(x0+L+8)+'" y="'+(y0+15)+'" font-size="10.5" font-weight="700" text-anchor="middle" fill="#1e293b">'+esc(tn.labels[1])+'</text>';
-    out += '<text x="'+(x0+0.5*L)+'" y="'+(y0-hTri-8).toFixed(1)+'" font-size="10.5" font-weight="700" text-anchor="middle" fill="#1e293b">'+esc(tn.labels[2])+'</text>';
-    return svgWrap(W, H, out);
+    tn.pts.forEach(p => out += '<circle cx="'+px(p.bx,p.by).toFixed(1)+'" cy="'+py(p.by).toFixed(1)+'" r="4" fill="'+T.pt+'" stroke="'+T.ptStroke+'"/>');
+    out += '<text x="'+(x0-8)+'" y="'+(y0+15)+'" font-size="10.5" font-weight="700" text-anchor="middle" fill="'+T.ink+'">'+esc(tn.labels[0])+'</text>';
+    out += '<text x="'+(x0+L+8)+'" y="'+(y0+15)+'" font-size="10.5" font-weight="700" text-anchor="middle" fill="'+T.ink+'">'+esc(tn.labels[1])+'</text>';
+    out += '<text x="'+(x0+0.5*L)+'" y="'+(y0-hTri-8).toFixed(1)+'" font-size="10.5" font-weight="700" text-anchor="middle" fill="'+T.ink+'">'+esc(tn.labels[2])+'</text>';
+    return svgWrap(W, H, out, d);
   }
 
-  function renderPiperSvg(pp){
-    const W = 450, H = 280, L = 128, gap = 36;
+  function renderPiperSvg(pp, opt){
+    const d=!!(opt&&opt.dark), T=spPal(d), W = 450, H = 280, L = 128, gap = 36;
     const hT = (Math.sqrt(3) / 2) * L;
     const xL = 32, xR = xL + L + gap, yBot = 252;
-    let out = '<polygon points="'+xL+','+yBot+' '+(xL+L)+','+yBot+' '+(xL+0.5*L)+','+(yBot-hT).toFixed(1)+'" fill="#f8fafc" stroke="#334155" stroke-width="1.3"/>';
-    out += '<polygon points="'+xR+','+yBot+' '+(xR+L)+','+yBot+' '+(xR+0.5*L)+','+(yBot-hT).toFixed(1)+'" fill="#f8fafc" stroke="#334155" stroke-width="1.3"/>';
-    // Central diamond above gap
+    let out = '<polygon points="'+xL+','+yBot+' '+(xL+L)+','+yBot+' '+(xL+0.5*L)+','+(yBot-hT).toFixed(1)+'" fill="'+T.face+'" stroke="'+T.sub+'" stroke-width="1.3"/>';
+    out += '<polygon points="'+xR+','+yBot+' '+(xR+L)+','+yBot+' '+(xR+0.5*L)+','+(yBot-hT).toFixed(1)+'" fill="'+T.face+'" stroke="'+T.sub+'" stroke-width="1.3"/>';
     const dxC = xL + L + gap / 2, dyBot = yBot - 16, dW = 0.55 * L, dH = (Math.sqrt(3) / 2) * (dW * 2);
-    out += '<polygon points="'+dxC+','+dyBot+' '+(dxC+dW)+','+(dyBot-0.5*dH).toFixed(1)+' '+dxC+','+(dyBot-dH).toFixed(1)+' '+(dxC-dW)+','+(dyBot-0.5*dH).toFixed(1)+'" fill="#f0fdf4" stroke="#0f766e" stroke-width="1.4"/>';
+    out += '<polygon points="'+dxC+','+dyBot+' '+(dxC+dW)+','+(dyBot-0.5*dH).toFixed(1)+' '+dxC+','+(dyBot-dH).toFixed(1)+' '+(dxC-dW)+','+(dyBot-0.5*dH).toFixed(1)+'" fill="'+T.face2+'" stroke="'+(d?'#2dd4bf':'#0f766e')+'" stroke-width="1.4"/>';
     pp.samples.forEach(s => {
       const cx = xL + (s.fNak + 0.5 * s.fMg) * L, cy = yBot - (Math.sqrt(3) / 2) * s.fMg * L;
       const ax = xR + (s.fCl + 0.5 * s.fSo4) * L, ay = yBot - (Math.sqrt(3) / 2) * s.fSo4 * L;
       const dX = dxC + (s.dV - s.dU) * dW, dY = dyBot - (s.dU + s.dV) * 0.5 * dH;
-      out += '<circle cx="'+cx.toFixed(1)+'" cy="'+cy.toFixed(1)+'" r="3.4" fill="#1d4ed8"/>';
-      out += '<circle cx="'+ax.toFixed(1)+'" cy="'+ay.toFixed(1)+'" r="3.4" fill="#dc2626"/>';
-      out += '<circle cx="'+dX.toFixed(1)+'" cy="'+dY.toFixed(1)+'" r="3.8" fill="#166534"/>';
+      out += '<circle cx="'+cx.toFixed(1)+'" cy="'+cy.toFixed(1)+'" r="3.4" fill="'+(d?'#60a5fa':'#1d4ed8')+'"/>';
+      out += '<circle cx="'+ax.toFixed(1)+'" cy="'+ay.toFixed(1)+'" r="3.4" fill="'+(d?'#f87171':'#dc2626')+'"/>';
+      out += '<circle cx="'+dX.toFixed(1)+'" cy="'+dY.toFixed(1)+'" r="3.8" fill="'+T.pt+'"/>';
     });
-    out += '<text x="'+(xL+0.5*L)+'" y="'+(yBot+15)+'" font-size="9.5" text-anchor="middle" fill="#334155">Cations (Ca - Mg - Na+K)</text>';
-    out += '<text x="'+(xR+0.5*L)+'" y="'+(yBot+15)+'" font-size="9.5" text-anchor="middle" fill="#334155">Anions (HCO3 - SO4 - Cl)</text>';
-    return svgWrap(W, H, out);
+    out += '<text x="'+(xL+0.5*L)+'" y="'+(yBot+15)+'" font-size="9.5" text-anchor="middle" fill="'+T.sub+'">Cations (Ca - Mg - Na+K)</text>';
+    out += '<text x="'+(xR+0.5*L)+'" y="'+(yBot+15)+'" font-size="9.5" text-anchor="middle" fill="'+T.sub+'">Anions (HCO3 - SO4 - Cl)</text>';
+    return svgWrap(W, H, out, d);
   }
 
-  function renderTaylorSvg(ty){
-    const W = 450, H = 280, cx = 56, cy = 242, maxSd = Math.max(ty.sdObs * 1.4, ...ty.models.map(m => m.sdMod * 1.15));
+  function renderTaylorSvg(ty, opt){
+    const d=!!(opt&&opt.dark), T=spPal(d), W = 450, H = 280, cx = 56, cy = 242, maxSd = Math.max(ty.sdObs * 1.4, ...ty.models.map(m => m.sdMod * 1.15));
     const Rpx = 195;
     const rScale = s => (s / Math.max(1e-9, maxSd)) * Rpx;
-    let out = '<path d="M'+cx+' '+cy+' L'+(cx+Rpx)+' '+cy+' A'+Rpx+' '+Rpx+' 0 0 0 '+cx+' '+(cy-Rpx)+' Z" fill="#f8fafc" stroke="#334155" stroke-width="1.3"/>';
+    let out = '<path d="M'+cx+' '+cy+' L'+(cx+Rpx)+' '+cy+' A'+Rpx+' '+Rpx+' 0 0 0 '+cx+' '+(cy-Rpx)+' Z" fill="'+T.face+'" stroke="'+T.sub+'" stroke-width="1.3"/>';
     [0.2, 0.4, 0.6, 0.8, 0.9, 0.95].forEach(c => {
       const ang = Math.acos(c);
-      out += '<line x1="'+cx+'" y1="'+cy+'" x2="'+(cx+Rpx*Math.cos(ang)).toFixed(1)+'" y2="'+(cy-Rpx*Math.sin(ang)).toFixed(1)+'" stroke="#cbd5e1" stroke-dasharray="2,2"/>';
+      out += '<line x1="'+cx+'" y1="'+cy+'" x2="'+(cx+Rpx*Math.cos(ang)).toFixed(1)+'" y2="'+(cy-Rpx*Math.sin(ang)).toFixed(1)+'" stroke="'+T.grid+'" stroke-dasharray="2,2"/>';
     });
     const rRef = rScale(ty.sdObs);
-    out += '<circle cx="'+(cx+rRef).toFixed(1)+'" cy="'+cy+'" r="5" fill="#1e293b"/>';
+    out += '<circle cx="'+(cx+rRef).toFixed(1)+'" cy="'+cy+'" r="5" fill="'+T.ink+'"/>';
     const cols = ['#dc2626', '#1d4ed8', '#059669', '#7c3aed', '#d97706'];
     ty.models.forEach((m, i) => {
       const th = Math.acos(Math.max(0, Math.min(1, m.r))), rad = rScale(m.sdMod);
       const mx = cx + rad * Math.cos(th), my = cy - rad * Math.sin(th);
       out += '<circle cx="'+mx.toFixed(1)+'" cy="'+my.toFixed(1)+'" r="4.5" fill="'+cols[i % cols.length]+'"/>';
-      out += '<text x="'+(mx+6).toFixed(1)+'" y="'+(my+3).toFixed(1)+'" font-size="9" fill="#1e293b">'+esc(m.name)+'</text>';
+      out += '<text x="'+(mx+6).toFixed(1)+'" y="'+(my+3).toFixed(1)+'" font-size="9" fill="'+T.ink+'">'+esc(m.name)+'</text>';
     });
-    out += '<text x="'+(W/2)+'" y="'+(H-8)+'" font-size="9.5" text-anchor="middle" fill="#334155">Taylor Skill Diagram (Ref SD='+fmt(ty.sdObs,2)+')</text>';
-    return svgWrap(W, H, out);
+    out += '<text x="'+(W/2)+'" y="'+(H-8)+'" font-size="9.5" text-anchor="middle" fill="'+T.sub+'">Taylor Skill Diagram (Ref SD='+fmt(ty.sdObs,2)+')</text>';
+    return svgWrap(W, H, out, d);
   }
 
-  function renderForestSvg(fo){
-    const W = 450, H = 280, pad = { l: 112, r: 22, t: 18, b: 36 };
+  function renderForestSvg(fo, opt){
+    const d=!!(opt&&opt.dark), T=spPal(d), W = 450, H = 280, pad = { l: 112, r: 22, t: 18, b: 36 };
     const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
     const allX = fo.studies.flatMap(s => [s.lo, s.hi]).concat([fo.reCI[0], fo.reCI[1], 0]);
     const xLo = Math.min(...allX), xHi = Math.max(...allX), sp = Math.max(1e-9, xHi - xLo);
     const px = v => pad.l + ((v - (xLo - 0.08 * sp)) / (1.16 * sp)) * pw;
     const rowsTotal = fo.studies.length + 1;
     const rowH = ph / Math.max(2, rowsTotal);
-    let out = '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="#cbd5e1"/>';
+    let out = '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="'+T.grid+'"/>';
     out += '<line x1="'+px(0).toFixed(1)+'" y1="'+pad.t+'" x2="'+px(0).toFixed(1)+'" y2="'+(pad.t+ph)+'" stroke="#64748b" stroke-dasharray="4,3"/>';
     fo.studies.forEach((s, i) => {
       const y = pad.t + (i + 0.5) * rowH;
-      out += '<text x="'+(pad.l-5)+'" y="'+(y+3).toFixed(1)+'" font-size="9.5" text-anchor="end" fill="#1e293b">'+esc(s.label)+'</text>';
-      out += '<line x1="'+px(s.lo).toFixed(1)+'" y1="'+y.toFixed(1)+'" x2="'+px(s.hi).toFixed(1)+'" y2="'+y.toFixed(1)+'" stroke="#334155" stroke-width="1.3"/>';
+      out += '<text x="'+(pad.l-5)+'" y="'+(y+3).toFixed(1)+'" font-size="9.5" text-anchor="end" fill="'+T.ink+'">'+esc(s.label)+'</text>';
+      out += '<line x1="'+px(s.lo).toFixed(1)+'" y1="'+y.toFixed(1)+'" x2="'+px(s.hi).toFixed(1)+'" y2="'+y.toFixed(1)+'" stroke="'+T.sub+'" stroke-width="1.3"/>';
       const sz = Math.max(5, Math.min(11, 4 + s.pctWeightRE * 0.14));
-      out += '<rect x="'+(px(s.y)-sz/2).toFixed(1)+'" y="'+(y-sz/2).toFixed(1)+'" width="'+sz.toFixed(1)+'" height="'+sz.toFixed(1)+'" fill="#1d4ed8"/>';
+      out += '<rect x="'+(px(s.y)-sz/2).toFixed(1)+'" y="'+(y-sz/2).toFixed(1)+'" width="'+sz.toFixed(1)+'" height="'+sz.toFixed(1)+'" fill="'+(d?'#60a5fa':'#1d4ed8')+'"/>';
     });
     const yD = pad.t + (fo.studies.length + 0.5) * rowH;
-    out += '<text x="'+(pad.l-5)+'" y="'+(yD+3).toFixed(1)+'" font-size="9.5" font-weight="700" text-anchor="end" fill="#065f46">Random Pooled</text>';
+    out += '<text x="'+(pad.l-5)+'" y="'+(yD+3).toFixed(1)+'" font-size="9.5" font-weight="700" text-anchor="end" fill="'+T.pooled+'">Random Pooled</text>';
     out += '<polygon points="'+px(fo.reCI[0]).toFixed(1)+','+yD.toFixed(1)+' '+px(fo.reEst).toFixed(1)+','+(yD-6).toFixed(1)+' '+px(fo.reCI[1]).toFixed(1)+','+yD.toFixed(1)+' '+px(fo.reEst).toFixed(1)+','+(yD+6).toFixed(1)+'" fill="#059669"/>';
-    out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="9.5" text-anchor="middle" fill="#334155">Forest Plot (Pooled RE='+fmt(fo.reEst,3)+', I2='+fo.i2Pct.toFixed(1)+'%, Q p='+fmtP(fo.qPval)+')</text>';
-    return svgWrap(W, H, out);
+    out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="9.5" text-anchor="middle" fill="'+T.sub+'">Forest Plot (Pooled RE='+fmt(fo.reEst,3)+', I2='+fo.i2Pct.toFixed(1)+'%, Q p='+fmtP(fo.qPval)+')</text>';
+    return svgWrap(W, H, out, d);
   }
 
   /* ---- Modal UI Construction ---- */
-  let modalBuilt = false, activeTab = 'tern', lastResHtml = '', lastSvg = '';
+  let modalBuilt = false, activeTab = 'tern', lastResHtml = '', lastSvg = '', lastRenderFn = null;
 
   function ensureModal(){
     if(modalBuilt && $('psSpecPlotsBack')) return;
@@ -301,6 +301,7 @@
         '</div>' +
         '<div id="psSpPlFoot">' +
           '<span id="psSpPlStatus" class="ps-sp2-status">Ready — choose specialized plot columns.</span>' +
+          '<button id="psSpPlDockBtn" type="button" class="btn">📌 Dock to Graph</button>' +
           '<button id="psSpPlToLayoutBtn" type="button" class="btn">-&gt; Layout Shelf</button>' +
           '<button id="psSpPlReportBtn" type="button" class="btn">Report Sheet</button>' +
         '</div>' +
@@ -340,8 +341,10 @@
         let tbl = '<table class="ps-sp2-tbl"><thead><tr><th>#</th><th>%A</th><th>%B</th><th>%C</th></tr></thead><tbody>';
         tn.pts.forEach((p, i) => tbl += '<tr><td>'+(i+1)+'</td><td>'+(100*p.fa).toFixed(1)+'%</td><td>'+(100*p.fb).toFixed(1)+'%</td><td>'+(100*p.fc).toFixed(1)+'%</td></tr>');
         tbl += '</tbody></table>';
-        lastResHtml = tbl; lastSvg = renderTernSvg(tn);
-        $('psSpTnTbl').innerHTML = tbl; $('psSpTnSvg').innerHTML = lastSvg;
+        const dk = document.body.getAttribute('data-theme')==='dark';
+        lastRenderFn = o2 => renderTernSvg(tn, o2);
+        lastResHtml = tbl; lastSvg = lastRenderFn({ dark: false });
+        $('psSpTnTbl').innerHTML = tbl; $('psSpTnSvg').innerHTML = lastRenderFn({ dark: dk });
         $('psSpPlStatus').textContent = 'Plotted ' + tn.n + ' compositions on 60-deg equilateral ternary diagram.';
       }catch(e){ $('psSpPlStatus').textContent = 'Ternary notice: ' + e.message; }
     };
@@ -355,8 +358,10 @@
         let tbl = '<table class="ps-sp2-tbl"><thead><tr><th>#</th><th>Hydrochemical Facies</th><th>Na+K %</th><th>Cl+SO4 %</th></tr></thead><tbody>';
         pp.samples.forEach((s, i) => tbl += '<tr><td>'+(i+1)+'</td><td>'+esc(s.facies)+'</td><td>'+(100*s.fNak).toFixed(1)+'%</td><td>'+(100*(s.fCl+s.fSo4)).toFixed(1)+'%</td></tr>');
         tbl += '</tbody></table>';
-        lastResHtml = tbl; lastSvg = renderPiperSvg(pp);
-        $('psSpPpTbl').innerHTML = tbl; $('psSpPpSvg').innerHTML = lastSvg;
+        const dk = document.body.getAttribute('data-theme')==='dark';
+        lastRenderFn = o2 => renderPiperSvg(pp, o2);
+        lastResHtml = tbl; lastSvg = lastRenderFn({ dark: false });
+        $('psSpPpTbl').innerHTML = tbl; $('psSpPpSvg').innerHTML = lastRenderFn({ dark: dk });
         $('psSpPlStatus').textContent = 'Piper diagram rendered for ' + pp.n + ' water samples.';
       }catch(e){ $('psSpPlStatus').textContent = 'Piper notice: ' + e.message; }
     };
@@ -374,8 +379,10 @@
         let tbl = '<table class="ps-sp2-tbl"><thead><tr><th>Model</th><th>Corr r</th><th>RMSD</th><th>Skill S</th></tr></thead><tbody>';
         ty.models.forEach(m => tbl += '<tr><td>'+esc(m.name)+'</td><td>'+m.r.toFixed(4)+'</td><td>'+fmt(m.centeredRmsd,3)+'</td><td>'+m.skillS.toFixed(4)+'</td></tr>');
         tbl += '</tbody></table>';
-        lastResHtml = tbl; lastSvg = renderTaylorSvg(ty);
-        $('psSpTyTbl').innerHTML = tbl; $('psSpTySvg').innerHTML = lastSvg;
+        const dk = document.body.getAttribute('data-theme')==='dark';
+        lastRenderFn = o2 => renderTaylorSvg(ty, o2);
+        lastResHtml = tbl; lastSvg = lastRenderFn({ dark: false });
+        $('psSpTyTbl').innerHTML = tbl; $('psSpTySvg').innerHTML = lastRenderFn({ dark: dk });
         $('psSpPlStatus').textContent = 'Taylor diagram complete (' + ty.models.length + ' models evaluated).';
       }catch(e){ $('psSpPlStatus').textContent = 'Taylor notice: ' + e.message; }
     };
@@ -395,12 +402,19 @@
         let tbl = '<table class="ps-sp2-tbl"><thead><tr><th>Study</th><th>Effect [95%CI]</th><th>RE Weight</th></tr></thead><tbody>';
         fo.studies.forEach(s => tbl += '<tr><td>'+esc(s.label)+'</td><td>'+fmt(s.y,3)+' ['+fmt(s.lo,2)+', '+fmt(s.hi,2)+']</td><td>'+s.pctWeightRE.toFixed(1)+'%</td></tr>');
         tbl += '</tbody></table>';
-        lastResHtml = tbl; lastSvg = renderForestSvg(fo);
-        $('psSpFoTbl').innerHTML = tbl; $('psSpFoSvg').innerHTML = lastSvg;
+        const dk = document.body.getAttribute('data-theme')==='dark';
+        lastRenderFn = o2 => renderForestSvg(fo, o2);
+        lastResHtml = tbl; lastSvg = lastRenderFn({ dark: false });
+        $('psSpFoTbl').innerHTML = tbl; $('psSpFoSvg').innerHTML = lastRenderFn({ dark: dk });
         $('psSpPlStatus').textContent = 'Meta-Analysis complete: Pooled RE=' + fmt(fo.reEst, 3) + ', I^2=' + fo.i2Pct.toFixed(1) + '%.';
       }catch(e){ $('psSpPlStatus').textContent = 'Forest Meta notice: ' + e.message; }
     };
 
+    $('psSpPlDockBtn').onclick = () => {
+      if(!lastRenderFn || !window.PSK || !window.PSK.dockSvg) return;
+      window.PSK.dockSvg('spec_' + activeTab, activeTab.toUpperCase() + ' Diagram', lastRenderFn);
+      d.classList.remove('open');
+    };
     $('psSpPlToLayoutBtn').onclick = () => {
       if(!lastSvg || !window.PS_LAYOUT_COMPOSE_PRO) return;
       window.PS_LAYOUT_COMPOSE_PRO.addPanelSvg(lastSvg, activeTab.toUpperCase() + ' Plot');

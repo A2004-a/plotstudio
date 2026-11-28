@@ -556,7 +556,7 @@
     const minorLen = pk.minorLen !== undefined ? pk.minorLen : Math.max(2, Math.round(tickLen * 0.55));
     const mirrorMode = (pk.mirrorMode && pk.mirrorMode!=='inherit') ? pk.mirrorMode : (gs.mirror ? (tickDir==='in'?'ticksIn':(tickDir==='both'?'ticksBoth':'ticksOut')) : (frameOn ? 'ticksIn' : 'none'));
     let inkDef = '#333333';
-    try{ inkDef = (getComputedStyle(document.body).getPropertyValue('--ink') || '#333333').trim() || '#333333'; }catch(_){}
+    try{ inkDef = (window._psInkSet ? window._psInkSet().ink : (getComputedStyle(document.body).getPropertyValue('--ink') || '#333333').trim()) || '#333333'; }catch(_){}
     const spineColor = o.lineC || gs.axisColor || inkDef;
     const spineW = o.lineW !== undefined ? o.lineW : (gs.axisWidth || 1);
     return { o, pk, gs, frameOn, tickDir, minorCount, minorDir, tickLen, minorLen, mirrorMode, spineColor, spineW };
@@ -912,14 +912,19 @@
       const topAxisOn = !!(window._psTop && window._psTop.on && c.scales.x2);
 
       let bg = '#ffffff';
-      try{
-        for(let el=c.canvas; el; el=el.parentElement){
-          const col = getComputedStyle(el).backgroundColor;
-          if(col && col!=='transparent' && !/rgba\(.*,\s*0\)$/.test(col)){ bg = col; break; }
-        }
-      }catch(_){}
+      const ovBg = window._psExportBgOverride;
+      if(ovBg && ovBg !== 'transparent'){
+        bg = ovBg;
+      } else {
+        try{
+          for(let el=c.canvas; el; el=el.parentElement){
+            const col = getComputedStyle(el).backgroundColor;
+            if(col && col!=='transparent' && !/rgba\(.*,\s*0\)$/.test(col)){ bg = col; break; }
+          }
+        }catch(_){}
+      }
       let ink = '#333333';
-      try{ ink = (getComputedStyle(document.body).getPropertyValue('--ink') || '#333333').trim() || '#333333'; }catch(_){}
+      try{ ink = (window._psInkSet ? window._psInkSet().ink : (getComputedStyle(document.body).getPropertyValue('--ink') || '#333333').trim()) || '#333333'; }catch(_){}
 
       const rx = resolvedStyle('x'), ry = resolvedStyle('y');
       const boxFrameActive = !!(rx.frameOn || ry.frameOn);
