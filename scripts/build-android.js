@@ -193,6 +193,7 @@ function buildApk() {
     ]);
 
     runTool(javaExe, ['-jar', apksignerJar, 'verify', outApk]);
+    writeAndroidIdeFiles(androidJar);
     return {
       apk: path.relative(REPO_ROOT, outApk),
       bytes: fs.statSync(outApk).size,
@@ -204,8 +205,63 @@ function buildApk() {
   }
 }
 
-if (require.main === module) {
-  console.log(JSON.stringify(buildApk(), null, 2));
+/**
+ * Generates gitignored Eclipse/VS Code JDT metadata (.project, .classpath) inside platforms/android/
+ * pointing to the local Android SDK android.jar so IDEs resolve android.* imports cleanly.
+ */
+function writeAndroidIdeFiles(explicitAndroidJar) {
+  let androidJar = explicitAndroidJar;
+  if (!androidJar) {
+    const sdk = findAndroidSdk();
+    const platformDir =
+      findLatestDir(path.join(sdk, 'platforms'), 'android-3') || findLatestDir(path.join(sdk, 'platforms'));
+    if (!platformDir) throw new Error(`No Android platform found under ${sdk}`);
+    androidJar = path.join(platformDir, 'android.jar');
+  }
+  const androidDir = path.join(REPO_ROOT, 'platforms', 'android');
+  const jarPosix = androidJar.replace(/\\/g, '/').replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+
+  const projectXml = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<projectDescription>',
+    '  <name>plotstudio-android</name>',
+    '  <comment></comment>',
+    '  <projects></projects>',
+    '  <buildSpec>',
+    '    <buildCommand>',
+    '      <name>org.eclipse.jdt.core.javabuilder</name>',
+    '      <arguments></arguments>',
+    '    </buildCommand>',
+    '  </buildSpec>',
+    '  <natures>',
+    '    <nature>org.eclipse.jdt.core.javanature</nature>',
+    '  </natures>',
+    '</projectDescription>',
+    '',
+  ].join('\n');
+
+  const classpathXml = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<classpath>',
+    '  <classpathentry kind="src" path="src"/>',
+    '  <classpathentry kind="con" path="org.eclipse.jdt.launching.JRE_CONTAINER"/>',
+    `  <classpathentry kind="lib" path="${jarPosix}"/>`,
+    '  <classpathentry kind="output" path="bin"/>',
+    '</classpath>',
+    '',
+  ].join('\n');
+
+  fs.writeFileSync(path.join(androidDir, '.project'), projectXml, 'utf8');
+  fs.writeFileSync(path.join(androidDir, '.classpath'), classpathXml, 'utf8');
+  return { androidDir: path.relative(REPO_ROOT, androidDir), androidJar: jarPosix };
 }
 
-module.exports = { buildApk };
+if (require.main === module) {
+  if (process.argv.includes('--ide-only')) {
+    console.log(JSON.stringify(writeAndroidIdeFiles(), null, 2));
+  } else {
+    console.log(JSON.stringify(buildApk(), null, 2));
+  }
+}
+
+module.exports = { buildApk, writeAndroidIdeFiles };
