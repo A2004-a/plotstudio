@@ -749,6 +749,9 @@
         return !!(o && o.colorMap && o.colorMap !== 'none' && o.showColorbar !== false);
       });
       if(needBarPad) addPad.right += 74;
+      const ap = window._psAxisPro || {};
+      if(ap.x && ap.x.mirrorMode === 'labels') addPad.top += 20;
+      if(ap.y && ap.y.mirrorMode === 'labels' && !(cfgOpts.scales && cfgOpts.scales.y1)) addPad.right += 36;
       c._psLastLegPad = addPad;
       cfgOpts.layout.padding = {
         top: base.top + addPad.top,
@@ -766,6 +769,9 @@
           applyLegendPadding(c);
         },
         beforeUpdate(c){
+          applyLegendPadding(c);
+        },
+        beforeLayout(c){
           applyLegendPadding(c);
         },
         afterDraw(c){

@@ -1570,11 +1570,12 @@
   const SI=[[-15,'f'],[-12,'p'],[-9,'n'],[-6,'µ'],[-3,'m'],[0,''],[3,'k'],[6,'M'],[9,'G'],[12,'T']];
   function fmtNum(v,o){
     const d=o.dec;
+    const trimExp=s=>s.replace(/(\.\d*?[1-9])0+e/,'$1e').replace(/\.0+e/,'e');
     switch(o.fmt){
-      case 'fixed': return v.toFixed(d===undefined?2:d);
-      case 'sci': return v.toExponential(d===undefined?2:d);
-      case 'eng': { if(v===0) return '0'; const e=Math.floor(Math.log10(Math.abs(v))/3)*3; return (v/Math.pow(10,e)).toFixed(d===undefined?1:d)+'e'+e; }
-      case 'percent': return (v*100).toFixed(d===undefined?0:d)+'%';
+      case 'fixed': return (v===0?0:v).toFixed(d===undefined?2:d);
+      case 'sci': { if(v===0) return '0'; const s=v.toExponential(d===undefined?2:d); return d===undefined?trimExp(s):s; }
+      case 'eng': { if(v===0) return '0'; const e=Math.floor(Math.log10(Math.abs(v))/3)*3; const m=v/Math.pow(10,e); return (d===undefined?String(+m.toPrecision(3)):m.toFixed(d))+'e'+e; }
+      case 'percent': return ((v===0?0:v)*100).toFixed(d===undefined?0:d)+'%';
       case 'si': { if(v===0) return '0'; const e=Math.max(-15,Math.min(12,Math.floor(Math.log10(Math.abs(v))/3)*3)); const p=SI.find(x=>x[0]===e)||[0,'']; return +(v/Math.pow(10,p[0])).toFixed(d===undefined?2:d)+p[1]; }
       case 'thousands': return v.toLocaleString('en-US',{minimumFractionDigits:d===undefined?0:d,maximumFractionDigits:d===undefined?6:d});
       case 'hms': { const s=Math.round(Math.abs(v)), h=Math.floor(s/3600), m=Math.floor(s%3600/60), x=s%60, z=n=>(n<10?'0':'')+n; return (v<0?'-':'')+h+':'+z(m)+':'+z(x); }
@@ -1584,7 +1585,7 @@
   function makeCallback(o,key,sc){
     const lab=(o.labelsCol!==undefined&&o.labelsCol!==''&&columns[o.labelsCol])?columns[o.labelsCol].values:null;
     const xi=+(($('xColSelect')||{}).value), xv=columns[xi]?columns[xi].values.map(parseFloat):[];
-    return function(value,index){
+    const fn=function(value,index){
       let txt=null;
       if(lab&&key==='x'){
         if(this&&this.type==='category'){ const t=lab[index]; if(t!==undefined&&t!=='') txt=String(t); }
@@ -1598,6 +1599,7 @@
       }
       return (o.prefix||'')+txt+(o.suffix||'');
     };
+    fn._psTicksCb=true; return fn;
   }
   const touched=o=>o&&(o.fmt&&o.fmt!=='auto'||o.dec!==undefined||o.prefix||o.suffix||o.rot!==undefined||o.max!==undefined||o.all||(o.labelsCol!==undefined&&o.labelsCol!==''));
 

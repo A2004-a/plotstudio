@@ -411,8 +411,75 @@
     return ` transform="matrix(${m.map(n3).join(' ')})"`;
   }
 
+  const SUP_GLYPH_MAP={'⁰':'0','¹':'1','²':'2','³':'3','⁴':'4','⁵':'5','⁶':'6','⁷':'7','⁸':'8','⁹':'9','⁺':'+','⁻':'-'};
+  const SUP_RUN_RE=/((?:[+-]?(?:\d+(?:\.\d+)?|\.\d+)?(?:\u00d7|\u00b7|\*)?10)\^([+-]?\d+)|[\u207a\u207b\u2070\u00b9\u00b2\u00b3\u2074-\u2079]+)/g;
+  function parseSupRuns(input){
+    const str=String(input==null?'':input);
+    if(!str) return [];
+    const runs=[]; let last=0; SUP_RUN_RE.lastIndex=0; let m;
+    while((m=SUP_RUN_RE.exec(str))!==null){
+      if(m.index>last) runs.push({text:str.slice(last,m.index), sup:false});
+      if(m[2]!==undefined){
+        const full=m[0], caret=full.lastIndexOf('^');
+        runs.push({text:full.slice(0,caret), sup:false});
+        runs.push({text:m[2], sup:true});
+      } else {
+        const asc=m[0].split('').map(ch=>SUP_GLYPH_MAP[ch]||ch).join('');
+        runs.push({text:asc, sup:true});
+      }
+      last=m.index+m[0].length;
+    }
+    if(last<str.length) runs.push({text:str.slice(last), sup:false});
+    return runs;
+  }
+  window._psParseSupRuns = parseSupRuns;
+  window._psFillRichText = function(ctx, str, x, y, origFn){
+    const drawBase = origFn || (ctx && ctx.fillText);
+    const s = String(str==null?'':str);
+    if(!ctx || !drawBase || !s) return;
+    if(ctx._isSvgCtx) return drawBase.call(ctx, s, x, y);
+    const runs = parseSupRuns(s);
+    if(!runs.some(r=>r.sup)) return drawBase.call(ctx, s, x, y);
+    const baseFontCss = ctx.font || '11px sans-serif';
+    const f = parseFontCss(baseFontCss);
+    const supSize = Math.max(6.5, +(f.size*0.72).toFixed(2));
+    const supFontCss = (f.style!=='normal'?f.style+' ':'')+(f.weight!=='400'?f.weight+' ':'')+supSize+'px '+f.family;
+    ctx.save();
+    let curFont = '';
+    const mRuns = runs.map(r=>{
+      const tf = r.sup ? supFontCss : baseFontCss;
+      if(curFont !== tf){ ctx.font = tf; curFont = tf; }
+      const w = (ctx.measureText(r.text)||{}).width || 0;
+      return {text:r.text, sup:r.sup, font:tf, w};
+    });
+    const totalW = mRuns.reduce((a,b)=>a+b.w, 0);
+    ctx.font = baseFontCss;
+    const met = ctx.measureText('Mg') || {};
+    const asc = Number.isFinite(met.actualBoundingBoxAscent) ? met.actualBoundingBoxAscent : f.size*0.76;
+    const desc = Number.isFinite(met.actualBoundingBoxDescent) ? met.actualBoundingBoxDescent : f.size*0.20;
+    const tb = ctx.textBaseline || 'alphabetic';
+    let yAlpha = y;
+    if(tb==='top'||tb==='hanging') yAlpha = y + asc;
+    else if(tb==='middle') yAlpha = y + (asc - desc)/2;
+    else if(tb==='bottom'||tb==='ideographic') yAlpha = y - desc;
+    const ta = ctx.textAlign || 'start';
+    let curX = x;
+    if(ta==='center') curX = x - totalW/2;
+    else if(ta==='right'||ta==='end') curX = x - totalW;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    const rise = f.size * 0.40;
+    mRuns.forEach(r=>{
+      ctx.font = r.font;
+      drawBase.call(ctx, r.text, curX, r.sup ? (yAlpha - rise) : yAlpha);
+      curX += r.w;
+    });
+    ctx.restore();
+  };
+
   class SvgCtx2D {
     constructor(canvas, vbW, vbH, cssW, cssH){
+      this._isSvgCtx=true;
       this.canvas=canvas;
       this.vbW=vbW||canvas.width||640;
       this.vbH=vbH||canvas.height||440;
@@ -617,7 +684,25 @@
         ? `fill="none" stroke="${esc(cp.color)}" stroke-width="${n3(this.state.lineWidth)}"${cp.op<1?' stroke-opacity="'+cp.op.toFixed(3)+'"':''}`
         : `fill="${esc(cp.color)}"${cp.op<1?' fill-opacity="'+cp.op.toFixed(3)+'"':''}`;
       const fAttr=`font-family="${esc(f.family)}" font-size="${n3(f.size)}"${f.weight!=='400'?' font-weight="'+f.weight+'"':''}${f.style!=='normal'?' font-style="italic"':''}`;
-      this._emit(`<text x="${n3(x)}" y="${n3(y+dy)}" text-anchor="${ta}" ${fAttr} ${paint}${matAttr(this.state.mat)}>${esc(s)}</text>`);
+      const runs=!strokeOnly?parseSupRuns(s):null;
+      let inner;
+      if(runs&&runs.some(r=>r.sup)){
+        const supSize=n3(Math.max(6.5,f.size*0.72)), supRise=n3(f.size*0.38);
+        let inSup=false;
+        inner=runs.map(r=>{
+          if(r.sup){
+            const dyAtt=inSup?'':` dy="-${supRise}"`;
+            inSup=true;
+            return `<tspan${dyAtt} font-size="${supSize}">${esc(r.text)}</tspan>`;
+          } else {
+            if(inSup){ inSup=false; return `<tspan dy="${supRise}" font-size="${n3(f.size)}">${esc(r.text)}</tspan>`; }
+            return esc(r.text);
+          }
+        }).join('');
+      } else {
+        inner=esc(s);
+      }
+      this._emit(`<text x="${n3(x)}" y="${n3(y+dy)}" text-anchor="${ta}" ${fAttr} ${paint}${matAttr(this.state.mat)}>${inner}</text>`);
     }
     fillText(t,x,y){ this._drawText(t,x,y,false); }
     strokeText(t,x,y){ this._drawText(t,x,y,true); }
@@ -674,7 +759,7 @@
           window._psSkipBg=true; window._psSkipSelectionHandles=true;
           ch.ctx=sctx;
           Object.keys(ch.scales||{}).forEach(k=>{ const sc=ch.scales[k]; if(sc){ origScaleCtxs.set(sc,sc.ctx); sc.ctx=sctx; } });
-          (ch.boxes||[]).forEach(b=>{ if(b){ origBoxCtxs.set(b,b.ctx); b.ctx=sctx; } });
+          (ch.boxes||[]).forEach(b=>{ if(b && !origScaleCtxs.has(b) && b.ctx!==sctx){ origBoxCtxs.set(b,b.ctx); b.ctx=sctx; } });
           ch.draw();
         }finally{
           window._psExportLegendOverride=prevLegOv;

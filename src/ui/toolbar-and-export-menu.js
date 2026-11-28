@@ -97,9 +97,13 @@
  const KEY='ps_frame'; const get=()=>{try{return localStorage.getItem(KEY)!=='0';}catch(e){return true;}};
  let on=get();
  const NOFRAME=['pie','doughnut','polarArea','radar'];
+ window._psToolbarFrameOn = () => !!on;
+ window._psSetToolbarFrame = v => { on = !!v; try{localStorage.setItem(KEY, on?'1':'0');}catch(e){} const el = document.getElementById('psFrameCb'); if(el) el.checked = on; };
  Chart.register({id:'psFrame',
   afterDraw(chart){
-   try{ if(!on) return; if(NOFRAME.indexOf(chart.config.type)>=0) return;
+   try{
+    if(window._psAxisMasterActive && chart && chart.canvas && chart.canvas.id==='mainChart') return;
+    if(!on) return; if(NOFRAME.indexOf(chart.config.type)>=0) return;
     const a=chart.chartArea, X=chart.scales&&chart.scales.x, Y=chart.scales&&chart.scales.y; if(!a||!X||!Y) return;
     const ctx=chart.ctx, ink=getComputedStyle(document.body).getPropertyValue('--ink').trim()||'#000';
     ctx.save(); ctx.strokeStyle=ink; ctx.lineWidth=1.2; ctx.lineJoin='miter';
@@ -125,7 +129,14 @@
  const lab=document.createElement('label'); lab.className='mini'; lab.title='Publication closed frame with inward ticks';
  const cb=document.createElement('input'); cb.type='checkbox'; cb.id='psFrameCb'; cb.checked=on; lab.appendChild(cb); lab.appendChild(document.createTextNode(' Frame'));
  host.after(lab);
- cb.onchange=()=>{on=cb.checked; try{localStorage.setItem(KEY,on?'1':'0');}catch(e){} Object.values(Chart.instances||{}).forEach(c=>{try{c.draw();}catch(e){}});};
+ cb.onchange=()=>{
+  on=cb.checked;
+  try{localStorage.setItem(KEY,on?'1':'0');}catch(e){}
+  window._psAxisFrame = window._psAxisFrame || { on:false };
+  window._psAxisFrame.on = !!on;
+  if(!on && window._psStyle && window._psStyle.frame) window._psStyle.frame = false;
+  Object.values(Chart.instances||{}).forEach(c=>{try{c.update('none');}catch(e){try{c.draw();}catch(_){}}});
+ };
 })();
 (function(){try{if(window.PSX&&PSX.bump)PSX.bump('v94',146,'Publication closed graph frame with inward ticks (toggle in toolbar)')}catch(e){}})();
 ;

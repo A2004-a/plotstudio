@@ -9,7 +9,8 @@
   const niceBase = r => { if(!(r>0)||!Number.isFinite(r)) return 1; const e=Math.pow(10,Math.floor(Math.log10(r))), f=r/e; return (f<=1.2?1:f<=2.2?2:f<=5.2?5:10)*e; };
 
   window._psAxis = window._psAxis || {};
-  window._psAxisFrame = window._psAxisFrame || { on:false };
+  window._psAxisFrame = window._psAxisFrame || { on: (typeof window._psToolbarFrameOn === 'function' ? window._psToolbarFrameOn() : false) };
+  const NOFRAME_CHART_TYPES = ['pie','doughnut','polarArea','radar'];
   window._psAxisPro = window._psAxisPro || {};
   window._psAxisMasterActive = true;
 
@@ -250,22 +251,38 @@
     const add = Number.isFinite(+pk.labelAdd) ? +pk.labelAdd : 0;
     numVal = numVal * mul + add;
 
+    const tr = (scaleObj && scaleObj.chart && scaleObj.chart._psTransforms && scaleObj.chart._psTransforms[k]) || null;
+    const scType = tr ? tr.scaleType : (o.scale || (scaleObj && scaleObj.type) || 'linear');
+    const isLogLike = (scaleObj && scaleObj.type === 'logarithmic') || ['log','ln','log2'].includes(scType);
+    let axisSpan = 0;
+    if(scaleObj && Number.isFinite(scaleObj.max) && Number.isFinite(scaleObj.min)){
+      const rMin = (tr && tr.needsCustomTransform) ? tr.inv(scaleObj.min) : scaleObj.min;
+      const rMax = (tr && tr.needsCustomTransform) ? tr.inv(scaleObj.max) : scaleObj.max;
+      if(Number.isFinite(rMin) && Number.isFinite(rMax)) axisSpan = Math.abs(rMax - rMin);
+      else axisSpan = Math.abs(scaleObj.max - scaleObj.min);
+    }
+    if(!isLogLike && axisSpan > 0 && Math.abs(numVal) <= axisSpan * 1e-11) numVal = 0;
+
     const fmt = (pk.fmt && pk.fmt !== 'inherit') ? pk.fmt : (tk.fmt || 'auto');
     const dec = (o.dec !== undefined) ? o.dec : (tk.dec !== undefined ? tk.dec : undefined);
     const prefix = pk.prefix !== undefined ? pk.prefix : (tk.prefix || '');
     const suffix = pk.suffix !== undefined ? pk.suffix : (tk.suffix || '');
 
+    const fmtPow10Val = (val) => {
+      if(val === 0) return '0';
+      const sign = val < 0 ? '-' : '';
+      const av = Math.abs(val);
+      const e = Math.log10(av), re = Math.round(e);
+      if(Math.abs(e - re) < 1e-6) return sign + '10' + toSup(re);
+      const ef = Math.floor(e);
+      const cRaw = av / Math.pow(10, ef);
+      const cStr = (dec !== undefined) ? cRaw.toFixed(dec) : String(+cRaw.toPrecision(3));
+      return sign + cStr + '×10' + toSup(ef);
+    };
+
     let txt = null;
     if(fmt === 'pow10'){
-      if(numVal === 0) txt = '0';
-      else if(numVal > 0){
-        const e = Math.log10(numVal), re = Math.round(e);
-        if(Math.abs(e - re) < 1e-6) txt = '10' + toSup(re);
-        else {
-          const ef = Math.floor(e), coef = +(numVal / Math.pow(10, ef)).toFixed(dec!==undefined?dec:1);
-          txt = coef + '×10' + toSup(ef);
-        }
-      }
+      txt = fmtPow10Val(numVal);
     } else if(fmt === 'pi'){
       txt = formatRatioPi(numVal);
     } else if(fmt && fmt !== 'auto' && window._psTickUI && window._psTickUI.fmtNum){
@@ -273,23 +290,31 @@
     }
 
     if(txt === null){
-      if(dec !== undefined) txt = numVal.toFixed(dec);
-      else {
+      if(dec !== undefined){
+        txt = (numVal === 0 ? 0 : numVal).toFixed(dec);
+      } else {
         const av = Math.abs(numVal);
-        txt = (av !== 0 && (av >= 1e6 || av < 1e-4)) ? numVal.toExponential(2) : String(+numVal.toPrecision(7));
+        if(av === 0) txt = '0';
+        else if((isLogLike && (av >= 1e4 || av < 1e-2)) || av >= 1e6 || av < 1e-4) txt = fmtPow10Val(numVal);
+        else txt = String(+numVal.toPrecision(7));
       }
     }
     return prefix + txt + suffix;
   }
 
   /* ---- Build smart real-unit major ticks for transformed or broken scales ---- */
-  function buildRealTicksForTransform(tr, sMinT, sMaxT){
+  function buildRealTicksForTransform(tr, sMinT, sMaxT, scaleObj){
     const ms = tr.ms;
-    const realTicks = [];
-    const pushReal = v => {
+    const entries = [];
+    const pushReal = (v, prio, isBreakEdge) => {
       const t = tr.fwd(v);
       if(Number.isFinite(t) && t >= sMinT - 1e-9 && t <= sMaxT + 1e-9){
-        if(!realTicks.some(x => Math.abs(x - v) <= Math.max(1e-11, Math.abs(v)*1e-8))) realTicks.push(v);
+        const idx = entries.findIndex(x => Math.abs(x.v - v) <= Math.max(1e-11, Math.abs(v)*1e-8));
+        if(idx < 0) entries.push({ v, t, prio: prio||1, isBreakEdge: !!isBreakEdge });
+        else {
+          if((prio||1) > entries[idx].prio) entries[idx].prio = prio||1;
+          if(isBreakEdge) entries[idx].isBreakEdge = true;
+        }
       }
     };
 
@@ -300,14 +325,16 @@
         const pTicks = ms.isPct
           ? [0.01,0.1,0.5,1,2,5,10,20,30,40,50,60,70,80,90,95,98,99,99.5,99.9,99.99]
           : [0.0001,0.001,0.005,0.01,0.02,0.05,0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,0.95,0.98,0.99,0.995,0.999,0.9999];
-        pTicks.forEach(p=>{ if(p >= lo - 1e-12 && p <= hi + 1e-12) pushReal(p); });
+        const coreP = ms.isPct ? new Set([0.1,1,5,10,50,90,95,99,99.9]) : new Set([0.001,0.01,0.05,0.1,0.5,0.9,0.95,0.99,0.999]);
+        pTicks.forEach(p=>{ if(p >= lo - 1e-12 && p <= hi + 1e-12) pushReal(p, coreP.has(p)?2:1); });
         return;
       }
       if(tr.scaleType === 'logit'){
         const lTicks = ms.isPct
           ? [0.1,0.5,1,2,5,10,25,50,75,90,95,98,99,99.5,99.9]
           : [0.001,0.005,0.01,0.02,0.05,0.1,0.25,0.5,0.75,0.9,0.95,0.98,0.99,0.995,0.999];
-        lTicks.forEach(p=>{ if(p >= lo - 1e-12 && p <= hi + 1e-12) pushReal(p); });
+        const coreL = ms.isPct ? new Set([0.1,1,5,10,50,90,95,99,99.9]) : new Set([0.001,0.01,0.05,0.1,0.5,0.9,0.95,0.99,0.999]);
+        lTicks.forEach(p=>{ if(p >= lo - 1e-12 && p <= hi + 1e-12) pushReal(p, coreL.has(p)?2:1); });
         return;
       }
       if(tr.scaleType === 'log' || tr.scaleType === 'ln' || tr.scaleType === 'log2'){
@@ -319,20 +346,20 @@
         if(tr.scaleType === 'log'){
           for(let e=eMin; e<=eMax; e++){
             const p = Math.pow(10, e);
-            if(p >= lo*(1-1e-9) && p <= hi*(1+1e-9)) pushReal(+p.toPrecision(12));
-            if(spanE <= 3) [2,5].forEach(m=>{ const mv=m*p; if(mv>=lo&&mv<=hi) pushReal(+mv.toPrecision(12)); });
+            if(p >= lo*(1-1e-9) && p <= hi*(1+1e-9)) pushReal(+p.toPrecision(12), 2);
+            if(spanE <= 3) [2,5].forEach(m=>{ const mv=m*p; if(mv>=lo&&mv<=hi) pushReal(+mv.toPrecision(12), 1); });
           }
         } else if(tr.scaleType === 'log2'){
           const stride = Math.max(1, Math.ceil(spanE / 9));
           for(let e=eMin; e<=eMax; e+=stride){
             const p = Math.pow(2, e);
-            if(p >= lo*(1-1e-9) && p <= hi*(1+1e-9)) pushReal(+p.toPrecision(12));
+            if(p >= lo*(1-1e-9) && p <= hi*(1+1e-9)) pushReal(+p.toPrecision(12), 2);
           }
         } else {
           const dec0 = Math.floor(Math.log10(lo)), dec1 = Math.ceil(Math.log10(hi));
           const mults = (dec1 - dec0 <= 2) ? [1,2,3,5,7] : [1,2,5];
           for(let d=dec0; d<=dec1; d++){
-            mults.forEach(m=>{ const mv=m*Math.pow(10,d); if(mv>=lo*(1-1e-9)&&mv<=hi*(1+1e-9)) pushReal(+mv.toPrecision(12)); });
+            mults.forEach(m=>{ const mv=m*Math.pow(10,d); if(mv>=lo*(1-1e-9)&&mv<=hi*(1+1e-9)) pushReal(+mv.toPrecision(12), m===1?2:1); });
           }
         }
         return;
@@ -344,7 +371,7 @@
         for(let i=0;i<=count;i++){
           const u = u0 + (u1-u0)*i/count;
           const rv = ms.inv(u);
-          if(Number.isFinite(rv) && rv!==0) pushReal(+rv.toPrecision(3));
+          if(Number.isFinite(rv) && rv!==0) pushReal(+rv.toPrecision(3), 1);
         }
         return;
       }
@@ -355,7 +382,7 @@
       const k1 = Math.floor((hi - anchor) / step + 1e-9);
       for(let i=k0; i<=Math.min(k0+80, k1); i++){
         const vv = +(anchor + i*step).toPrecision(12);
-        pushReal(vv);
+        pushReal(vv, 1);
       }
     };
 
@@ -372,25 +399,55 @@
         const stepOv = segIdx === 0 ? tr.o.step : (sb[segIdx-1] && sb[segIdx-1].stepAfter ? sb[segIdx-1].stepAfter : tr.o.step);
         const ra = tr.inv(ta), rb = tr.inv(tb);
         addSegTicks(ra, rb, stepOv);
-        if(i>0 && Number.isFinite(ra)) pushReal(ra);
-        if(i+1 < tBounds.length-1 && Number.isFinite(rb)) pushReal(rb);
+        if(i>0 && Number.isFinite(ra)) pushReal(ra, 2, true);
+        if(i+1 < tBounds.length-1 && Number.isFinite(rb)) pushReal(rb, 2, true);
       }
     }
 
     const spList = tr.pk.specialTicks || [];
+    const spanT = Math.max(1e-9, Math.abs(sMaxT - sMinT));
     if(spList.length){
-      const tVals = realTicks.map(v => ({ real:v, t:tr.fwd(v) }));
-      const span = Math.max(1e-9, Math.abs(sMaxT - sMinT));
       const kept = [];
-      tVals.forEach(item=>{
-        const conflict = spList.some(sp=>sp && sp.hideRegular && Number.isFinite(+sp.value) && Math.abs(tr.fwd(+sp.value) - item.t) < span*0.04);
-        if(!conflict) kept.push(item.real);
+      entries.forEach(item=>{
+        const conflict = spList.some(sp=>sp && sp.hideRegular && Number.isFinite(+sp.value) && Math.abs(tr.fwd(+sp.value) - item.t) < spanT*0.04);
+        if(!conflict) kept.push(item);
       });
-      spList.forEach(sp=>{ if(sp && Number.isFinite(+sp.value)) kept.push(+sp.value); });
-      return kept.map(v=>({ value:tr.fwd(v), _psReal:v })).filter(x=>Number.isFinite(x.value));
+      entries.length = 0; kept.forEach(x=>entries.push(x));
+      spList.forEach(sp=>{ if(sp && Number.isFinite(+sp.value)) pushReal(+sp.value, 3, false); });
     }
 
-    return realTicks.map(v=>({ value:tr.fwd(v), _psReal:v })).filter(x=>Number.isFinite(x.value));
+    let finalEntries = entries;
+    if(!tr.pk.showAll && finalEntries.length > 2){
+      const horiz = (tr.k === 'x' || tr.k === 'x2');
+      const lSize = (tr.o && tr.o.lSize) || 11;
+      const rotDeg = tr.o && tr.o.rot !== undefined ? tr.o.rot : (tr.pk.rot !== undefined ? tr.pk.rot : 0);
+      const rotRad = (rotDeg * Math.PI) / 180;
+      const ch = scaleObj && scaleObj.chart;
+      const axisPx = scaleObj
+        ? (horiz ? (scaleObj.width || (ch && ch.width ? ch.width * 0.78 : 560)) : (scaleObj.height || (ch && ch.height ? ch.height * 0.72 : 340)))
+        : (horiz ? 560 : 340);
+      const withPx = finalEntries.map((item, ord)=>{
+        const lbl = String(formatAxisTick(tr.k, item.v, ord, scaleObj) || '');
+        const rawW = Math.max(20, lbl.length * lSize * 0.62 + 8);
+        const foot = horiz
+          ? Math.max(20, Math.abs(Math.cos(rotRad)) * rawW + Math.abs(Math.sin(rotRad)) * lSize * 1.35)
+          : Math.max(17, Math.abs(Math.sin(rotRad)) * rawW + Math.abs(Math.cos(rotRad)) * lSize * 1.45);
+        const px = ((item.t - sMinT) / spanT) * axisPx;
+        return { item, px, half: foot * 0.5 };
+      });
+      withPx.sort((a,b)=>(b.item.prio - a.item.prio) || (a.item.t - b.item.t));
+      const kept = [];
+      withPx.forEach(cand=>{
+        const conflict = kept.some(ex => Math.abs(ex.px - cand.px) < (ex.half + cand.half + 5));
+        if(!conflict) kept.push(cand);
+      });
+      kept.sort((a,b)=>a.item.t - b.item.t);
+      finalEntries = kept.map(k2=>k2.item);
+    } else {
+      finalEntries.sort((a,b)=>a.t - b.t);
+    }
+
+    return finalEntries.map(it=>({ value:it.t, _psReal:it.v, _psBreakEdge:it.isBreakEdge })).filter(x=>Number.isFinite(x.value));
   }
 
   /* ---- Compute minor tick coordinates cleanly per scale/break ---- */
@@ -492,12 +549,12 @@
     const pk = ensurePro(k);
     const gs = window._psStyle || {};
     const frameOn = !!(window._psAxisFrame && window._psAxisFrame.on) || !!gs.frame;
-    const tickDir = (pk.tickDir && pk.tickDir!=='inherit') ? pk.tickDir : (gs.tickDir || (gs.minor||gs.mirror?'out':undefined));
+    const tickDir = (pk.tickDir && pk.tickDir!=='inherit') ? pk.tickDir : (o.tickDir || gs.tickDir || ((gs.minor||gs.mirror)?'out':(frameOn?'in':undefined)));
     const minorCount = (o.minor !== undefined && o.minor > 0) ? o.minor : (gs.minor ? (gs.minorN || 4) : 0);
     const minorDir = (pk.minorDir && pk.minorDir!=='match') ? pk.minorDir : (tickDir || 'out');
     const tickLen = o.tickLen !== undefined ? o.tickLen : (gs.tickLen !== undefined ? gs.tickLen : 5);
     const minorLen = pk.minorLen !== undefined ? pk.minorLen : Math.max(2, Math.round(tickLen * 0.55));
-    const mirrorMode = (pk.mirrorMode && pk.mirrorMode!=='inherit') ? pk.mirrorMode : (gs.mirror ? (tickDir==='in'?'ticksIn':(tickDir==='both'?'ticksBoth':'ticksOut')) : (frameOn ? 'line' : 'none'));
+    const mirrorMode = (pk.mirrorMode && pk.mirrorMode!=='inherit') ? pk.mirrorMode : (gs.mirror ? (tickDir==='in'?'ticksIn':(tickDir==='both'?'ticksBoth':'ticksOut')) : (frameOn ? 'ticksIn' : 'none'));
     let inkDef = '#333333';
     try{ inkDef = (getComputedStyle(document.body).getPropertyValue('--ink') || '#333333').trim() || '#333333'; }catch(_){}
     const spineColor = o.lineC || gs.axisColor || inkDef;
@@ -510,7 +567,7 @@
     id: 'psAxisMasterPro',
     beforeInit(c){
       try{
-        if(!c.canvas || c.canvas.id !== 'mainChart') return;
+        if(!c.canvas || c.canvas.id !== 'mainChart' || NOFRAME_CHART_TYPES.includes(c.config && c.config.type)) return;
         const cfgOpts = c.config && c.config.options;
         const sc = cfgOpts && cfgOpts.scales;
         if(!sc) return;
@@ -526,7 +583,7 @@
             anyTransform = true;
           }
           const { mirrorMode } = resolvedStyle(k);
-          if(mirrorMode === 'labels'){
+          if(mirrorMode === 'labels' && !window._psLegendProReg){
             cfgOpts.layout = cfgOpts.layout || {};
             const curPad = (cfgOpts.layout.padding && typeof cfgOpts.layout.padding === 'object') ? cfgOpts.layout.padding : { top:6, right:6, bottom:6, left:6 };
             cfgOpts.layout.padding = Object.assign({ top:10, right:10, bottom:6, left:6 }, curPad);
@@ -576,9 +633,11 @@
       }catch(e){}
     },
     beforeUpdate(c){
-      if(!c.canvas || c.canvas.id !== 'mainChart') return;
+      if(!c.canvas || c.canvas.id !== 'mainChart' || NOFRAME_CHART_TYPES.includes(c.config && c.config.type)) return;
       const sc = c.options && c.options.scales;
       if(!sc) return;
+      const rxAll = resolvedStyle('x'), ryAll = resolvedStyle('y');
+      const boxFrameAll = !!(rxAll.frameOn || ryAll.frameOn);
 
       const transforms = c._psTransforms = {};
       KEYS.forEach(k => { if(sc[k]) transforms[k] = buildAxisTransform(c, k); });
@@ -611,7 +670,7 @@
       KEYS.forEach(k=>{
         const s = sc[k], tr = transforms[k];
         if(!s || !tr) return;
-        const { o, pk, tickDir, tickLen } = resolvedStyle(k);
+        const { o, pk, gs, tickDir, tickLen, mirrorMode, spineColor, spineW } = resolvedStyle(k);
         const isCat = s.type === 'category';
 
         if(o.title !== undefined && o.title !== '' && s.title){ s.title.display = true; s.title.text = o.title; }
@@ -637,52 +696,104 @@
         const rot = o.rot !== undefined ? o.rot : (pk.rot !== undefined ? pk.rot : undefined);
         if(rot !== undefined && s.ticks){ s.ticks.minRotation = rot; s.ticks.maxRotation = rot; }
         if(pk.maxTicks !== undefined && s.ticks) s.ticks.maxTicksLimit = pk.maxTicks;
-        if(pk.showAll && s.ticks) s.ticks.autoSkip = false;
+        if(s.ticks){
+          if(pk.showAll) s.ticks.autoSkip = false;
+          else {
+            s.ticks.autoSkip = true;
+            s.ticks.autoSkipPadding = (k==='x'||k==='x2') ? 8 : 5;
+            if((k==='x'||k==='x2') && rot === undefined && s.ticks.maxRotation === undefined) s.ticks.maxRotation = 45;
+          }
+        }
 
-        if(tickDir && s.grid) s.grid.drawTicks = false;
-        if(tickDir && s.ticks) s.ticks.padding = (tickDir==='in'||tickDir==='none') ? 5 : (tickLen + 3);
+        const spineSuppressed = boxFrameAll || (o.lineShow === false) || (pk.spineMode === 'none') || (pk.spineMode === 'zero') || !!(o.lineC || o.lineW !== undefined || gs.axisColor || gs.axisWidth);
+        if(s.border) s.border.display = !spineSuppressed;
+        if(s.grid) s.grid.drawTicks = !tickDir;
+        if(s.ticks) s.ticks.padding = tickDir ? ((tickDir==='in'||tickDir==='none') ? 5 : (tickLen + 3)) : 3;
 
         const needCustomTicks = !isCat && (tr.needsCustomTransform || pk.tickAnchor !== undefined || (pk.specialTicks && pk.specialTicks.length));
         if(needCustomTicks){
-          s.afterBuildTicks = function(scale){
+          const abFn = function(scale){
             if(tr.needsCustomTransform || pk.tickAnchor !== undefined){
-              scale.ticks = buildRealTicksForTransform(tr, scale.min, scale.max);
+              scale.ticks = buildRealTicksForTransform(tr, scale.min, scale.max, scale);
               return;
             }
             const spList = pk.specialTicks || [];
             if(spList.length && scale.ticks){
               const span = Math.max(1e-9, scale.max - scale.min);
-              const out = scale.ticks.filter(t => !spList.some(sp => sp && sp.hideRegular && Number.isFinite(+sp.value) && Math.abs(+sp.value - t.value) < span*0.04));
+              const kept = scale.ticks.filter(t => !spList.some(sp => sp && sp.hideRegular && Number.isFinite(+sp.value) && Math.abs(+sp.value - t.value) < span*0.04));
               spList.forEach(sp => {
                 if(sp && Number.isFinite(+sp.value) && +sp.value >= scale.min - 1e-9 && +sp.value <= scale.max + 1e-9){
-                  if(!out.some(t => Math.abs(t.value - +sp.value) < span*1e-6)) out.push({ value: +sp.value });
+                  if(!kept.some(t => Math.abs(t.value - +sp.value) < span*1e-6)) kept.push({ value: +sp.value });
                 }
               });
-              out.sort((a,b)=>a.value-b.value);
-              scale.ticks = out;
+              kept.sort((a,b)=>a.value-b.value);
+              scale.ticks = kept;
             }
           };
+          abFn._psAxisMasterTicks = true;
+          s.afterBuildTicks = abFn;
+        } else if(!isCat && s.type === 'logarithmic' && !pk.showAll){
+          const logAbFn = function(scale){
+            if(!scale || !Array.isArray(scale.ticks) || !(scale.max > 0) || !(scale.min > 0)) return;
+            const decSpan = Math.log10(scale.max / scale.min);
+            if(decSpan >= 3 && scale.ticks.length > 10){
+              const decTicks = scale.ticks.filter(t=>{
+                if(!(t.value > 0)) return false;
+                const e = Math.log10(t.value);
+                return Math.abs(e - Math.round(e)) < 1e-6;
+              });
+              if(decTicks.length >= 2) scale.ticks = decTicks;
+            }
+          };
+          logAbFn._psAxisMasterTicks = true;
+          s.afterBuildTicks = logAbFn;
+        } else if(s.afterBuildTicks && s.afterBuildTicks._psAxisMasterTicks){
+          delete s.afterBuildTicks;
         }
 
         const tk = (window._psTick && window._psTick[k]) || {};
-        const useCustomFmt = tr.needsCustomTransform || (pk.fmt && pk.fmt!=='inherit') || pk.labelMul || pk.labelAdd || pk.prefix || pk.suffix || pk.specialTicks.length || o.dec!==undefined || (tk.fmt&&tk.fmt!=='auto') || tk.dec!==undefined || tk.prefix || tk.suffix || (tk.labelsCol!==undefined&&tk.labelsCol!=='');
+        const curCb = s.ticks && s.ticks.callback;
+        const hasForeignCb = (typeof curCb === 'function') && !curCb._psAxisMasterCb && !curCb._psTicksCb;
+        const useCustomFmt = (!isCat && !hasForeignCb) || tr.needsCustomTransform || (pk.fmt && pk.fmt!=='inherit') || pk.labelMul || pk.labelAdd || pk.prefix || pk.suffix || pk.specialTicks.length || o.dec!==undefined || (tk.fmt&&tk.fmt!=='auto') || tk.dec!==undefined || tk.prefix || tk.suffix || (tk.labelsCol!==undefined&&tk.labelsCol!=='');
         if(useCustomFmt && s.ticks){
-          s.ticks.callback = function(v, idx){
+          const cbFn = function(v, idx){
             const tickObj = (this && this.ticks && this.ticks[idx]) || null;
             const realVal = (tickObj && tickObj._psReal !== undefined) ? tickObj._psReal : (tr.needsCustomTransform ? tr.inv(v) : v);
             return formatAxisTick(k, realVal, idx, this);
           };
+          cbFn._psAxisMasterCb = true;
+          s.ticks.callback = cbFn;
         }
       });
     },
     afterUpdate(c){
-      if(!c.canvas || c.canvas.id !== 'mainChart') return;
+      if(!c.canvas || c.canvas.id !== 'mainChart' || NOFRAME_CHART_TYPES.includes(c.config && c.config.type)) return;
       (c.data.datasets || []).forEach(ds=>{
         if(ds._psOrigScale){ ds._psScaledData = ds.data; ds.data = ds._psOrigScale; }
       });
+      Object.values(c.scales || {}).forEach(scInst=>{
+        if(!scInst || scInst._psSupDrawWrapped) return;
+        const origDraw = scInst.draw;
+        if(typeof origDraw !== 'function') return;
+        scInst._psSupDrawWrapped = true;
+        scInst.draw = function(){
+          const ctx = this.ctx;
+          if(!ctx || ctx._isSvgCtx || typeof window._psFillRichText !== 'function'){
+            return origDraw.apply(this, arguments);
+          }
+          const hadOwn = Object.prototype.hasOwnProperty.call(ctx, 'fillText');
+          const origFill = ctx.fillText;
+          ctx.fillText = function(text, x, y){
+            if(arguments.length <= 3) return window._psFillRichText(ctx, text, x, y, origFill);
+            return origFill.apply(ctx, arguments);
+          };
+          try { return origDraw.apply(this, arguments); }
+          finally { if(hadOwn) ctx.fillText = origFill; else delete ctx.fillText; }
+        };
+      });
     },
     beforeDatasetsUpdate(c){
-      if(!c.canvas || c.canvas.id !== 'mainChart') return;
+      if(!c.canvas || c.canvas.id !== 'mainChart' || NOFRAME_CHART_TYPES.includes(c.config && c.config.type)) return;
       (c.data.datasets || []).forEach(ds=>{
         if(ds._psScaledData && ds._psOrigScale){ ds.data = ds._psScaledData; }
       });
@@ -744,7 +855,7 @@
       });
     },
     afterDatasetsDraw(c){
-      if(!c.canvas || c.canvas.id !== 'mainChart' || !c.chartArea) return;
+      if(!c.canvas || c.canvas.id !== 'mainChart' || !c.chartArea || NOFRAME_CHART_TYPES.includes(c.config && c.config.type)) return;
       const ctx = c.ctx, ca = c.chartArea;
       const trs = c._psTransforms || {};
 
@@ -794,7 +905,7 @@
       });
     },
     afterDraw(c){
-      if(!c.canvas || c.canvas.id !== 'mainChart' || !c.chartArea) return;
+      if(!c.canvas || c.canvas.id !== 'mainChart' || !c.chartArea || NOFRAME_CHART_TYPES.includes(c.config && c.config.type)) return;
       const ctx = c.ctx, ca = c.chartArea;
       const trs = c._psTransforms || {};
       const sx = c.scales.x, sy = c.scales.y;
@@ -809,6 +920,20 @@
       }catch(_){}
       let ink = '#333333';
       try{ ink = (getComputedStyle(document.body).getPropertyValue('--ink') || '#333333').trim() || '#333333'; }catch(_){}
+
+      const rx = resolvedStyle('x'), ry = resolvedStyle('y');
+      const boxFrameActive = !!(rx.frameOn || ry.frameOn);
+      const snapCoord = (v, lw) => (lw <= 1.6) ? (Math.round(v) + 0.5) : v;
+      const fw = Math.max(rx.spineW||1, ry.spineW||1);
+      const fx0 = snapCoord(ca.left, fw), fy0 = snapCoord(ca.top, fw), fx1 = snapCoord(ca.right, fw), fy1 = snapCoord(ca.bottom, fw);
+      if(boxFrameActive){
+        ctx.save();
+        ctx.strokeStyle = rx.spineColor || ry.spineColor || ink;
+        ctx.lineWidth = fw;
+        ctx.setLineDash([]);
+        ctx.strokeRect(fx0, fy0, fx1 - fx0, fy1 - fy0);
+        ctx.restore();
+      }
 
       KEYS.forEach(k=>{
         const tr = trs[k], s = c.scales[k];
@@ -866,24 +991,28 @@
         });
       });
 
-      const rx = resolvedStyle('x'), ry = resolvedStyle('y');
-      if(rx.frameOn || ry.frameOn){
-        ctx.save();
-        ctx.strokeStyle = rx.spineColor || ry.spineColor || '#333';
-        ctx.lineWidth = Math.max(rx.spineW||1, ry.spineW||1);
-        ctx.strokeRect(ca.left, ca.top, ca.right-ca.left, ca.bottom-ca.top);
-        ctx.restore();
-      }
-
       KEYS.forEach(k=>{
         const s = c.scales[k]; if(!s) return;
-        const { o, pk, tickDir, minorCount, minorDir, tickLen, minorLen, mirrorMode, spineColor, spineW } = resolvedStyle(k);
+        const { o, pk, gs, tickDir, minorCount, minorDir, tickLen, minorLen, mirrorMode, spineColor, spineW } = resolvedStyle(k);
         const horiz = (k === 'x');
         const hasOpposite = (k==='x' && !topAxisOn) || (k==='y' && !c.scales.y1);
+        const tw = Math.min(2, spineW);
 
-        const drawTickMark = (px, dir, len, onMirror) => {
+        if(!boxFrameActive && o.lineShow !== false && pk.spineMode !== 'none' && pk.spineMode !== 'zero' && !!(o.lineC || o.lineW !== undefined || gs.axisColor || gs.axisWidth)){
+          ctx.save();
+          ctx.strokeStyle = spineColor; ctx.lineWidth = spineW;
+          ctx.beginPath();
+          if(horiz){ const ySp = snapCoord(ca.bottom, spineW); ctx.moveTo(fx0, ySp); ctx.lineTo(fx1, ySp); }
+          else { const xSp = snapCoord(k==='y1' ? ca.right : ca.left, spineW); ctx.moveTo(xSp, fy0); ctx.lineTo(xSp, fy1); }
+          ctx.stroke(); ctx.restore();
+        }
+
+        const drawTickMark = (pxRaw, dir, len, onMirror) => {
           if(!dir || dir==='none' || !(len>0)) return;
-          const base = horiz ? (onMirror ? ca.top : ca.bottom) : ((k==='y1' || onMirror) ? ca.right : ca.left);
+          const px = snapCoord(pxRaw, tw);
+          if(horiz && (px < fx0 - 0.5 || px > fx1 + 0.5)) return;
+          if(!horiz && (px < fy0 - 0.5 || px > fy1 + 0.5)) return;
+          const base = horiz ? (onMirror ? fy0 : fy1) : ((k==='y1' || onMirror) ? fx1 : fx0);
           const outSign = horiz ? (onMirror ? -1 : 1) : ((k==='y1' || onMirror) ? 1 : -1);
           const d0 = (dir==='out'||dir==='both') ? outSign * len : 0;
           const d1 = (dir==='in'||dir==='both') ? -outSign * len : 0;
@@ -893,12 +1022,12 @@
           ctx.stroke();
         };
 
-        if(hasOpposite && mirrorMode !== 'none'){
+        if(hasOpposite && mirrorMode !== 'none' && !boxFrameActive){
           ctx.save();
           ctx.strokeStyle = spineColor; ctx.lineWidth = spineW;
           ctx.beginPath();
-          if(horiz){ ctx.moveTo(ca.left, ca.top); ctx.lineTo(ca.right, ca.top); }
-          else { ctx.moveTo(ca.right, ca.top); ctx.lineTo(ca.right, ca.bottom); }
+          if(horiz){ ctx.moveTo(fx0, fy0); ctx.lineTo(fx1, fy0); }
+          else { ctx.moveTo(fx1, fy0); ctx.lineTo(fx1, fy1); }
           ctx.stroke(); ctx.restore();
         }
 
@@ -907,32 +1036,51 @@
 
         ctx.save();
         ctx.strokeStyle = spineColor;
-        ctx.lineWidth = Math.min(2, spineW);
+        ctx.lineWidth = tw;
         ctx.lineCap = 'butt';
 
         const tr = trs[k];
+        const lSize = o.lSize || 11;
+        let prevMirPx = null, prevMirHalf = 0;
+        const tickPairs = [];
         (s.ticks || []).forEach((t, idx)=>{
           let px;
           try{ px = (s.type==='category') ? s.getPixelForTick(idx) : s.getPixelForValue(t.value); }catch(_){ return; }
           if(!Number.isFinite(px)) return;
           if(tickDir) drawTickMark(px, tickDir, tickLen, false);
           if(hasOpposite && mirrorTickDir !== 'none') drawTickMark(px, mirrorTickDir, tickLen, true);
-          if(hasOpposite && mirrorMode === 'labels'){
+          if(hasOpposite && mirrorMode === 'labels') tickPairs.push({ t, idx, px });
+        });
+        if(tickPairs.length){
+          tickPairs.sort((a,b)=>a.px - b.px);
+          tickPairs.forEach(({ t, idx, px })=>{
+            if(horiz && (px < ca.left - 2 || px > ca.right + 2)) return;
+            if(!horiz && (px < ca.top - 2 || px > ca.bottom + 2)) return;
             const rVal = (t._psReal !== undefined) ? t._psReal : (tr && tr.needsCustomTransform ? tr.inv(t.value) : t.value);
-            const lbl = formatAxisTick(k, rVal, idx, s);
+            const lbl = String(formatAxisTick(k, rVal, idx, s) || '');
+            if(!lbl) return;
+            const fCss = lSize + 'px sans-serif';
+            ctx.font = fCss;
+            const spanPx = horiz ? ((ctx.measureText(lbl).width || lbl.length * lSize * 0.6) + 8) : (lSize * 1.45);
+            const curHalf = spanPx * 0.5;
+            if(prevMirPx !== null && Math.abs(px - prevMirPx) < (prevMirHalf + curHalf + 4)) return;
+            prevMirPx = px; prevMirHalf = curHalf;
             ctx.save();
             ctx.fillStyle = o.lColor || spineColor;
-            ctx.font = (o.lSize || 11) + 'px sans-serif';
+            ctx.font = fCss;
+            const richDraw = (typeof window._psFillRichText === 'function')
+              ? (str, lx, ly) => window._psFillRichText(ctx, str, lx, ly)
+              : (str, lx, ly) => ctx.fillText(str, lx, ly);
             if(horiz){
               ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
-              ctx.fillText(lbl, px, ca.top - (mirrorTickDir==='out'||mirrorTickDir==='both' ? tickLen+3 : 4));
+              richDraw(lbl, px, fy0 - (mirrorTickDir==='out'||mirrorTickDir==='both' ? tickLen+3 : 4));
             } else {
               ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-              ctx.fillText(lbl, ca.right + (mirrorTickDir==='out'||mirrorTickDir==='both' ? tickLen+4 : 5), px);
+              richDraw(lbl, fx1 + (mirrorTickDir==='out'||mirrorTickDir==='both' ? tickLen+4 : 5), px);
             }
             ctx.restore();
-          }
-        });
+          });
+        }
 
         if(minorCount > 0 && s.type !== 'category'){
           const mPxs = computeMinorPixels(c, s, k, minorCount);
@@ -1175,6 +1323,7 @@
         if(pk.rescaleMode === 'equal') rescaleAxis(k, 'equal');
       });
       window._psAxisFrame = { on: !!frameOn };
+      if(typeof window._psSetToolbarFrame === 'function') window._psSetToolbarFrame(!!frameOn);
       if($('logY') && workAx.y) $('logY').checked = (workAx.y.scale === 'log');
       if(typeof snapshotState === 'function' && !keepOpen) snapshotState();
       if(typeof plotGraph === 'function') plotGraph();
@@ -1437,6 +1586,7 @@
       if($('axmLiveApply')) $('axmLiveApply').onclick = ()=>commitToLive(true);
       if($('axmResetAll')) $('axmResetAll').onclick = ()=>{
         window._psAxis = {}; window._psAxisPro = {}; window._psAxisFrame = { on:false };
+        if(typeof window._psSetToolbarFrame === 'function') window._psSetToolbarFrame(false);
         const g = (window.graphs || [])[window.activeGraphIdx];
         if(g && g.axisBreak) g.axisBreak = {};
         if($('logY')) $('logY').checked = false;

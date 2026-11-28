@@ -96,17 +96,21 @@
           if(t.inkColor) sc.ticks.color = t.inkColor;
         });
       }
+      window._psAxisFrame = { on: !!activeTheme.boxFrame };
+      if(typeof window._psSetToolbarFrame === 'function') window._psSetToolbarFrame(!!activeTheme.boxFrame);
       if(typeof window.Chart !== 'undefined' && !window.__psThemeBoxPlugin){
         window.__psThemeBoxPlugin = true;
         window.Chart.register({
           id: 'psThemeBoxFrame',
           afterDraw(c){
+            if(window._psAxisMasterActive && c && c.canvas && c.canvas.id==='mainChart') return;
             if(!activeTheme || !activeTheme.boxFrame || !c.chartArea) return;
             const ca = c.chartArea, ctx = c.ctx;
             ctx.save();
             ctx.strokeStyle = activeTheme.inkColor || '#0f172a';
             ctx.lineWidth = 1.25;
-            ctx.strokeRect(ca.left, ca.top, ca.right - ca.left, ca.bottom - ca.top);
+            const x0=Math.round(ca.left)+0.5, y0=Math.round(ca.top)+0.5, x1=Math.round(ca.right)+0.5, y1=Math.round(ca.bottom)+0.5;
+            ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
             ctx.restore();
           }
         });

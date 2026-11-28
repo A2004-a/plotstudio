@@ -782,7 +782,7 @@ function _psInPlaceObj(target, src){
 function _psDefaultGraphExt(){
   return {
     axis: {},
-    axisFrame: {on:false},
+    axisFrame: {on: (typeof window._psToolbarFrameOn==='function'?window._psToolbarFrameOn():(()=>{try{return localStorage.getItem('ps_frame')!=='0';}catch(_){return true;}})())},
     axisPro: {},
     style: {},
     details: {},
@@ -941,6 +941,7 @@ function _psApplyGraphExt(g){
   else window._psAxis = _psCloneSafe(ext.axis || {});
   if(window._psAxisFrame) window._psAxisFrame.on = !!(ext.axisFrame && ext.axisFrame.on);
   else window._psAxisFrame = {on: !!(ext.axisFrame && ext.axisFrame.on)};
+  if(typeof window._psSetToolbarFrame === 'function') window._psSetToolbarFrame(window._psAxisFrame.on);
   if(window._psAxisPro) _psInPlaceObj(window._psAxisPro, ext.axisPro || {});
   else window._psAxisPro = _psCloneSafe(ext.axisPro || {});
   // 2. Graph Setup Style & Plot Details
@@ -4644,9 +4645,9 @@ function plotGraph(){
     plugins:{ legend:{display:showLegend, labels:{color: getComputedStyle(document.body).getPropertyValue('--ink')}},
               tooltip:{enabled:true} },
     scales:{
-      x:{ grid:{display:showGrid, color:'#88888833', borderDash: gridDash}, ticks:{color:getComputedStyle(document.body).getPropertyValue('--ink-dim')},
+      x:{ grid:{display:showGrid, color:'#88888833', borderDash: gridDash}, ticks:{color:getComputedStyle(document.body).getPropertyValue('--ink-dim'), autoSkip:true, autoSkipPadding:8, maxRotation:45},
           title:{display:true, text: axisLabel('xAxisLabelInput', xColForLabel ? xColForLabel.longName : 'X'), color:getComputedStyle(document.body).getPropertyValue('--ink-dim')} },
-      y:{ type: logY?'logarithmic':'linear', grid:{display:showGrid, color:'#88888833', borderDash: gridDash}, ticks:{color:getComputedStyle(document.body).getPropertyValue('--ink-dim')},
+      y:{ type: logY?'logarithmic':'linear', grid:{display:showGrid, color:'#88888833', borderDash: gridDash}, ticks:{color:getComputedStyle(document.body).getPropertyValue('--ink-dim'), autoSkip:true, autoSkipPadding:6},
           title:{display:true, text: axisLabel('yAxisLabelInput', yColForLabel ? yColForLabel.longName : 'Y'), color:getComputedStyle(document.body).getPropertyValue('--ink-dim')} }
     }
   };

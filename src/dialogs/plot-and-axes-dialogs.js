@@ -297,7 +297,7 @@
   const num=v=>{ v=String(v).trim(); if(v==='') return undefined; const n=parseFloat(v); return isNaN(n)?undefined:n; };
   const KEYS=['x','y','y1'], NAMES={x:'X axis (bottom)',y:'Y axis (left)',y1:'Right Y axis'};
   const DASH={solid:[],dash:[6,4],dot:[2,3],dashdot:[8,3,2,3]};
-  window._psAxis=window._psAxis||{}; window._psAxisFrame=window._psAxisFrame||{on:false};
+  window._psAxis=window._psAxis||{}; window._psAxisFrame=window._psAxisFrame||(()=>{try{return{on:localStorage.getItem('ps_frame')!=='0'};}catch(_){return{on:true};}})();
 
   /* ---- apply the new options when a chart is created (works on the plain config) ---- */
   Chart.register({id:'psAxes78',
@@ -399,7 +399,7 @@
       '<label style="display:flex;gap:5px;align-items:center;margin-top:5px"><input type="checkbox" id="adRs"> Reset all axes to automatic</label></div>',
       ()=>{
         read(cur,tab);
-        if($('adRs').checked){ window._psAxis={}; window._psAxisFrame={on:false}; plotGraph(); return setStatus('Axes reset to automatic.'); }
+        if($('adRs').checked){ window._psAxis={}; window._psAxisFrame={on:false}; if(typeof window._psSetToolbarFrame==='function') window._psSetToolbarFrame(false); plotGraph(); return setStatus('Axes reset to automatic.'); }
         const bad=[];
         avail.forEach(k=>{ const o=W[k]; if(!o) return;
           if(o.min!==undefined&&o.max!==undefined&&o.min>=o.max){ bad.push(k.toUpperCase()+': From must be below To'); return; }
@@ -407,7 +407,7 @@
           if(o.step!==undefined&&!(o.step>0)){ o.step=undefined; }
           if(o.rot!==undefined) o.rot=Math.max(0,Math.min(90,o.rot));
           window._psAxis[k]=o; });
-        window._psAxisFrame={on:$('adFr').checked};
+        window._psAxisFrame={on:$('adFr').checked}; if(typeof window._psSetToolbarFrame==='function') window._psSetToolbarFrame(window._psAxisFrame.on);
         plotGraph(); setStatus(bad.length?('Axes applied, but skipped: '+bad.join('; ')+'.'):'Axes applied. Double-click any axis to reopen this dialog.');
       });
     setTimeout(()=>{ const sel=$('adAx'); if(!sel) return; paint();
