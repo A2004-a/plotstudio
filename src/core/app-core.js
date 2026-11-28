@@ -822,7 +822,8 @@ function _psDefaultGraphExt(){
     fitCurve: null,
     inv: null,
     peakMarks: null,
-    fitUI: {fitType:'linear', customEq:'', customDim:'2d', useWeights:false},
+    peakBase: null,
+    fitUI: {fitType:'linear', customEq:'', customDim:'2d', useWeights:false, fitWeightMode:'none'},
     typo: {bold:false, italic:false, underline:false, align:'', fontFamily:null, fontSize:null, psFont:null, dash:null, lw:null, annSize:null}
   };
 }
@@ -832,6 +833,7 @@ function _psCaptureGraphExt(){
   const customEqEl = document.getElementById('customEqInput');
   const customDimEl = document.getElementById('customDim');
   const useWEl = document.getElementById('useWeightsCheck');
+  const wModeEl = document.getElementById('psFitWeightMode');
   const ins = window._psInset ? {
     on: !!window._psInset.on,
     x0: Number.isFinite(+window._psInset.x0) ? +window._psInset.x0 : 0,
@@ -886,11 +888,13 @@ function _psCaptureGraphExt(){
     fitCurve: window._psFitCurve ? _psCloneSafe(window._psFitCurve) : null,
     inv: window._psInv ? _psCloneSafe(window._psInv) : null,
     peakMarks: window._psPeakMarks ? _psCloneSafe(window._psPeakMarks) : null,
+    peakBase: (window._psPeakBase && typeof window._psPeakBase.exportState === 'function') ? _psCloneSafe(window._psPeakBase.exportState()) : null,
     fitUI: {
       fitType: fitTypeEl ? fitTypeEl.value : '',
       customEq: customEqEl ? customEqEl.value : '',
       customDim: customDimEl ? customDimEl.value : '',
-      useWeights: !!(useWEl && useWEl.checked)
+      useWeights: !!(useWEl && useWEl.checked),
+      fitWeightMode: wModeEl ? wModeEl.value : ((useWEl && useWEl.checked) ? 'yerr2' : 'none')
     },
     typo: {
       bold: df.weight === 'bold',
@@ -1032,6 +1036,7 @@ function _psApplyGraphExt(g){
   window._psFitCurve = ext.fitCurve ? _psCloneSafe(ext.fitCurve) : null;
   window._psInv = ext.inv ? _psCloneSafe(ext.inv) : null;
   window._psPeakMarks = ext.peakMarks ? _psCloneSafe(ext.peakMarks) : null;
+  if(window._psPeakBase && typeof window._psPeakBase.importState === 'function') window._psPeakBase.importState(ext.peakBase || null);
   // 5. Fit UI inputs
   const fui = (ext.fitUI && typeof ext.fitUI === 'object') ? ext.fitUI : def.fitUI;
   {
@@ -1039,10 +1044,13 @@ function _psApplyGraphExt(g){
     const ce = document.getElementById('customEqInput');
     const cd = document.getElementById('customDim');
     const uw = document.getElementById('useWeightsCheck');
+    const wm = document.getElementById('psFitWeightMode');
     if(ft) ft.value = fui.fitType || 'linear';
     if(ce) ce.value = fui.customEq !== undefined ? fui.customEq : '';
     if(cd) cd.value = fui.customDim || '2d';
-    if(uw) uw.checked = !!fui.useWeights;
+    const wMode = fui.fitWeightMode || (fui.useWeights ? 'yerr2' : 'none');
+    if(uw) uw.checked = wMode !== 'none';
+    if(wm) wm.value = wMode;
   }
   // 6. Per-graph Typography & Dash / Line width
   const tp = Object.assign({}, def.typo, ext.typo || {});
@@ -2299,8 +2307,11 @@ function syncActiveGraphFromUI(){
 // (hidden, unreachable) dropdown happened to be sitting on, with no way to see or change it.
 function updateErrColRowVisibility(){
   const chartType = document.getElementById('chartTypeSelect').value;
-  const weighted = document.getElementById('useWeightsCheck') && document.getElementById('useWeightsCheck').checked;
-  document.getElementById('errColRow').style.display = (chartType==='errorbarPerPoint' || weighted) ? 'flex' : 'none';
+  const uw = document.getElementById('useWeightsCheck');
+  const wm = document.getElementById('psFitWeightMode');
+  const weightedYErr = !!(uw && uw.checked) && (!wm || wm.value === 'yerr2' || wm.value === 'none');
+  document.getElementById('errColRow').style.display = (chartType==='errorbarPerPoint' || weightedYErr) ? 'flex' : 'none';
+  if(typeof psUpdateWeightHint === 'function') psUpdateWeightHint();
 }
 // Same problem as the error-column row: zColRow/zAxisLabelRow were only shown for the scatter3d/surface3d
 // CHART type, but the Custom Equation Fit panel has its OWN independent "3D — z=f(x,y)" dimension picker
@@ -2356,6 +2367,7 @@ function applyGraphToUI(idx){
   const tabLabel = document.getElementById('graphViewTab');
   if(tabLabel) tabLabel.textContent = '📈 ' + g.name;
   window._lastCustomFit3D = null; window._lastEquationOnly3D = null; window._lastFit = null;
+  try{ if(window._psResidDock && window._psResidDock.update) window._psResidDock.update(null, { keepOpenState: true }); }catch(_){}
   plotGraph();
 }
 function loadGraph(idx){
@@ -3829,6 +3841,9 @@ document.getElementById('resetZoomBtn').onclick = resetChartZoom;
     if(window._psCursors && window._psCursors.hitTestHandle && window._psCursors.hitTestHandle(p.x, p.y)){
       return; // Cursor handle drag takes priority over pan/zoom
     }
+    if(window._psPeakBase && window._psPeakBase.hitTestHandle && window._psPeakBase.hitTestHandle(p.x, p.y)){
+      return; // Peak / Baseline handle drag takes priority over pan/zoom
+    }
     if(window._psTool === 'maskpts' || window._psTool === 'selector'){
       e.preventDefault(); e.stopPropagation();
       marqueeState = { x0:p.x, y0:p.y, x1:p.x, y1:p.y, mode: window._psTool };
@@ -5160,6 +5175,8 @@ function plotGraph(){
     chart = new Chart(ctx, config);
     chart._psEb = ebOn ? eb : null;
     try{ if(typeof psUpdateMaskHud === 'function') psUpdateMaskHud(); }catch(_){}
+    try{ if(window._psResidDock && window._psResidDock.syncAxis) window._psResidDock.syncAxis(); }catch(_){}
+    try{ if(window._psPeakBase && window._psPeakBase.onPlot) window._psPeakBase.onPlot(); }catch(_){}
     if(eb.mode!=='none' && !ebOn) setStatus('Error bars are not available for this chart type / colour-by grouping.');
   }
 }
@@ -6364,18 +6381,33 @@ document.getElementById('addTrendBtn').onclick = ()=>{
   const yCis = getSelectedYCols();
   const ci = yCis[0]; if(ci===undefined) return;
   const xCi = getXColForY(ci);
-  const xs=[], ys=[];
-  for(let r=0; r<numRows; r++){
-    if(_psRowMasked(r)) continue;
-    const xv=parseFloat(columns[xCi]&&columns[xCi].values[r]), yv=parseFloat(columns[ci]&&columns[ci].values[r]);
-    if(!isNaN(xv)&&!isNaN(yv)){ xs.push(xv); ys.push(yv); }
-  }
+  if(xCi < 0 || !columns[xCi]){ setStatus('Select an X column for the trendline.'); return; }
+  const pair = pairedXY(xCi, ci);
+  const xs = pair.xs, ys = pair.ys;
   if(xs.length<2){ setStatus('Need at least 2 unmasked numeric points for trendline.'); return; }
-  const fit = linreg(xs,ys);
-  const trendData = xs.map(x=>({x, y: fit.a*x+fit.b}));
-  chart.data.datasets.push({type:'line', label:`Trend: y=${fit.a.toFixed(3)}x+${fit.b.toFixed(3)}`, data:trendData, borderColor:'#888', borderDash:[6,4], pointRadius:0, fill:false, _isTrend:true});
+  const wRes = psComputeFitWeights(xCi, ci, xs, ys, pair);
+  const wsActive = wRes.ws;
+  const fit = wsActive ? linregWeighted(xs, ys, wsActive) : linreg(xs, ys);
+  const predictFn = x => fit.a * x + fit.b;
+  const trendData = xs.map(x=>({x, y: predictFn(x)}));
+  const wSuffix = wsActive ? ' [' + wRes.shortTag + ']' : '';
+  chart.data.datasets.push({type:'line', label:`Trend: y=${fit.a.toFixed(3)}x+${fit.b.toFixed(3)}${wSuffix}`, data:trendData, borderColor:'#888', borderDash:[6,4], pointRadius:0, fill:false, _isTrend:true, _isDynamicFit:true, _fitFn:predictFn, _fitN:2});
   if(chart.stop) chart.stop();
   chart.update('none');
+  const rep = psComputeFitStats((p,x)=>p[0]*x+p[1], [fit.a, fit.b], ['a','b'], xs, ys, { weights: wsActive, r2: fit.r2 });
+  const eq = `y = ${fit.a.toFixed(5)}·x + ${fit.b.toFixed(5)}    (R² = ${fit.r2.toFixed(4)})${wRes.label}${rep.text}`;
+  const eqEl = document.getElementById('fitEq');
+  if(eqEl){ eqEl.style.whiteSpace = 'pre-wrap'; eqEl.textContent = eq; }
+  window._lastFit = {
+    xs, ys, ws: wsActive, weightMode: wRes.modeUsed, weightLabel: wRes.shortTag,
+    rowIndices: pair.rowIndices, predictFn, type:'linear', modelLabel:'a·x + b',
+    r2: fit.r2, paramNames:['a','b'], params:[fit.a, fit.b], se: rep.se, fixed:[false,false],
+    kFree: 2, stats: rep.stats
+  };
+  window._lastFitModel = { f:(p,x)=>p[0]*x+p[1], p:[fit.a, fit.b] };
+  const cw = document.getElementById('chartCanvasWrap');
+  const allowQuickDock = !!(cw && cw.getBoundingClientRect().height >= 340);
+  psRenderInlineResiduals(window._lastFit, { keepOpenState: !allowQuickDock });
 };
 
 document.getElementById('addHLineBtn').onclick = ()=>{
@@ -6786,7 +6818,7 @@ function linregWeighted(xs, ys, ws){
   const n = xs.length;
   let sw=0, swx=0, swy=0, swxx=0, swxy=0;
   for(let i=0;i<n;i++){ const w=ws[i]; sw+=w; swx+=w*xs[i]; swy+=w*ys[i]; swxx+=w*xs[i]*xs[i]; swxy+=w*xs[i]*ys[i]; }
-  const denom = sw*swxx - swx*swx;
+  const denom = (sw*swxx - swx*swx) || 1e-30;
   const a = (sw*swxy - swx*swy) / denom;
   const b = (swxx*swy - swx*swxy) / denom;
   const wMeanY = swy/sw;
@@ -7521,7 +7553,7 @@ function psReadParamTableOpts(paramNames){
   return { lower, upper, starts, fixed, fixedVals, maxIter };
 }
 
-function psRenderInlineResiduals(fitObj){
+function psRenderInlineResiduals(fitObj, opts){
   const wrap = document.getElementById('psFitResidWrap');
   const cv = document.getElementById('fitResidualsCanvas');
   const metaEl = document.getElementById('psFitResidMeta');
@@ -7629,6 +7661,9 @@ function psRenderInlineResiduals(fitObj){
   fitObj.rmse = rmse;
   fitObj.meanResidual = meanR;
   fitObj.runsZ = runsZ;
+  if(window._psResidDock && typeof window._psResidDock.update === 'function'){
+    window._psResidDock.update(fitObj, opts);
+  }
 }
 
 function psFormatAnchorBoxText(fitObj){
@@ -7671,21 +7706,18 @@ function runCustomFit(){
 
   const yCi = getSelectedYCols()[0];
   const xCi = getXColForY(yCi);
-  const useWeights = document.getElementById('useWeightsCheck') && document.getElementById('useWeightsCheck').checked;
-  const errSelVal = document.getElementById('errColSelect') ? document.getElementById('errColSelect').value : '';
-  const linkedErr = psPairedErrForCol(yCi, 'yEr');
-  const errCi = useWeights ? (errSelVal !== '' ? +errSelVal : (linkedErr >= 0 ? linkedErr : undefined)) : undefined;
   const pOpts = psReadParamTableOpts(params);
 
   if(dim==='2d'){
     if(!columns[xCi] || yCi===undefined){ document.getElementById('fitEq').textContent = 'Select an X column and a Y column on the Graph tab first.'; return; }
-    const pair = pairedXY(xCi, yCi, errCi);
+    const pair = pairedXY(xCi, yCi);
     const xs = pair.xs, ys = pair.ys;
     const excluded = window._excludedRowIndices || new Set();
     const freeCount = pOpts.fixed.filter(Boolean).length;
     const kFree = Math.max(0, params.length - freeCount);
     if(xs.length < Math.max(2, kFree + 1)){ document.getElementById('fitEq').textContent = 'Not enough numeric (and non-excluded) (X,Y) rows for this many free parameters.'; return; }
-    const ws = (useWeights && pair.ws.length === xs.length) ? pair.ws : null;
+    const wRes = psComputeFitWeights(xCi, yCi, xs, ys, pair);
+    const ws = wRes.ws;
     const f2d = (p, x)=>fn(...p, x);
     let fitted = [], lmRes = null;
     if(params.length > 0){
@@ -7705,7 +7737,7 @@ function runCustomFit(){
     const r2 = ssTot > 0 ? 1 - ssRes / ssTot : (ssRes < 1e-9 ? 1 : 0);
     const eqDisplay = params.length ? '  [' + params.map((p, i)=>`${p}=${fitted[i].toPrecision(6)}${pOpts.fixed[i]?' (fixed)':''}`).join(', ') + ']' : '';
     const excludedNote2d = excluded.size ? ` [${excluded.size} outlier row(s) excluded]` : '';
-    const wNote = ws ? ' [weighted 1/err²]' : '';
+    const wNote = ws ? wRes.label : '';
     let eqText = `y = ${eqRaw}${eqDisplay}    (R² = ${r2.toFixed(4)})${wNote}${excludedNote2d}`;
 
     const freeIdx = params.map((_, i)=>i).filter(i=>!pOpts.fixed[i]);
@@ -7721,7 +7753,8 @@ function runCustomFit(){
     document.getElementById('fitEq').style.whiteSpace = 'pre-wrap';
     document.getElementById('fitEq').textContent = eqText;
     window._lastFit = {
-      xs, ys, ws, predictFn: customPredictFn, type:'custom', modelLabel:eqRaw,
+      xs, ys, ws, weightMode: wRes.modeUsed, weightLabel: wRes.shortTag,
+      rowIndices: pair.rowIndices, predictFn: customPredictFn, type:'custom', modelLabel:eqRaw,
       r2, paramNames:params, params:fitted, se:seFull, fixed:pOpts.fixed,
       kFree: freeIdx.length, stats: rep.stats
     };
@@ -7743,21 +7776,18 @@ function runCustomFit(){
     const zCi = +document.getElementById('zColSelect').value;
     if(!columns[xCi] || yCi===undefined || !columns[zCi]){ document.getElementById('fitEq').textContent = 'Select X, a Y column, and a Z column on the Graph tab first (Z is the data being fit).'; return; }
     const excluded3 = window._excludedRowIndices || new Set();
-    const xs=[], ys=[], zs=[], ws3=[];
+    const xs=[], ys=[], zs=[], rows3=[];
     for(let r=0;r<numRows;r++){
       if(excluded3.has(r)) continue;
       const xv=parseFloat(columns[xCi].values[r]), yv=parseFloat(columns[yCi].values[r]), zv=parseFloat(columns[zCi].values[r]);
       if(!isNaN(xv)&&!isNaN(yv)&&!isNaN(zv)){
-        xs.push(xv); ys.push(yv); zs.push(zv);
-        if(useWeights && errCi !== undefined && columns[errCi]){
-          const ev = parseFloat(columns[errCi].values[r]);
-          ws3.push(isNaN(ev) || ev === 0 ? 1 : 1 / (ev * ev));
-        }
+        xs.push(xv); ys.push(yv); zs.push(zv); rows3.push(r);
       }
     }
     const freeCount3 = pOpts.fixed.filter(Boolean).length;
     if(xs.length < Math.max(3, params.length - freeCount3 + 1)){ document.getElementById('fitEq').textContent = 'Not enough numeric (and non-excluded) (X,Y,Z) rows for this many free parameters.'; return; }
-    const wsActive3 = (useWeights && ws3.length === xs.length) ? ws3 : null;
+    const wRes3 = psComputeFitWeights(xCi, yCi, xs, zs, { rowIndices: rows3 });
+    const wsActive3 = wRes3.ws;
     let fitted = [];
     if(params.length > 0){
       const smart3 = psSmartCustomGuesses((p, x)=>fn(...p, x, ys[0]), params, xs, zs, pOpts.lower, pOpts.upper);
@@ -7793,19 +7823,114 @@ function runCustomFit(){
 // by Outlier Detection (window._excludedRowIndices). Optionally also pulls weights
 // (1/err^2) from an error column for weighted least squares.
 function pairedXY(xCi, yCi, errCi){
-  const xs=[], ys=[], ws=[];
+  const xs=[], ys=[], ws=[], rowIndices=[];
   const excluded = window._excludedRowIndices || new Set();
+  if(!columns[xCi] || !columns[yCi]) return {xs, ys, ws, rowIndices};
   for(let r=0;r<numRows;r++){
     if(excluded.has(r)) continue;
     const xv = parseFloat(columns[xCi].values[r]), yv = parseFloat(columns[yCi].values[r]);
     if(isNaN(xv) || isNaN(yv)) continue;
-    xs.push(xv); ys.push(yv);
+    xs.push(xv); ys.push(yv); rowIndices.push(r);
     if(errCi!==undefined && columns[errCi]){
       const ev = parseFloat(columns[errCi].values[r]);
       ws.push(isNaN(ev) || ev===0 ? 1 : 1/(ev*ev));
     }
   }
-  return {xs, ys, ws};
+  return {xs, ys, ws, rowIndices};
+}
+
+function psGetActiveWeightMode(){
+  const chk = document.getElementById('useWeightsCheck');
+  const sel = document.getElementById('psFitWeightMode');
+  if(chk && !chk.checked) return 'none';
+  if(sel && sel.value && sel.value !== 'none') return sel.value;
+  return (chk && chk.checked) ? 'yerr2' : 'none';
+}
+
+function psUpdateWeightHint(overrideMsg, isWarn){
+  const hint = document.getElementById('psFitWeightHint');
+  if(!hint) return;
+  const mode = psGetActiveWeightMode();
+  if(overrideMsg){
+    hint.textContent = overrideMsg;
+    hint.style.display = 'block';
+    hint.style.color = isWarn ? '#b45309' : '';
+    return;
+  }
+  if(mode === 'none'){ hint.style.display = 'none'; hint.textContent = ''; return; }
+  hint.style.display = 'block';
+  hint.style.color = '';
+  if(mode === 'poisson'){ hint.textContent = 'Weights: 1 / |y| (Poisson statistical variance)'; return; }
+  if(mode === 'direct'){ hint.textContent = 'Weights: 1 / y² (relative / constant % error)'; return; }
+  const yCis = typeof getSelectedYCols === 'function' ? getSelectedYCols() : [];
+  const ci = yCis[0];
+  const errSelVal = document.getElementById('errColSelect') ? document.getElementById('errColSelect').value : '';
+  const linkedErr = (ci !== undefined && typeof psPairedErrForCol === 'function') ? psPairedErrForCol(ci, 'yEr') : -1;
+  const errCi = errSelVal !== '' ? +errSelVal : (linkedErr >= 0 ? linkedErr : -1);
+  if(errCi >= 0 && columns[errCi]){
+    hint.textContent = 'Weights: 1/yEr² from Col ' + (columns[errCi].longName || columns[errCi].name);
+  } else if(window._psErrBars && [].concat(window._psErrBars).some(o => o && !o.hidden && o.pts && o.pts.some(q => q.ey1 != null || q.e != null))){
+    hint.textContent = 'Weights: 1/yEr² from active Error Bars';
+  } else {
+    hint.textContent = '⚠ Pick a yEr± column (Graph tab) or switch mode to 1/|y| or 1/y²';
+    hint.style.color = '#b45309';
+  }
+}
+
+function psComputeFitWeights(xCi, ci, xs, ys, pair){
+  const mode = psGetActiveWeightMode();
+  if(mode === 'none') return { ws: null, modeUsed: 'none', shortTag: 'OLS', label: '' };
+  const n = ys.length;
+  if(mode === 'poisson' || mode === 'direct'){
+    const posY = ys.map(Math.abs).filter(v => isFinite(v) && v > 0).sort((a,b)=>a-b);
+    const medY = posY.length ? posY[Math.floor(posY.length / 2)] : 1;
+    const floor = Math.max(1e-12, medY * 1e-4);
+    const ws = ys.map(y => {
+      const u = Math.max(Math.abs(y), floor);
+      return mode === 'poisson' ? (1 / u) : (1 / (u * u));
+    });
+    const tag = mode === 'poisson' ? '1/|y|' : '1/y²';
+    const lbl = mode === 'poisson' ? ' [weighted 1/|y|]' : ' [weighted 1/y²]';
+    psUpdateWeightHint('Weights active: ' + tag + ' (n=' + n + ')');
+    return { ws, modeUsed: mode, shortTag: tag, label: lbl };
+  }
+  const errSelVal = document.getElementById('errColSelect') ? document.getElementById('errColSelect').value : '';
+  const linkedErr = (ci !== undefined && typeof psPairedErrForCol === 'function') ? psPairedErrForCol(ci, 'yEr') : -1;
+  const errCi = errSelVal !== '' ? +errSelVal : (linkedErr >= 0 ? linkedErr : undefined);
+  let errs = null, srcName = '';
+  if(errCi !== undefined && columns[errCi]){
+    const rows = (pair && pair.rowIndices) ? pair.rowIndices : xs.map((_, i) => i);
+    errs = rows.map(r => Math.abs(parseFloat(columns[errCi].values[r])));
+    srcName = columns[errCi].longName || columns[errCi].name;
+  } else if(window._psErrBars){
+    const sets = [].concat(window._psErrBars).filter(o => o && !o.hidden && o.pts && o.pts.some(q => (q.ey1 != null) || (q.e != null)));
+    if(sets.length){
+      const mp = new Map();
+      sets[sets.length - 1].pts.forEach(q => {
+        const a = q.ey1 != null ? q.ey1 : q.e, b = q.ey2 != null ? q.ey2 : q.e;
+        if(isFinite(a) && isFinite(b)) mp.set(q.x + '|' + q.y, Math.abs(a + b) / 2);
+      });
+      errs = xs.map((x, i) => mp.get(x + '|' + ys[i]));
+      srcName = 'Error Bars';
+    }
+  }
+  const posE = errs ? errs.filter(e => isFinite(e) && e > 0).sort((a,b)=>a-b) : [];
+  if(!errs || !posE.length){
+    psUpdateWeightHint('⚠ No positive yEr± values found — falling back to OLS', true);
+    return { ws: null, modeUsed: 'none', shortTag: 'OLS', label: '' };
+  }
+  const medE = posE[Math.floor(posE.length / 2)];
+  const floorE = Math.max(1e-12, medE * 1e-3);
+  let fallbackCnt = 0;
+  const ws = errs.map(e => {
+    const safeE = (isFinite(e) && e > 0) ? Math.max(e, floorE) : (fallbackCnt++, medE);
+    return 1 / (safeE * safeE);
+  });
+  psUpdateWeightHint('Weights: 1/yEr² (' + srcName + (fallbackCnt ? '; ' + fallbackCnt + ' zero/NaN→med' : '') + ')');
+  return {
+    ws, modeUsed: 'yerr2', shortTag: '1/err²',
+    label: srcName === 'Error Bars' ? ' [weighted by 1/err², from error bars]' : ' [weighted by 1/err²]'
+  };
 }
 
 // ---- Step 13: extra built-in fit models (multi-start) + fit statistics report ----
@@ -7922,24 +8047,12 @@ function runFit(){
   const ci = yCis[0];
   const xCi = getXColForY(ci);
   if(ci === undefined || !columns[xCi]){ document.getElementById('fitEq').textContent = 'Select an X column and at least one Y column on the Graph tab first.'; return; }
-  const useWeights = document.getElementById('useWeightsCheck') && document.getElementById('useWeightsCheck').checked;
-  const errSelVal = document.getElementById('errColSelect') ? document.getElementById('errColSelect').value : '';
-  const linkedErr = psPairedErrForCol(ci, 'yEr');
-  const errCi = useWeights ? (errSelVal !== '' ? +errSelVal : (linkedErr >= 0 ? linkedErr : undefined)) : undefined;
-  const pair = pairedXY(xCi, ci, errCi);
+  const pair = pairedXY(xCi, ci);
   const xs = pair.xs, ys = pair.ys;
-  if(useWeights && errCi === undefined && window._psErrBars){   /* no error column picked: use the Y errors of the Error Bars sets */
-    const sets = [].concat(window._psErrBars).filter(o=>o && !o.hidden && o.pts && o.pts.some(q=>(q.ey1 != null) || (q.e != null)));
-    if(sets.length){
-      const mp = new Map();
-      sets[sets.length - 1].pts.forEach(q=>{ const a = q.ey1 != null ? q.ey1 : q.e, b = q.ey2 != null ? q.ey2 : q.e; if(isFinite(a) && isFinite(b)) mp.set(q.x + '|' + q.y, (a + b) / 2); });
-      const ws = xs.map((x, i)=>{ const e = mp.get(x + '|' + ys[i]); return e > 0 ? 1 / (e * e) : NaN; });
-      if(ws.every(isFinite)){ pair.ws = ws; window._psWeightsFromBars = true; }
-    }
-  }
   if(xs.length < 2){ document.getElementById('fitEq').textContent = 'Not enough numeric (and non-excluded) data.'; return; }
-  const wsActive = (useWeights && pair.ws.length === xs.length) ? pair.ws : null;
-  const wLabel = wsActive ? (window._psWeightsFromBars && errCi === undefined ? ' [weighted by 1/err², from error bars]' : ' [weighted by 1/err²]') : '';
+  const wRes = psComputeFitWeights(xCi, ci, xs, ys, pair);
+  const wsActive = wRes.ws;
+  const wLabel = wRes.label;
   const excludedNote = (window._excludedRowIndices && window._excludedRowIndices.size) ? ` [${window._excludedRowIndices.size} outlier row(s) excluded]` : '';
 
   const builtPresets = {
@@ -8059,7 +8172,8 @@ function runFit(){
   setStatus('LM fit complete: ' + eq.split('\n')[0]);
   if(predictFn){
     window._lastFit = {
-      xs, ys, ws: wsActive, predictFn, type, modelLabel: preset.label || type,
+      xs, ys, ws: wsActive, weightMode: wRes.modeUsed, weightLabel: wRes.shortTag,
+      rowIndices: pair.rowIndices, predictFn, type, modelLabel: preset.label || type,
       r2, paramNames: paramLabels, params: fittedParams, se: seOut, fixed: pOpts.fixed,
       kFree: kFreeOut, stats: fitStats
     };
@@ -8115,6 +8229,7 @@ function resampleDynamicFitCurves(explicitRange){
     ds.data = grid.map(x=>{ let y; try{ y = ds._fitFn(x); }catch(e){ y = NaN; } return {x, y}; }).filter(p=>isFinite(p.y));
     changed = true;
   });
+  try{ if(window._psResidDock && window._psResidDock.syncAxis) window._psResidDock.syncAxis(); }catch(_){}
   return changed;
 }
 function drawConfidenceBand(xs, ys, predictFn){
@@ -8130,7 +8245,327 @@ function drawConfidenceBand(xs, ys, predictFn){
   chart.data.datasets.push({type:'line', label:'95% CI (lower)', data:lower, borderColor:'transparent', pointRadius:0, fill:false, _isDynamicFit:true, _fitFn:(x=>predictFn(x)-z*rmse), _fitN:300});
   chart.update();
 }
-document.getElementById('useWeightsCheck').addEventListener('change', updateErrColRowVisibility);
+document.getElementById('useWeightsCheck').addEventListener('change', () => {
+  const uw = document.getElementById('useWeightsCheck');
+  const wm = document.getElementById('psFitWeightMode');
+  if(uw && wm){
+    if(uw.checked && wm.value === 'none') wm.value = 'yerr2';
+    if(!uw.checked) wm.value = 'none';
+  }
+  updateErrColRowVisibility();
+});
+if(document.getElementById('psFitWeightMode')){
+  document.getElementById('psFitWeightMode').addEventListener('change', () => {
+    const wm = document.getElementById('psFitWeightMode');
+    const uw = document.getElementById('useWeightsCheck');
+    if(uw && wm) uw.checked = wm.value !== 'none';
+    updateErrColRowVisibility();
+  });
+}
+
+(function initDockedResidualsPanel(){
+  let viewMode = 'raw'; // raw | std | qq
+  let userDismissed = false;
+  let lastPts = [];
+
+  function normInvQuantile(p){
+    const q = p - 0.5;
+    if(Math.abs(q) <= 0.425){
+      const r = 0.180625 - q * q;
+      return q * (((((((2509.0809287301227*r + 33430.575583588128)*r + 67265.7709270087)*r + 45921.95393154987)*r + 13731.69376550946)*r + 1971.590950302551)*r + 133.14166789178437)*r + 3.3871328727963666) /
+        (((((((5226.495278852854*r + 28729.085735721943)*r + 39307.89580009271)*r + 21213.794301586596)*r + 5394.196021424751)*r + 687.1870074920579)*r + 42.31333070160091)*r + 1);
+    }
+    const r0 = Math.sqrt(-Math.log(q < 0 ? p : 1 - p));
+    const num = ((((((7.745450142783414e-4*r0 + 0.022723844989269184)*r0 + 0.2417807251774506)*r0 + 1.2704582524523683)*r0 + 3.6478483247632046)*r0 + 5.769497221460691)*r0 + 4.630337846156547)*r0 + 1.4234371107496835;
+    const den = ((((((1.0507500716444169e-9*r0 + 5.475938084995345e-4)*r0 + 0.015198666563616457)*r0 + 0.14810397642748008)*r0 + 0.6897673349851)*r0 + 1.6763848301838038)*r0 + 2.053191626637759)*r0 + 1;
+    return (q < 0 ? -1 : 1) * num / den;
+  }
+
+  function calcStats(fitObj){
+    const xs = fitObj.xs || [], ys = fitObj.ys || [], n = xs.length;
+    const raw = (Array.isArray(fitObj.residuals) && fitObj.residuals.length === n)
+      ? fitObj.residuals
+      : xs.map((x, i) => { let y = NaN; try{ y = fitObj.predictFn(x); }catch(_){} return isFinite(y) ? ys[i] - y : 0; });
+    const ws = (Array.isArray(fitObj.ws) && fitObj.ws.length === n) ? fitObj.ws : null;
+    const kEff = (fitObj.kFree !== undefined) ? fitObj.kFree : ((fitObj.params && fitObj.params.length) || 2);
+    const dof = Math.max(1, n - kEff);
+    const sse = raw.reduce((s, r) => s + r * r, 0);
+    const rmse = Math.sqrt(sse / dof) || 1e-12;
+    const std = raw.map((r, i) => ws ? (r * Math.sqrt(Math.max(0, ws[i]))) : (r / rmse));
+    const order = xs.map((_, i) => i).sort((a, b) => xs[a] - xs[b]);
+    let dwNum = 0, dwDen = 0, runs = 0, nPos = 0, nNeg = 0, prevS = 0;
+    for(let k = 0; k < n; k++){
+      const idx = order[k], r = raw[idx];
+      dwDen += r * r;
+      if(k > 0){ const d = r - raw[order[k - 1]]; dwNum += d * d; }
+      const sgn = r >= 0 ? 1 : -1;
+      if(sgn > 0) nPos++; else nNeg++;
+      if(sgn !== prevS){ runs++; prevS = sgn; }
+    }
+    const dw = dwDen > 0 ? dwNum / dwDen : NaN;
+    let runsZ = NaN;
+    if(nPos > 1 && nNeg > 1){
+      const d = 2 * nPos * nNeg, mu = d / n + 1, v = (d * (d - n)) / (n * n * (n - 1));
+      if(v > 0) runsZ = (runs - mu) / Math.sqrt(v);
+    }
+    return { xs, raw, std, ws, rmse, dw, runsZ, n };
+  }
+
+  function render(fitObj){
+    fitObj = fitObj || window._lastFit;
+    const dock = document.getElementById('psResidDock');
+    const cv = document.getElementById('psResidDockCv');
+    const btnTog = document.getElementById('psToggleResidDockBtn');
+    if(!dock || !cv) return;
+    if(btnTog) btnTog.classList.toggle('on', dock.style.display !== 'none');
+    if(dock.style.display === 'none' || !fitObj || !fitObj.xs || !fitObj.xs.length || !fitObj.predictFn) return;
+
+    const st = calcStats(fitObj);
+    const badge = document.getElementById('psResidDockModel');
+    const meta = document.getElementById('psResidDockMeta');
+    if(badge) badge.textContent = fitObj.weightLabel || (fitObj.ws ? 'Weighted' : 'OLS');
+    if(meta){
+      const chi = fitObj.stats && isFinite(fitObj.stats.chi2Red) ? ' · χ²=' + Number(fitObj.stats.chi2Red).toPrecision(3) : '';
+      const dw = isFinite(st.dw) ? ' · DW=' + st.dw.toFixed(2) : '';
+      const rz = isFinite(st.runsZ) ? ' · z=' + st.runsZ.toFixed(2) : '';
+      meta.textContent = 'RMSE=' + Number(st.rmse).toPrecision(3) + chi + dw + rz;
+      meta.title = (fitObj.modelLabel || fitObj.type || 'Fit') + ' · ' + meta.textContent;
+    }
+
+    const body = document.getElementById('psResidDockBody');
+    const rect = (body || dock).getBoundingClientRect();
+    const W = Math.max(220, Math.floor(rect.width));
+    const H = Math.max(60, Math.floor(rect.height));
+    const dpr = window.devicePixelRatio || 1;
+    if(cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)){
+      cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    }
+    const ctx = cv.getContext('2d');
+    if(!ctx) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const dark = document.body.getAttribute('data-theme') === 'dark';
+    ctx.clearRect(0, 0, W, H);
+
+    // Align horizontal plot box with active Chart.js plot area when available
+    let padL = 44, padR = 14;
+    if(chart && chart.chartArea && chart.scales && chart.scales.x && chart.scales.x.type !== 'category'){
+      padL = Math.max(36, Math.min(W * 0.35, Math.round(chart.chartArea.left)));
+      const rightGap = Math.max(10, Math.round(chart.width - chart.chartArea.right));
+      padR = Math.min(W * 0.25, rightGap);
+    }
+    const padT = 8, padB = 16;
+    const pw = Math.max(40, W - padL - padR), ph = Math.max(24, H - padT - padB);
+
+    ctx.strokeStyle = dark ? '#334155' : '#cbd5e1';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(padL + 0.5, padT + 0.5, pw - 1, ph - 1);
+
+    lastPts = [];
+    if(viewMode === 'qq'){
+      const stdArr = st.std.filter(isFinite);
+      const meanS = stdArr.reduce((a,b)=>a+b, 0) / Math.max(1, stdArr.length);
+      const sdS = Math.sqrt(stdArr.reduce((a,b)=>a+(b-meanS)**2, 0) / Math.max(1, stdArr.length)) || 1;
+      const sorted = stdArr.map(v => (v - meanS) / sdS).sort((a,b)=>a-b);
+      const qPts = sorted.map((v, i) => ({ x: normInvQuantile((i + 0.5) / sorted.length), y: v }));
+      const lim = Math.max(2.2, ...qPts.map(p => Math.max(Math.abs(p.x), Math.abs(p.y)))) * 1.1;
+      const toX = v => padL + ((v + lim) / (2 * lim)) * pw;
+      const toY = v => padT + ((lim - v) / (2 * lim)) * ph;
+      ctx.strokeStyle = dark ? '#64748b' : '#94a3b8'; ctx.setLineDash([4, 3]);
+      ctx.beginPath(); ctx.moveTo(toX(-lim), toY(-lim)); ctx.lineTo(toX(lim), toY(lim)); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = dark ? '#38bdf8' : '#0284c7';
+      qPts.forEach(p => {
+        const px = toX(p.x), py = toY(p.y);
+        lastPts.push({ px, py, x: p.x, y: p.y, std: p.y, qq: true });
+        ctx.beginPath(); ctx.arc(px, py, 2.8, 0, Math.PI * 2); ctx.fill();
+      });
+      ctx.fillStyle = dark ? '#94a3b8' : '#475569';
+      ctx.font = '9.5px ui-monospace, Consolas, monospace';
+      ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+      ctx.fillText('+' + lim.toFixed(1), padL - 4, padT + 4);
+      ctx.fillText('0', padL - 4, toY(0));
+      ctx.fillText('-' + lim.toFixed(1), padL - 4, padT + ph - 4);
+      ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+      ctx.fillText('Theoretical N(0,1) Quantiles', padL + pw / 2, padT + ph + 2);
+      return;
+    }
+
+    const vals = viewMode === 'std' ? st.std : st.raw;
+    const hasNumScale = chart && chart.scales && chart.scales.x && chart.scales.x.type !== 'category' && isFinite(chart.scales.x.min) && isFinite(chart.scales.x.max);
+    const xMin = hasNumScale ? chart.scales.x.min : __psMin([...st.xs]);
+    const xMax = hasNumScale ? chart.scales.x.max : __psMax([...st.xs]);
+    const xSpan = (xMax - xMin) || 1;
+    const bandRef = viewMode === 'std' ? 2 : 2 * st.rmse;
+    const maxAbs = Math.max(bandRef * 1.1, ...vals.map(v => isFinite(v) ? Math.abs(v) : 0), 1e-12);
+    const yLim = maxAbs * 1.15;
+    const toX = v => padL + ((v - xMin) / xSpan) * pw;
+    const toY = v => padT + ((yLim - v) / (2 * yLim)) * ph;
+
+    // ±2σ band + zero line
+    ctx.save();
+    ctx.beginPath(); ctx.rect(padL, padT, pw, ph); ctx.clip();
+    if(isFinite(bandRef) && bandRef > 0){
+      ctx.strokeStyle = dark ? 'rgba(248,113,113,0.45)' : 'rgba(185,28,28,0.34)';
+      ctx.setLineDash([3, 3]);
+      [bandRef, -bandRef].forEach(lvl => { const yy = toY(lvl); ctx.beginPath(); ctx.moveTo(padL, yy); ctx.lineTo(padL + pw, yy); ctx.stroke(); });
+    }
+    const yZero = toY(0);
+    ctx.strokeStyle = dark ? '#94a3b8' : '#475569';
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath(); ctx.moveTo(padL, yZero); ctx.lineTo(padL + pw, yZero); ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Stem drops + points
+    ctx.strokeStyle = dark ? 'rgba(56,189,248,0.42)' : 'rgba(2,132,199,0.35)';
+    ctx.fillStyle = dark ? '#38bdf8' : '#0284c7';
+    for(let i = 0; i < st.xs.length; i++){
+      const x = st.xs[i], v = vals[i];
+      if(!isFinite(x) || !isFinite(v)) continue;
+      const px = toX(x), py = toY(v);
+      lastPts.push({ px, py, x, y: st.raw[i], std: st.std[i] });
+      ctx.beginPath(); ctx.moveTo(px, yZero); ctx.lineTo(px, py); ctx.stroke();
+      ctx.beginPath(); ctx.arc(px, py, st.n > 90 ? 2.2 : 3.0, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+
+    ctx.fillStyle = dark ? '#cbd5e1' : '#334155';
+    ctx.font = '9.5px ui-monospace, Consolas, monospace';
+    ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    ctx.fillText(yLim.toPrecision(2), padL - 4, padT + 5);
+    ctx.fillText('0', padL - 4, yZero);
+    ctx.fillText((-yLim).toPrecision(2), padL - 4, padT + ph - 4);
+    ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+    ctx.fillText(Number(xMin).toPrecision(3), padL, padT + ph + 2);
+    ctx.textAlign = 'right';
+    ctx.fillText(Number(xMax).toPrecision(3), padL + pw, padT + ph + 2);
+  }
+
+  function show(fitObj){
+    const dock = document.getElementById('psResidDock');
+    if(!dock) return;
+    userDismissed = false;
+    const wasHidden = dock.style.display === 'none';
+    dock.style.display = 'flex';
+    if(wasHidden && window.chart && typeof window.chart.resize === 'function'){
+      try{ chart.resize(); if(chart.stop) chart.stop(); }catch(_){}
+    }
+    render(fitObj || window._lastFit);
+  }
+
+  function hide(byUser){
+    const dock = document.getElementById('psResidDock');
+    if(!dock) return;
+    if(byUser) userDismissed = true;
+    const wasShown = dock.style.display !== 'none';
+    dock.style.display = 'none';
+    const btnTog = document.getElementById('psToggleResidDockBtn');
+    if(btnTog) btnTog.classList.remove('on');
+    if(wasShown && window.chart && typeof window.chart.resize === 'function'){
+      try{ chart.resize(); }catch(_){}
+    }
+  }
+
+  function update(fitObj, opts){
+    opts = opts || {};
+    const dock = document.getElementById('psResidDock');
+    if(!dock) return;
+    if(!fitObj){ hide(false); return; }
+    if(!userDismissed && !opts.keepOpenState){
+      const wasHidden = dock.style.display === 'none';
+      dock.style.display = 'flex';
+      if(wasHidden && window.chart && typeof window.chart.resize === 'function'){
+        try{ chart.resize(); }catch(_){}
+      }
+    }
+    render(fitObj);
+  }
+
+  function syncAxis(){ render(window._lastFit); }
+
+  function writeToSheet(){
+    const f = window._lastFit;
+    if(!f || !f.xs || !f.predictFn){ setStatus('No fit residuals available yet.'); return; }
+    snapshotState();
+    const st = calcStats(f);
+    const nR = numRows;
+    const fitCol = new Array(nR).fill('');
+    const resCol = new Array(nR).fill('');
+    const stdCol = new Array(nR).fill('');
+    const rowIdx = f.rowIndices;
+    if(Array.isArray(rowIdx) && rowIdx.length === st.xs.length){
+      rowIdx.forEach((r, i) => {
+        if(r >= 0 && r < nR){
+          fitCol[r] = String(+Number(f.predictFn(st.xs[i])).toPrecision(8));
+          resCol[r] = String(+Number(st.raw[i]).toPrecision(8));
+          stdCol[r] = String(+Number(st.std[i]).toPrecision(8));
+        }
+      });
+    } else {
+      while(numRows < st.xs.length){ columns.forEach(c => c.values.push('')); numRows++; }
+      st.xs.forEach((x, i) => {
+        fitCol[i] = String(+Number(f.predictFn(x)).toPrecision(8));
+        resCol[i] = String(+Number(st.raw[i]).toPrecision(8));
+        stdCol[i] = String(+Number(st.std[i]).toPrecision(8));
+      });
+    }
+    [['FitYhat(' + (f.type || 'fit') + ')', fitCol], ['Resid(' + (f.type || 'fit') + ')', resCol], ['StdResid(' + (f.type || 'fit') + ')', stdCol]].forEach(d => {
+      const idx = columns.length;
+      columns.push({ name: colLetter(idx % 26) + (idx >= 26 ? Math.floor(idx / 26) : ''), longName: d[0], type: 'Y', values: d[1] });
+    });
+    renderSheet(); scheduleAutosave();
+    setStatus('Wrote Fitted Y, Residuals, and Standardized Residuals to worksheet.');
+  }
+
+  function wire(){
+    const dock = document.getElementById('psResidDock');
+    if(!dock || dock._psWired) return;
+    dock._psWired = true;
+    dock.querySelectorAll('.ps-rd-mode').forEach(b => {
+      b.onclick = () => {
+        viewMode = b.dataset.mode || 'raw';
+        dock.querySelectorAll('.ps-rd-mode').forEach(x => x.classList.toggle('active', x === b));
+        render(window._lastFit);
+      };
+    });
+    const bs = document.getElementById('psResidToSheetBtn'); if(bs) bs.onclick = writeToSheet;
+    const bp = document.getElementById('psResidPopBtn'); if(bp) bp.onclick = () => { const b = document.getElementById('showResidualsBtn'); if(b) b.click(); };
+    const bc = document.getElementById('psResidCloseBtn'); if(bc) bc.onclick = () => hide(true);
+    const bt = document.getElementById('psToggleResidDockBtn');
+    if(bt) bt.onclick = () => {
+      if(dock.style.display !== 'none') hide(true);
+      else if(window._lastFit) show(window._lastFit);
+      else setStatus('Run a Curve Fit, Trendline, NLFit Pro, or Multi-Peak Fit first.');
+    };
+    const cv = document.getElementById('psResidDockCv'), tip = document.getElementById('psResidTip');
+    if(cv && tip){
+      cv.addEventListener('mousemove', e => {
+        const r = cv.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+        let best = null, bd = 14;
+        lastPts.forEach(p => { const d = Math.hypot(p.px - mx, p.py - my); if(d < bd){ bd = d; best = p; } });
+        if(!best){ tip.style.display = 'none'; return; }
+        tip.style.display = 'block';
+        tip.textContent = best.qq
+          ? ('Q=' + best.x.toFixed(2) + ', z=' + best.y.toFixed(2))
+          : ('X=' + Number(best.x).toPrecision(4) + '  r=' + Number(best.y).toPrecision(4) + '  r/σ=' + best.std.toFixed(2));
+      });
+      cv.addEventListener('mouseleave', () => { tip.style.display = 'none'; });
+    }
+    if(typeof ResizeObserver === 'function'){
+      new ResizeObserver(() => render(window._lastFit)).observe(dock);
+    }
+    window.addEventListener('resize', () => render(window._lastFit));
+    document.addEventListener('ps-theme-change', () => render(window._lastFit));
+    if(typeof MutationObserver === 'function' && document.body){
+      new MutationObserver(() => render(window._lastFit)).observe(document.body, { attributes: true, attributeFilter: ['data-theme'] });
+    }
+  }
+  setTimeout(wire, 40);
+  window._psResidDock = {
+    update, show, hide, render, syncAxis, writeToSheet,
+    isOpen: () => { const d = document.getElementById('psResidDock'); return !!(d && d.style.display !== 'none'); },
+    setMode: m => { viewMode = m || 'raw'; const d = document.getElementById('psResidDock'); if(d) d.querySelectorAll('.ps-rd-mode').forEach(x=>x.classList.toggle('active', x.dataset.mode===viewMode)); render(window._lastFit); }
+  };
+})();
 document.getElementById('doFitBtn').onclick = runFit;
 document.getElementById('aLinFit').onclick = ()=>{ document.getElementById('fitType').value='linear'; switchView('graph'); runFit(); };
 document.getElementById('aPolyFit').onclick = ()=>{ document.getElementById('fitType').value='poly2'; switchView('graph'); runFit(); };
@@ -11568,7 +12003,7 @@ window.__psIcons=(function(){
   const fmt4 = v=>+Number(v).toPrecision(4);
   const esc  = s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
   const cv   = document.getElementById('mainChart');
-  const TOOL_TITLE = {reader:'Data Reader', hline:'Line', text:'Text', pan:'Pan', ruler:'Ruler', stamp:'Mark', boxzoom:'Box Zoom', maskpts:'Mask Points on Graph', selector:'Data Selector', screen:'Screen Reader'};
+  const TOOL_TITLE = {reader:'Data Reader', hline:'Line', text:'Text', pan:'Pan', ruler:'Ruler', stamp:'Mark', boxzoom:'Box Zoom', maskpts:'Mask Points on Graph', selector:'Data Selector', screen:'Screen Reader', peakpick:'Peak Picker & Baseline'};
   window._psTool = null;
 
   /* highlight the armed tool in the left column (falls back to the Pointer) */
@@ -11579,6 +12014,8 @@ window.__psIcons=(function(){
     if(bzb) bzb.classList.toggle('on', name === 'boxzoom');
     const qmb = document.getElementById('psQuickMaskBtn');
     if(qmb) qmb.classList.toggle('on', name === 'maskpts');
+    const qpb = document.getElementById('psQuickPeakBtn');
+    if(qpb) qpb.classList.toggle('on', name === 'peakpick');
     const col = document.getElementById('oTools'); if(!col) return;
     col.querySelectorAll('.oi-b.on').forEach(x=>x.classList.remove('on'));
     const t = name && col.querySelector('.oi-b[title="'+TOOL_TITLE[name]+'"]');
@@ -13053,7 +13490,7 @@ try{
   window.storeGet=storeGet; window.storeSet=storeSet; window.storeList=storeList; window.storeDelete=storeDelete;
   window.serializeProject=serializeProject; window.restoreProjectFromObject=restoreProjectFromObject;
   window.colLetter=colLetter;
-  window.loadGraph=loadGraph; window.addGraph=addGraph; window.loadSheet=loadSheet; window.psColumnPairing=psColumnPairing; window.psPairedXForY=psPairedXForY; window.psPairedErrForCol=psPairedErrForCol; window.getXColForY=getXColForY; window.psSetColRole=psSetColRole; window.psToggleRowMaskRange=psToggleRowMaskRange; window.getMini3D=getMini3D; Object.defineProperty(window,'mini3d',{configurable:true,get:()=>mini3d,set:v=>{mini3d=v;}}); window.psGridXYZ=psGridXYZ; window.psMatrixFromSheet=psMatrixFromSheet; window.psResolveSurfaceData=psResolveSurfaceData; window.psMarchingSquares=psMarchingSquares; window.psStitchContourPolylines=psStitchContourPolylines; window.psSampleColormap=psSampleColormap; window.psOpenXYZMatrixDialog=psOpenXYZMatrixDialog; window.psOpenMatrixBoundsDialog=psOpenMatrixBoundsDialog; window.psOpenSurfaceOptDialog=psOpenSurfaceOptDialog; window.psGetSurfaceOpt=psGetSurfaceOpt; window.renderSurface3D=renderSurface3D; window.renderContour=renderContour; window.psApplyBoxZoomRect=psApplyBoxZoomRect; window.psZoomBack=psZoomBack; window.psPushZoomState=psPushZoomState; window.psAddStatBox=psAddStatBox; window.psEditAnnotationDialog=psEditAnnotationDialog; window.psTitleStyleSpec=psTitleStyleSpec; window.psAnnPixelRect=psAnnPixelRect; window.psLevenbergMarquardt=psLevenbergMarquardt; window.psFitMultiStart=psFitMultiStart; window.psSmartCustomGuesses=psSmartCustomGuesses; window.psComputeFitStats=psComputeFitStats; window.psRenderInlineResiduals=psRenderInlineResiduals; window.psFormatAnchorBoxText=psFormatAnchorBoxText; window.psSyncParamTableUI=psSyncParamTableUI; window.runFit=runFit; window.runCustomFit=runCustomFit; window.psSolveLinearSys=psSolveLinearSys; window.psInvertSymMatrix=psInvertSymMatrix; window.renderGraphTabs=renderGraphTabs; window.defaultGraphConfig=defaultGraphConfig; window._psCaptureGraphExt=_psCaptureGraphExt; window._psApplyGraphExt=_psApplyGraphExt; window._psSyncSheetMeta=_psSyncSheetMeta; window._psApplySheetMeta=_psApplySheetMeta; window.syncActiveSheetFromState=syncActiveSheetFromState; window.syncActiveGraphFromUI=syncActiveGraphFromUI; window.showConfirm=showConfirm; window.PS_JOURNAL_PRESETS=PS_JOURNAL_PRESETS; window.psApplyJournalPreset=psApplyJournalPreset; window.psOpenJournalPresetsDialog=psOpenJournalPresetsDialog; window.psCreateReportSheet=psCreateReportSheet; window.psCreateFitReportSheet=psCreateFitReportSheet; window.psCreateStatsReportSheet=psCreateStatsReportSheet; window.psExtractReportFromHtml=psExtractReportFromHtml; window.loadReport=loadReport; window.addReport=addReport; window.deleteReport=deleteReport; window.renderReportTabs=renderReportTabs; window.renderActiveReportSheet=renderActiveReportSheet; window.renderWorkbookBottomBar=renderWorkbookBottomBar; window.psAddMatrixSheet=psAddMatrixSheet; window.psDuplicateActiveSheet=psDuplicateActiveSheet; window.psReportToMarkdown=psReportToMarkdown; window.psSendReportToSheet=psSendReportToSheet; Object.defineProperty(window,'reports',{configurable:true,get:()=>reports,set:v=>{reports=Array.isArray(v)?v:[];}}); Object.defineProperty(window,'activeReportIdx',{configurable:true,get:()=>activeReportIdx,set:v=>{activeReportIdx=v;}});
+  window.linreg=linreg; window.linregWeighted=linregWeighted; window.pairedXY=pairedXY; window.psComputeFitWeights=psComputeFitWeights; window.psUpdateWeightHint=psUpdateWeightHint; window.loadGraph=loadGraph; window.addGraph=addGraph; window.loadSheet=loadSheet; window.psColumnPairing=psColumnPairing; window.psPairedXForY=psPairedXForY; window.psPairedErrForCol=psPairedErrForCol; window.getXColForY=getXColForY; window.psSetColRole=psSetColRole; window.psToggleRowMaskRange=psToggleRowMaskRange; window.getMini3D=getMini3D; Object.defineProperty(window,'mini3d',{configurable:true,get:()=>mini3d,set:v=>{mini3d=v;}}); window.psGridXYZ=psGridXYZ; window.psMatrixFromSheet=psMatrixFromSheet; window.psResolveSurfaceData=psResolveSurfaceData; window.psMarchingSquares=psMarchingSquares; window.psStitchContourPolylines=psStitchContourPolylines; window.psSampleColormap=psSampleColormap; window.psOpenXYZMatrixDialog=psOpenXYZMatrixDialog; window.psOpenMatrixBoundsDialog=psOpenMatrixBoundsDialog; window.psOpenSurfaceOptDialog=psOpenSurfaceOptDialog; window.psGetSurfaceOpt=psGetSurfaceOpt; window.renderSurface3D=renderSurface3D; window.renderContour=renderContour; window.psApplyBoxZoomRect=psApplyBoxZoomRect; window.psZoomBack=psZoomBack; window.psPushZoomState=psPushZoomState; window.psAddStatBox=psAddStatBox; window.psEditAnnotationDialog=psEditAnnotationDialog; window.psTitleStyleSpec=psTitleStyleSpec; window.psAnnPixelRect=psAnnPixelRect; window.psLevenbergMarquardt=psLevenbergMarquardt; window.psFitMultiStart=psFitMultiStart; window.psSmartCustomGuesses=psSmartCustomGuesses; window.psComputeFitStats=psComputeFitStats; window.psRenderInlineResiduals=psRenderInlineResiduals; window.psFormatAnchorBoxText=psFormatAnchorBoxText; window.psSyncParamTableUI=psSyncParamTableUI; window.runFit=runFit; window.runCustomFit=runCustomFit; window.psSolveLinearSys=psSolveLinearSys; window.psInvertSymMatrix=psInvertSymMatrix; window.renderGraphTabs=renderGraphTabs; window.defaultGraphConfig=defaultGraphConfig; window._psCaptureGraphExt=_psCaptureGraphExt; window._psApplyGraphExt=_psApplyGraphExt; window._psSyncSheetMeta=_psSyncSheetMeta; window._psApplySheetMeta=_psApplySheetMeta; window.syncActiveSheetFromState=syncActiveSheetFromState; window.syncActiveGraphFromUI=syncActiveGraphFromUI; window.showConfirm=showConfirm; window.PS_JOURNAL_PRESETS=PS_JOURNAL_PRESETS; window.psApplyJournalPreset=psApplyJournalPreset; window.psOpenJournalPresetsDialog=psOpenJournalPresetsDialog; window.psCreateReportSheet=psCreateReportSheet; window.psCreateFitReportSheet=psCreateFitReportSheet; window.psCreateStatsReportSheet=psCreateStatsReportSheet; window.psExtractReportFromHtml=psExtractReportFromHtml; window.loadReport=loadReport; window.addReport=addReport; window.deleteReport=deleteReport; window.renderReportTabs=renderReportTabs; window.renderActiveReportSheet=renderActiveReportSheet; window.renderWorkbookBottomBar=renderWorkbookBottomBar; window.psAddMatrixSheet=psAddMatrixSheet; window.psDuplicateActiveSheet=psDuplicateActiveSheet; window.psReportToMarkdown=psReportToMarkdown; window.psSendReportToSheet=psSendReportToSheet; Object.defineProperty(window,'reports',{configurable:true,get:()=>reports,set:v=>{reports=Array.isArray(v)?v:[];}}); Object.defineProperty(window,'activeReportIdx',{configurable:true,get:()=>activeReportIdx,set:v=>{activeReportIdx=v;}});
   Object.defineProperty(window,'graphs',{configurable:true,get:()=>graphs,set:v=>{graphs=v;}});
   window.numeric=numeric;
   window.mean=mean;

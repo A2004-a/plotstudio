@@ -549,6 +549,10 @@
         items.push({label:'Add text here…',fn:()=>showPrompt('Add Text Label','<label>Text<br><input class="num" style="width:100%" id="ctxTxt" placeholder="e.g. Peak response"></label>',()=>{ const t=$('ctxTxt').value; if(!t) return setStatus('Type some text first.'); snapshotState(); graphAnnotations.push({id:'a'+Date.now(),type:'text',x:vx,y:vy,text:t,color:'#1c2530'}); renderAnnotationList(); chart.update(); })});
         items.push({label:'Horizontal line at y = '+f5(vy),fn:()=>{ snapshotState(); graphAnnotations.push({id:'a'+Date.now(),type:'hline',value:vy,text:'',color:'#a4372f'}); renderAnnotationList(); chart.update(); }});
         items.push({label:'Vertical line at x = '+f5(vx),fn:()=>{ snapshotState(); graphAnnotations.push({id:'a'+Date.now(),type:'vline',value:vx,text:'',color:'#0f5c8c'}); renderAnnotationList(); chart.update(); }});
+        if(window._psPeakBase){
+          items.push({label:'⛰ Add Peak Seed at x = '+f5(vx),fn:()=>{ window._psPeakBase.open({ tab:'peaks' }); window._psPeakBase.addPeakAtData(vx,vy); }});
+          items.push({label:'〰 Add Baseline Anchor Here',fn:()=>{ window._psPeakBase.open({ tab:'base' }); window._psPeakBase.addAnchorAtData(vx,vy); }});
+        }
         sep(); }
       else if(!np) hd('Graph');
       items.push({label:'Reset zoom',fn:click('resetZoomBtn')});
@@ -561,6 +565,8 @@
       if(ly) items.push({label:ly.checked?'Linear Y axis':'Log Y axis',fn:()=>{ ly.checked=!ly.checked; replot(); }});
       sep();
       const fitSub=[{label:'Add linear trendline',fn:click('addTrendBtn')}];
+      if(window._psPeakBase) fitSub.push({label:'⛰ Peak Picker & Baseline…',fn:()=>window._psPeakBase.open({ tab:'peaks' })});
+      if(window._psResidDock) fitSub.push({label:window._psResidDock.isOpen()?'Hide Residuals Strip':'Show Residuals Strip',fn:()=>{ const d=window._psResidDock; if(d.isOpen()) d.hide(true); else if(window._lastFit) d.show(window._lastFit); else setStatus('Run a fit first.'); }});
       ['Curve Fit… (10 models)','Compare Fit Models (AICc)…','Inverse Prediction (find X for Y)…','Error Bars…','Manage Error Bars…','Linear Fit with X & Y Errors…','Clear All Fit Lines'].forEach(l=>{ if(findIn(window._psAnalysisList,l)) fitSub.push({label:l.replace(/ \(10 models\)/,''),fn:runA(l)}); });
       items.push({label:'Fit & analysis',sub:fitSub});
       if((window._psFormatList||[]).length) items.push({label:'Format',sub:window._psFormatList.map(it=>({label:it.label,fn:it.fn}))});

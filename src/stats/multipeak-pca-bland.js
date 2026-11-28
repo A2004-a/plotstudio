@@ -111,7 +111,14 @@
   order.forEach((it,i)=>add('Peak '+(i+1),x=>R.evalBase(x)+R.evalComp(it.q,x),COL[i%COL.length],[6,3],Math.max(1,lw-0.5)));
   if(R.nb>0)add('Baseline',R.evalBase,'#777',[2,3],1);
   const lo=R.xmin,hi=R.xmax,N=600;chart.data.datasets.forEach(d=>{if(d._psMP){d.data=Array.from({length:N},(_,i)=>{const x=lo+(hi-lo)*i/(N-1);return{x,y:d._fitFn(x)}})}});
-  chart.update();return true}
+  chart.update();
+  try{
+    if(R.xs&&R.ys&&R.xs.length){
+      window._lastFit={xs:R.xs,ys:R.ys,ws:null,weightMode:'none',weightLabel:'Peaks',predictFn:R.evalTotal,type:'multipeak',modelLabel:(label||'Multi-peak')+' x'+R.nPk,r2:R.r2,paramNames:['nPk'],params:[R.nPk],se:[NaN],fixed:[false],kFree:(R.p&&R.p.length)||R.nPk*3,stats:{r2:R.r2,rmse:R.rmse,ssRes:R.ssRes}};
+      if(typeof window.psRenderInlineResiduals==='function') window.psRenderInlineResiduals(window._lastFit);
+    }
+  }catch(_){}
+  return true}
  function writeColumns(R){
   const N=400,X=Array.from({length:N},(_,i)=>R.xmin+(R.xmax-R.xmin)*i/(N-1));
   P.addCol('Peak fit X',X,'X');P.addCol('Peak fit total',X.map(R.evalTotal));
@@ -120,8 +127,8 @@
   P.addCol('Residual (data pts)',R.xs.map((x,i)=>R.ys[i]-R.evalTotal(x)))}
  /* ---- UI ---- */
  function showResult(R,colName,wrote,drew){
-  const f=P.f,pm=(v,s)=>f(v,5)+(isFinite(s)?' <span style="color:#777">± '+f(s,3)+'</span>':'');
-  const th='border:1px solid #bbb;padding:3px 6px;background:#eef2f8;text-align:left',td='border:1px solid #ddd;padding:3px 6px';
+  const f=P.f,pm=(v,s)=>f(v,5)+(isFinite(s)?' <span style="color:var(--ink-dim,#777)">± '+f(s,3)+'</span>':'');
+  const th='border:1px solid var(--border,#bbb);padding:3px 6px;background:var(--panel-2,#eef2f8);text-align:left',td='border:1px solid var(--border,#ddd);padding:3px 6px';
   const head=['#','Center','FWHM','Height','Area','Area %'].concat(R.shape==='pvoigt'?['η (Lorentz frac.)']:[]);
   const rows=R.peaks.map((q,i)=>[i+1,pm(q.c,q.seC),pm(q.w,q.seW),pm(q.A,q.seA),f(q.area,5),f(q.pct,3)+' %'].concat(R.shape==='pvoigt'?[pm(q.e,q.seE)]:[]));
   let h='<div style="max-height:62vh;overflow:auto"><div class="small" style="margin-bottom:6px"><b>'+NAME[R.shape]+' × '+R.nPk+'</b> on <b>'+esc(colName)+'</b> — '+R.n+' points, '+R.iters+' LM iterations</div>'
@@ -134,6 +141,7 @@
  function dialog(){
   if(columns.length<2)return setStatus('Needs an X column and a Y column.');
   const sel=(id,opts)=>'<select id="'+id+'" style="width:100%">'+opts+'</select>';
+  setTimeout(()=>{ const pb=document.getElementById('mpPickBtn'); if(pb) pb.onclick=()=>{ const pm=document.getElementById('promptModal'); if(pm) pm.classList.remove('show'); if(window._psPeakBase) window._psPeakBase.open({tab:'peaks'}); }; }, 25);
   showPrompt('Multi-Peak Fit',
    '<label>X column<br>'+sel('mpX',P.opts(0))+'</label><br><br><label>Y column<br>'+sel('mpY',P.opts(1))+'</label><br><br>'
    +'<div style="display:flex;gap:8px;flex-wrap:wrap"><label style="flex:1;min-width:120px">Peak shape<br>'+sel('mpS','<option value="gauss">Gaussian</option><option value="lorentz">Lorentzian</option><option value="pvoigt">Pseudo-Voigt</option>')+'</label>'
@@ -141,11 +149,13 @@
    +'<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end"><label style="flex:1;min-width:120px">Number of peaks<br><input class="num" id="mpN" type="number" min="1" max="8" value="2" style="width:100%" inputmode="numeric"></label>'
    +'<label style="flex:1;min-width:120px"><input type="checkbox" id="mpNeg"> Negative peaks (dips)</label></div><br>'
    +'<label><input type="checkbox" id="mpW" checked> Draw fit + components on the graph</label><br><label><input type="checkbox" id="mpC"> Also write fit curves &amp; residuals to the worksheet</label>'
-   +'<div class="small" style="margin-top:8px">Peaks are seeded automatically from the most prominent maxima, then refined with Levenberg–Marquardt (3 starting widths, best kept). Press OK to fit.</div>',
+   +(window._psPeakBase?'<br><button type="button" class="btn" id="mpPickBtn" style="margin-top:6px">⛰ Pick Peak Seeds on Graph…</button>':'')
+   +'<div class="small" style="margin-top:8px">Peaks are seeded automatically (or use interactive seeds picked on the graph), then refined with Levenberg–Marquardt. Press OK to fit.</div>',
    ()=>{
-    const xi=+mpX.value,yi=+mpY.value,n=Math.max(1,Math.min(8,parseInt(mpN.value)||1)),opt={shape:mpS.value,baseline:mpB.value,n,negative:mpNeg.checked},drawIt=mpW.checked,wr=mpC.checked;
+    const xi=+mpX.value,yi=+mpY.value,picked=window._psPeakBase?window._psPeakBase.getPeakSeeds():[],n=picked.length||Math.max(1,Math.min(8,parseInt(mpN.value)||1)),opt={shape:mpS.value,baseline:mpB.value,n,seeds:picked.length?picked:undefined,negative:mpNeg.checked},drawIt=mpW.checked,wr=mpC.checked;
     if(xi===yi)return setStatus('X and Y columns must differ.');
-    const X=P.num(columns[xi]),Y=P.num(columns[yi]),xs=[],ys=[];X.forEach((v,i)=>{if(isFinite(v)&&isFinite(Y[i])){xs.push(v);ys.push(Y[i])}});
+    const ex=window._excludedRowIndices;
+    const X=P.num(columns[xi]),Y=P.num(columns[yi]),xs=[],ys=[];X.forEach((v,i)=>{if(ex&&ex.has&&ex.has(i))return;if(isFinite(v)&&isFinite(Y[i])){xs.push(v);ys.push(Y[i])}});
     setTimeout(()=>{
      let R;try{R=fitPeaks(xs,ys,opt)}catch(e){return showStub('Multi-Peak Fit','<p>'+esc(e.message)+'</p>')}
      const drew=drawIt?drawOnGraph(R,NAME[R.shape]+' ×'+R.nPk):false;if(wr)writeColumns(R);

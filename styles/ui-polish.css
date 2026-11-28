@@ -346,3 +346,283 @@
   color: #f8fafc;
   border-color: #60a5fa;
 }
+
+/* [step7-peaks-baseline-residuals-weighting] */
+#psGraphQuickBar {
+  gap: 3px;
+  padding: 3px 5px;
+}
+#psGraphQuickBar #psQuickX {
+  min-width: 40px;
+  max-width: 80px;
+}
+#psGraphQuickBar #psQuickYBtn {
+  max-width: 78px;
+}
+#psQuickPeakBtn.on {
+  background: var(--accent, #2c6e9e) !important;
+  color: #fff !important;
+  border-color: transparent !important;
+}
+.ps-fit-wrow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+#psResidDock {
+  flex: 0 0 auto;
+  height: 92px;
+  min-height: 82px;
+  display: flex;
+  flex-direction: column;
+  margin-top: 4px;
+  border: 1px solid var(--border, #cbd5e1);
+  border-radius: 6px;
+  background: var(--panel-2, #f8fafc);
+  overflow: hidden;
+}
+[data-theme="dark"] #psResidDock {
+  background: #171e28;
+  border-color: #3f4b5b;
+  color: #e2e8f0;
+}
+#psResidDockHead {
+  flex: 0 0 auto;
+  min-height: 23px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px 5px;
+  padding: 2px 6px;
+  border-bottom: 1px solid var(--border, #cbd5e1);
+  background: rgba(148, 163, 184, 0.09);
+  font: 10.5px/1.2 var(--sans, system-ui, sans-serif);
+}
+[data-theme="dark"] #psResidDockHead {
+  border-bottom-color: #334155;
+  background: rgba(15, 23, 42, 0.45);
+}
+.ps-rd-title {
+  font-weight: 700;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.ps-rd-badge {
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 99px;
+  background: #0284c7;
+  color: #fff;
+}
+.ps-rd-meta {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 10.5px ui-monospace, Consolas, monospace;
+  opacity: 0.85;
+}
+.ps-rd-acts {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex: 0 0 auto;
+}
+.ps-rd-seg {
+  display: inline-flex;
+  gap: 2px;
+}
+#psResidDockHead .btn {
+  height: 19px;
+  min-height: 19px;
+  padding: 0 6px;
+  font-size: 10px;
+}
+#psResidDockHead .ps-rd-mode.active {
+  background: var(--accent, #2c6e9e) !important;
+  color: #fff !important;
+  border-color: transparent !important;
+}
+[data-theme="dark"] #psResidDockHead .btn:not(.active) {
+  background: #243040;
+  color: #e2e8f0;
+  border-color: #475569;
+}
+#psResidDockBody {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+#psResidDockCv {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+#psResidTip {
+  position: absolute;
+  top: 4px;
+  right: 8px;
+  z-index: 5;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font: 10px ui-monospace, Consolas, monospace;
+  background: rgba(15, 23, 42, 0.84);
+  color: #f8fafc;
+  pointer-events: none;
+}
+
+#psPeakBaseHud {
+  position: fixed;
+  left: 16px;
+  bottom: 44px;
+  z-index: 99998;
+  width: 326px;
+  max-width: 94vw;
+  background: var(--panel, #ffffff);
+  color: var(--ink, #1e293b);
+  border: 1px solid var(--border, #94a3b8);
+  border-radius: 8px;
+  box-shadow: 0 8px 26px rgba(15, 23, 42, 0.24);
+  font: 11.5px/1.35 var(--sans, system-ui, sans-serif);
+  overflow: hidden;
+}
+[data-theme="dark"] #psPeakBaseHud {
+  background: #1b222c;
+  color: #e2e8f0;
+  border-color: #475569;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.54);
+}
+#psPBHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 9px;
+  cursor: move;
+  user-select: none;
+  font-weight: 700;
+  background: linear-gradient(90deg, #9a3412, #0369a1);
+  color: #fff;
+}
+#psPBClose {
+  background: transparent;
+  border: none;
+  color: #fff;
+  font-size: 13px;
+  cursor: pointer;
+  padding: 0 4px;
+  line-height: 1;
+}
+#psPBTabs {
+  display: flex;
+  border-bottom: 1px solid var(--border, #cbd5e1);
+  background: rgba(148, 163, 184, 0.08);
+}
+[data-theme="dark"] #psPBTabs {
+  border-bottom-color: #334155;
+}
+.ps-pb-tab {
+  flex: 1 1 50%;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: 600 11px var(--sans, system-ui, sans-serif);
+  padding: 5px 6px;
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+}
+.ps-pb-tab.active {
+  color: var(--accent, #0284c7);
+  border-bottom-color: var(--accent, #0284c7);
+  background: rgba(14, 165, 233, 0.08);
+}
+[data-theme="dark"] .ps-pb-tab.active {
+  color: #38bdf8;
+  border-bottom-color: #38bdf8;
+}
+#psPBBody {
+  padding: 7px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ps-pb-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.ps-pb-row label {
+  font-size: 10.5px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.ps-pb-row select,
+.ps-pb-row input.num {
+  height: 22px;
+  font-size: 11px;
+  padding: 1px 4px;
+}
+.ps-pb-tblwrap {
+  max-height: 116px;
+  overflow: auto;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  border-radius: 4px;
+}
+.ps-pb-tbl {
+  width: 100%;
+  border-collapse: collapse;
+  font: 10.5px ui-monospace, Consolas, monospace;
+}
+.ps-pb-tbl th {
+  position: sticky;
+  top: 0;
+  background: var(--panel-2, #f1f5f9);
+  padding: 2px 4px;
+  text-align: right;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.35);
+}
+.ps-pb-tbl th:first-child,
+.ps-pb-tbl td:first-child {
+  text-align: center;
+}
+.ps-pb-tbl td {
+  padding: 2px 4px;
+  text-align: right;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+}
+[data-theme="dark"] .ps-pb-tbl th {
+  background: #232c3a;
+  color: #e2e8f0;
+}
+#psPeakBaseHud .btn {
+  height: 21px;
+  min-height: 21px;
+  padding: 0 7px;
+  font-size: 10.5px;
+}
+#psPeakBaseHud .btn.on {
+  background: var(--accent, #0284c7) !important;
+  color: #fff !important;
+  border-color: transparent !important;
+}
+[data-theme="dark"] #psPeakBaseHud .btn:not(.primary):not(.on) {
+  background: #263141;
+  color: #e2e8f0;
+  border-color: #475569;
+}
+[data-theme="dark"] #psPeakBaseHud select,
+[data-theme="dark"] #psPeakBaseHud input.num,
+[data-theme="dark"] #psFitWeightMode {
+  background: #1f2937;
+  color: #f1f5f9;
+  border-color: #475569;
+}
+.ps-pb-info {
+  font-size: 10.5px;
+  opacity: 0.8;
+}

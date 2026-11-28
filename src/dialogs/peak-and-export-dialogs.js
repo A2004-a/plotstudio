@@ -11,19 +11,24 @@
   Chart.register({id:'psPeakMarks',afterDatasetsDraw(c){
     const m=window._psPeakMarks; if(!m||c.canvas.id!=='mainChart'||!c.scales.x||!c.scales.y||!c.chartArea) return;
     if(c.scales.x.type==='category') return;
+    if(window._psPeakBase && window._psPeakBase.getState && window._psPeakBase.getState().peaks.items.length) return;
+    const expLight=window._psExportBgOverride&&/^#f{3,6}$/i.test(String(window._psExportBgOverride).trim());
+    const dark=!expLight&&(window._psEffectiveDark?window._psEffectiveDark():document.body.getAttribute('data-theme')==='dark');
     const ctx=c.ctx, ca=c.chartArea; ctx.save(); ctx.font='bold 11px Arial'; ctx.textAlign='center';
     m.pts.forEach((p,i)=>{
       const px=c.scales.x.getPixelForValue(p.x), py=c.scales.y.getPixelForValue(p.y);
       if(!isFinite(px)||!isFinite(py)||px<ca.left||px>ca.right||py<ca.top||py>ca.bottom) return;
-      ctx.fillStyle='#d33'; ctx.beginPath(); ctx.moveTo(px,py-4); ctx.lineTo(px-5,py-12); ctx.lineTo(px+5,py-12); ctx.closePath(); ctx.fill();
-      ctx.fillStyle='#111'; ctx.fillText(String(i+1),px,py-15);
+      ctx.fillStyle=dark?'#f87171':'#d33'; ctx.beginPath(); ctx.moveTo(px,py-4); ctx.lineTo(px-5,py-12); ctx.lineTo(px+5,py-12); ctx.closePath(); ctx.fill();
+      ctx.fillStyle=dark?'#e2e8f0':'#111'; ctx.fillText(String(i+1),px,py-15);
     });
     ctx.restore();
   }});
 
   function analyze(o){
     const Y=columns[o.yi], X=o.xi>=0?columns[o.xi]:null, x=[], y=[], rows=[];
+    const ex=window._excludedRowIndices;
     for(let r=0;r<numRows;r++){
+      if(ex&&ex.has&&ex.has(r)) continue;
       const yv=parseFloat(Y.values[r]); if(isNaN(yv)) continue;
       let xv=r+1; if(X){ xv=parseFloat(X.values[r]); if(isNaN(xv)) continue; }
       x.push(xv); y.push(yv); rows.push(r);
@@ -68,14 +73,15 @@
     const rows=pk.map((q,i)=>'<tr><td>'+(i+1)+'</td><td>'+f4(q.x)+'</td><td>'+f4(q.hb)+'</td><td>'+f4(q.fwhm)+'</td><td>'+f4(q.area)+'</td><td>'+f4(q.pct)+'</td></tr>').join('');
     showStub('Peak Analyzer — '+esc(cname(res.Y)),
       '<div style="overflow:auto;max-height:46vh"><table style="border-collapse:collapse;font:12px Arial;width:100%"><tr>'+
-      ['#','Center X','Height','FWHM','Area','Area %'].map(h=>'<th style="border:1px solid #aaa;padding:3px 6px;background:#eee">'+h+'</th>').join('')+'</tr>'+
-      rows.replace(/<td>/g,'<td style="border:1px solid #ccc;padding:3px 6px;text-align:right">')+'</table></div>'+
+      ['#','Center X','Height','FWHM','Area','Area %'].map(h=>'<th style="border:1px solid var(--border,#aaa);padding:3px 6px;background:var(--panel-2,#eee)">'+h+'</th>').join('')+'</tr>'+
+      rows.replace(/<td>/g,'<td style="border:1px solid var(--border,#ccc);padding:3px 6px;text-align:right">')+'</table></div>'+
       '<p class="small">'+pk.length+' peak(s). Height is measured above the higher neighbouring valley; FWHM at half of that height; area = trapezoid integral between valleys.</p>'+
-      '<div style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="btn" id="pkMark">Mark on graph</button><button type="button" class="btn" id="pkSheet">Write to worksheet</button><button type="button" class="btn" id="pkCopy">Copy table</button><button type="button" class="btn" id="pkClear">Clear marks</button></div>');
+      '<div style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="btn" id="pkMark">Mark on graph</button><button type="button" class="btn primary" id="pkInteractive">🎛 Interactive Graph Picker</button><button type="button" class="btn" id="pkSheet">Write to worksheet</button><button type="button" class="btn" id="pkCopy">Copy table</button><button type="button" class="btn" id="pkClear">Clear marks</button></div>');
     setTimeout(()=>{
       const $=id=>document.getElementById(id); if(!$('pkMark')) return;
       $('pkMark').onclick=()=>{ window._psPeakMarks={pts:pk.map(q=>({x:q.x,y:q.y}))}; switchView('graph'); if(!chart) plotGraph(); else chart.draw(); setStatus('Marked '+pk.length+' peak(s) on the graph (needs numeric X: Line or Scatter).'); $('closeStub2')&&$('closeStub2').click(); };
       $('pkClear').onclick=()=>{ window._psPeakMarks=null; if(chart) chart.draw(); setStatus('Peak marks cleared.'); };
+      if($('pkInteractive')) $('pkInteractive').onclick=()=>{ $('closeStub2')&&$('closeStub2').click(); if(window._psPeakBase) window._psPeakBase.open({ tab:'peaks', seedPts: pk.map(q=>({x:q.x, h:q.hb, w:q.fwhm})) }); };
       $('pkCopy').onclick=()=>{ const tx=['#\tCenter X\tHeight\tFWHM\tArea\tArea %'].concat(pk.map((q,i)=>[i+1,f4(q.x),f4(q.hb),f4(q.fwhm),f4(q.area),f4(q.pct)].join('\t'))).join('\n');
         if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(tx).then(()=>setStatus('Peak table copied.'),()=>setStatus('Clipboard blocked.')); else setStatus('Clipboard not available.'); };
       $('pkSheet').onclick=()=>{
@@ -94,13 +100,14 @@
     const f=selFocus||selAnchor; let yi=f&&columns[f.ci]?f.ci:columns.findIndex(c=>c.type==='Y'); if(yi<0) yi=0;
     let xi=columns.findIndex(c=>c.type==='X'); if(xi===yi) xi=-1;
     const opts=(sel)=>columns.map((c,i)=>'<option value="'+i+'"'+(i===sel?' selected':'')+'>'+esc(c.name+' — '+cname(c))+'</option>').join('');
+    setTimeout(()=>{ const pb=document.getElementById('paOpenInteractive'); if(pb) pb.onclick=()=>{ const pm=document.getElementById('promptModal'); if(pm) pm.classList.remove('show'); if(window._psPeakBase) window._psPeakBase.open({ tab:'peaks' }); }; }, 25);
     showPrompt('Peak Analyzer',
       '<label>Y column<br><select class="num" style="width:100%" id="paY">'+opts(yi)+'</select></label><br><br>'+
       '<label>X column<br><select class="num" style="width:100%" id="paX"><option value="-1"'+(xi<0?' selected':'')+'>(row number)</option>'+opts(xi).replace(/selected/,'selected')+'</select></label><br><br>'+
       '<label>Baseline<br><select class="num" style="width:100%" id="paB"><option value="min">Subtract minimum</option><option value="linear">Straight line (first to last point)</option><option value="none">None (peaks above 0)</option></select></label><br><br>'+
       '<label>Minimum height (% of range)<br><input class="num" style="width:100%" id="paP" value="10"></label><br><br>'+
       '<label>Minimum spacing between peaks (points)<br><input class="num" style="width:100%" id="paS" value="3"></label><br><br>'+
-      '<label>Smoothing window (points, 1 = off)<br><input class="num" style="width:100%" id="paW" value="1"></label>',
+      '<label>Smoothing window (points, 1 = off)<br><input class="num" style="width:100%" id="paW" value="1"></label>'+(window._psPeakBase?'<div style="margin-top:8px"><button type="button" class="btn" id="paOpenInteractive">⛰ Open Interactive Graph Peak &amp; Baseline Picker…</button></div>':''),
       ()=>{
         const g=id=>document.getElementById(id).value;
         const o={yi:+g('paY'),xi:+g('paX'),base:g('paB'),pct:parseFloat(g('paP')),sep:parseInt(g('paS')),smooth:parseInt(g('paW'))};

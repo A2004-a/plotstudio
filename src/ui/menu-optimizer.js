@@ -336,7 +336,8 @@
       mkActionBtn('mAnInv', '🎯 Inverse Prediction (Find X)…', ()=>{ const x=(window._psAnalysisList||[]).find(i=>/Inverse Prediction/.test(i.label)); if(x) x.fn(); })
     ]);
     const sigSub = makeSubmenu('mAnSigSub', '🌊 Signal, Peaks & Baseline…', [
-      $('aSmooth'), $('aFFT'), $('aPeaks'), $('aPeakTable'), $('aBaseline')
+      $('aSmooth'), $('aFFT'), $('aPeaks'), $('aPeakTable'), $('aBaseline'),
+      mkActionBtn('mAnPeakPick', '🎛 Interactive Peak Picker & Baseline…', ()=>{ if(window._psPeakBase) window._psPeakBase.open({ tab:'peaks' }); })
     ]);
     const statSub = makeSubmenu('mAnStatSub', '📊 Statistical Hypothesis Tests…', [
       $('aTtest'), $('aAnova'), $('aAnova2'), hr(),

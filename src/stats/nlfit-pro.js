@@ -478,13 +478,19 @@
     const hasYErr = sigYAll.some(v => v > 0);
     const hasXErr = sigXAll.some(v => v > 0);
 
+    const posY = ysAll.map(Math.abs).filter(v => isFinite(v) && v > 0).sort((a,b)=>a-b);
+    const yFloor = Math.max(1e-12, (posY.length ? posY[Math.floor(posY.length / 2)] : 1) * 1e-4);
+    const posSy = sigYAll.filter(v => isFinite(v) && v > 0).sort((a,b)=>a-b);
+    const medSy = posSy.length ? posSy[Math.floor(posSy.length / 2)] : 1;
     const buildWeights = (qCur) => {
       if(wMode === 'none') return new Array(N).fill(1);
+      if(wMode === 'y_poisson') return ysAll.map(y => 1 / Math.max(Math.abs(y), yFloor));
+      if(wMode === 'y_rel2') return ysAll.map(y => { const u = Math.max(Math.abs(y), yFloor); return 1 / (u * u); });
       if(wMode === 'y_spread'){
         return curveIdxAll.map(d => { const sp = perCurveSpread[d]; return 1 / Math.max(1e-18, sp * sp); });
       }
       if(wMode === 'y_err' || (wMode === 'orthogonal_xy' && !qCur)){
-        return sigYAll.map(sy => sy > 0 ? 1 / (sy * sy) : 1);
+        return sigYAll.map(sy => { const s = sy > 0 ? sy : medSy; return 1 / Math.max(1e-24, s * s); });
       }
       // Effective Variance (Orthogonal X + Y errors): 1 / (sy^2 + (f'(x)*sx)^2)
       const wOut = new Array(N);
@@ -720,7 +726,7 @@
     }
 
     return {
-      modelKey: cfg.modelKey || 'exp1', modelName, formulaStr, params, shared, isGlobal, D, N,
+      modelKey: cfg.modelKey || 'exp1', modelName, formulaStr, wMode, params, shared, isGlobal, D, N,
       q: qFit, qNames, qMap, se, ciHalf, dependency, fixed, lower, upper, atBound: lmRes.atBound || [],
       iterations: lmRes.iterations, irlsIters, converged: lmRes.converged,
       kFree, dof, confLevel, tCrit: tc,
@@ -999,6 +1005,8 @@
                   '<label>Weighting <select id="psNlWeight">' +
                     '<option value="none">No Weighting (OLS)</option>' +
                     '<option value="y_err">Instrumental 1/yEr^2 (Y error)</option>' +
+                    '<option value="y_poisson">Statistical 1/|y| (Poisson)</option>' +
+                    '<option value="y_rel2">Relative 1/y^2 (Const % err)</option>' +
                     '<option value="orthogonal_xy">Orthogonal X+Y (Effective Variance IRLS)</option>' +
                     '<option value="y_spread">Equal Series Spread (1/SD^2)</option>' +
                   '</select></label>' +
@@ -1056,6 +1064,8 @@
                 '<label>Detection <select id="psNlPkDetect"><option value="second_deriv">2nd-Derivative (-d2y/dx2) Hidden Peaks</option><option value="maxima">Local Maxima</option></select></label>' +
                 '<label><input type="checkbox" id="psNlPkTie"> Tie Shared FWHM Across Peaks</label>' +
                 '<label><input type="checkbox" id="psNlPkNeg"> Negative Peaks (Dips)</label>' +
+                '<label><input type="checkbox" id="psNlPkUsePicked"> Use Graph Picked Seeds</label>' +
+                '<button type="button" class="btn" id="psNlPkUseGraphBtn" title="Close dialog and open interactive Peak Picker on Graph">⛰ Pick on Graph…</button>' +
                 '<button type="button" class="btn primary" id="psNlPkRunBtn">Deconvolve Peaks</button>' +
                 '<button type="button" class="btn" id="psNlPkPlotBtn">Plot on Graph</button>' +
                 '<button type="button" class="btn" id="psNlPkWriteBtn">Write Peaks to Sheet</button>' +
@@ -1138,6 +1148,10 @@
     });
 
     // Peak Deconv Pro actions
+    if($('psNlPkUseGraphBtn')) $('psNlPkUseGraphBtn').onclick = () => {
+      closeModal();
+      if(window._psPeakBase) window._psPeakBase.open({ tab: 'peaks' });
+    };
     $('psNlPkRunBtn').onclick = () => executeModalPeaks();
     $('psNlPkPlotBtn').onclick = () => {
       if(!currentPeakRes) executeModalPeaks();
@@ -1502,6 +1516,22 @@
       });
       window.chart.update();
       if(window._psSyncLiveSig) window._psSyncLiveSig();
+      try{
+        const s0 = res.perSeries[0];
+        if(s0){
+          const wLbl = res.wMode === 'none' ? 'OLS' : (res.wMode || 'NLFit');
+          window._lastFit = {
+            xs: s0.xs, ys: s0.ys, ws: res.weights && res.weights.length === s0.xs.length ? res.weights : null,
+            weightMode: res.wMode || 'none', weightLabel: wLbl,
+            rowIndices: s0.rowIndices, predictFn: x => res.evalModel(s0.p, x),
+            type: res.modelKey || 'nlfit', modelLabel: res.modelName || 'NLFit Pro',
+            r2: s0.r2, paramNames: res.qNames, params: res.q, se: res.se,
+            kFree: res.kFree, residuals: s0.residuals,
+            stats: { r2: res.r2, adjR2: res.adjR2, rmse: res.rmse, chi2Red: res.chi2Red, ssRes: res.sseRaw }
+          };
+          if(typeof window.psRenderInlineResiduals === 'function') window.psRenderInlineResiduals(window._lastFit);
+        }
+      }catch(_){}
     }
     window.setStatus && setStatus('NLFit Pro curve(s) + bands plotted ('+res.D+' series, R² = '+res.r2.toFixed(4)+').');
   }
@@ -1552,19 +1582,24 @@
       const xi = +$('psNlPkX').value, yi = +$('psNlPkY').value;
       if(!cols[xi] || !cols[yi] || xi === yi) throw new Error('Choose two distinct X and Y columns.');
       const nR = typeof window.numRows === 'number' ? window.numRows : cols[yi].values.length;
-      const xs = [], ys = [];
+      const ex = window._excludedRowIndices;
+      const xs = [], ys = [], rowIndices = [];
       for(let r=0;r<nR;r++){
+        if(ex && ex.has && ex.has(r)) continue;
         const xv = parseFloat(cols[xi].values[r]), yv = parseFloat(cols[yi].values[r]);
-        if(isFinite(xv) && isFinite(yv)){ xs.push(xv); ys.push(yv); }
+        if(isFinite(xv) && isFinite(yv)){ xs.push(xv); ys.push(yv); rowIndices.push(r); }
       }
+      const picked = ($('psNlPkUsePicked') && $('psNlPkUsePicked').checked && window._psPeakBase) ? window._psPeakBase.getPeakSeeds() : [];
       const res = fitMultiPeakPro(xs, ys, {
         shape: $('psNlPkShape').value,
         baseline: $('psNlPkBase').value,
-        n: +$('psNlPkN').value || 2,
+        n: picked.length ? picked.length : (+$('psNlPkN').value || 2),
+        seeds: picked.length ? picked : undefined,
         autoSeedMode: $('psNlPkDetect').value,
         tieFWHM: $('psNlPkTie').checked,
         negative: $('psNlPkNeg').checked
       });
+      res.rowIndices = rowIndices;
       currentPeakRes = res;
       const tbody = $('psNlPkTbl').querySelector('tbody');
       tbody.innerHTML = res.peaks.map((p, i) =>
@@ -1600,6 +1635,16 @@
     });
     window.chart.update();
     if(window._psSyncLiveSig) window._psSyncLiveSig();
+    try{
+      window._lastFit = {
+        xs: res.xs, ys: res.ys, ws: null, weightMode: 'none', weightLabel: 'Peaks',
+        rowIndices: res.rowIndices, predictFn: res.evalTotal, type: 'peakpro_' + res.shape,
+        modelLabel: res.shape.toUpperCase() + ' x' + res.nPk,
+        r2: res.r2, paramNames: ['nPk'], params: [res.nPk], se: [NaN], kFree: res.q ? res.q.length : res.nPk * 3,
+        stats: { r2: res.r2, rmse: res.rmse, ssRes: res.sse }
+      };
+      if(typeof window.psRenderInlineResiduals === 'function') window.psRenderInlineResiduals(window._lastFit);
+    }catch(_){}
   }
 
   function writePeakProToSheet(res){
@@ -1653,6 +1698,12 @@
   function open(opts){
     ensureModal();
     populateColumnsUI(opts && opts.tab ? opts.tab : 'model');
+    const up = $('psNlPkUsePicked');
+    if(up){
+      const picked = window._psPeakBase ? window._psPeakBase.getPeakSeeds() : [];
+      up.checked = picked.length > 0;
+      const nEl = $('psNlPkN'); if(picked.length && nEl) nEl.value = String(picked.length);
+    }
     $('psNlfitBack').classList.add('open');
   }
 

@@ -307,7 +307,7 @@
   function run(x,y,P){ switch(P.method){ case 'asls': return asls(y,P); case 'arpls': return arpls(y,P); case 'airpls': return airpls(y,P); case 'modpoly': return modpoly(x,y,P,false); case 'imodpoly': return modpoly(x,y,P,true); case 'snip': return snip(y,P); case 'rolling': return rolling(y,P); default: return anchors(x,y,P); } }
   /* ---------- plot ---------- */
   function plot(cv,x,series,labels){ var W=cv.width,H=cv.height,c=cv.getContext('2d'),L=44,Rr=8,Tp=8,Bt=22,i,xmin=x[0],xmax=x[x.length-1],ymin=Infinity,ymax=-Infinity; series.forEach(function(s){ s.forEach(function(v){ if(isFinite(v)){ymin=Math.min(ymin,v);ymax=Math.max(ymax,v);} }); }); if(!(ymax>ymin)) ymax=ymin+1; var pad=(ymax-ymin)*.05; ymin-=pad; ymax+=pad;
-    c.fillStyle='#fff'; c.fillRect(0,0,W,H); c.strokeStyle='#ddd'; c.fillStyle='#444'; c.font='10px sans-serif'; c.lineWidth=1;
+    var dk=document.body.getAttribute('data-theme')==='dark'; c.fillStyle=dk?'#171e28':'#fff'; c.fillRect(0,0,W,H); c.strokeStyle=dk?'#334155':'#ddd'; c.fillStyle=dk?'#cbd5e1':'#444'; c.font='10px sans-serif'; c.lineWidth=1;
     for(i=0;i<=4;i++){ var gy=Tp+(H-Tp-Bt)*i/4,gx=L+(W-L-Rr)*i/4; c.beginPath(); c.moveTo(L,gy); c.lineTo(W-Rr,gy); c.stroke(); c.fillText(fm(ymax-(ymax-ymin)*i/4),1,gy+3); c.fillText(fm(xmin+(xmax-xmin)*i/4),gx-12,H-Bt+11); }
     var col=['#3b6fb6','#d62828','#2a9d8f'],sx=function(v){return L+(v-xmin)/(xmax-xmin||1)*(W-L-Rr);},sy=function(v){return H-Bt-(v-ymin)/(ymax-ymin)*(H-Tp-Bt);};
     series.forEach(function(s,q){ c.strokeStyle=col[q]; c.lineWidth=q===1?2:1.2; c.beginPath(); s.forEach(function(v,j){ if(j===0) c.moveTo(sx(x[j]),sy(v)); else c.lineTo(sx(x[j]),sy(v)); }); c.stroke(); c.fillStyle=col[q]; c.fillText(labels[q],L+6+q*70,Tp+10); }); }
@@ -324,7 +324,7 @@
       '<div style="'+row+'"><label title="arPLS, airPLS, AsLS">log10 λ '+inp('blL',g('lam'),40)+'</label><label title="AsLS only">p '+inp('blP',g('p'),50)+'</label><label>iterations '+inp('blI',g('iter'),40)+'</label><label title="polynomials">degree '+inp('blD',g('deg'),35)+'</label><label title="SNIP / rolling ball, in points">window '+inp('blW',g('win'),45)+'</label></div>'+
       '<div style="'+row+'"><label>Anchors (auto) '+inp('blA',g('anchors'),35)+'</label><label>or X positions '+inp('blT',g('anchorText'),120)+'</label><label><select class="num" id="blN"><option value="pchip">PCHIP</option><option value="spline">cubic spline</option><option value="linear">linear</option></select></label></div>'+
       '<div style="font-size:11px;color:#555">Larger λ = stiffer baseline. Too stiff follows nothing; too flexible eats peaks. Use Preview to judge.</div>'+
-      '<div style="'+row+'"><button class="num" id="blPv" type="button">Preview</button><label><input type="checkbox" id="blK"'+(last.clip?' checked':'')+'> keep baseline ≤ data</label><label><input type="checkbox" id="blB"'+(last.both?' checked':'')+'> also write baseline column</label></div>'+
+      '<div style="'+row+'"><button class="num" id="blPv" type="button">Preview</button><button class="num" id="blOnGraph" type="button">〰 Drag Handles on Graph</button><label><input type="checkbox" id="blK"'+(last.clip?' checked':'')+'> keep baseline ≤ data</label><label><input type="checkbox" id="blB"'+(last.both?' checked':'')+'> also write baseline column</label></div>'+
       '<canvas id="blCv" width="340" height="200" style="width:100%;max-width:340px;border:1px solid #bbb"></canvas><div id="blInfo" style="font:11px Consolas,monospace;color:#333;margin-top:4px"></div>',
       function(){ try{ var y1=+$('blY1').value,y2=+$('blY2').value,xi=+$('blX').value,P=params(); last=Object.assign({},last,{method:P.method,lam:$('blL').value,p:$('blP').value,iter:$('blI').value,deg:$('blD').value,win:$('blW').value,anchors:$('blA').value,anchorText:$('blT').value,interp:P.interp,clip:P.clip,both:$('blB').checked});
           var lo=Math.min(y1,y2),hi=Math.max(y1,y2),defs=[],msgs=[],q,rep=[]; for(q=lo;q<=hi;q++){ if(q===xi) continue; var d=sortedData(xi,q),r=compute(d.x,d.y,P),ob=new Array(numRows).fill(''),oc=new Array(numRows).fill(''); d.rows.forEach(function(rw,k){ ob[rw]=r.z[k]; oc[rw]=r.c[k]; });
@@ -334,6 +334,7 @@
     setTimeout(function(){ if(!$('blM')) return; $('blM').value=last.method; $('blN').value=last.interp;
       var pv=function(){ try{ var P=params(),d=sortedData(+$('blX').value,+$('blY1').value),t0=Date.now(),r=compute(d.x,d.y,P); plot($('blCv'),d.x,[d.y,r.z,r.c],['data','baseline','corrected']);
           $('blInfo').textContent='σ(noise)≈'+fm(r.sigma)+' · over-subtracted '+(100*r.negFrac).toFixed(1)+'% · baseline points '+(100*r.baseFrac).toFixed(0)+'% · '+r.it+' it'+(r.resampled?' · resampled to even X':'')+' · '+(Date.now()-t0)+' ms'; }catch(e){ $('blInfo').textContent='⚠ '+e.message; } };
+      if($('blOnGraph')) $('blOnGraph').onclick=function(){ var pm=$('promptModal'); if(pm) pm.classList.remove('show'); if(window._psPeakBase) window._psPeakBase.open({ tab:'base', method:$('blM')?$('blM').value:'anchor', interp:$('blN')?$('blN').value:'pchip', logLam:parseFloat($('blL')?$('blL').value:5)||5 }); };
       $('blPv').onclick=pv; ['blM','blX','blY1','blL','blP','blI','blD','blW','blA','blT','blN','blK'].forEach(function(id){ var el=$(id); if(el) el.onchange=pv; }); pv(); },0);
   }
   window.PSBaseline={compute:compute,whit:whit,polyFit:polyFit,open:open,pchip:pchip};
@@ -382,7 +383,7 @@
     peaks.sort(function(p,q){return p.x-q.x;}); peaks.forEach(function(p,q){ p.n=q+1; p.pct=tot?100*p.area/tot:NaN; });
     return {peaks:peaks,z:z,c:c,s:s,sigma:sig,total:tot}; }
   function plot(cv,x,y,z,peaks){ var W=cv.width,H=cv.height,c=cv.getContext('2d'),L=44,Rr=8,Tp=14,Bt=22,i,xmin=x[0],xmax=x[x.length-1],ymin=Infinity,ymax=-Infinity; y.forEach(function(v,k){ ymin=Math.min(ymin,v,z[k]); ymax=Math.max(ymax,v); }); var pad=(ymax-ymin)*.06; ymin-=pad; ymax+=pad;
-    var sx=function(v){return L+(v-xmin)/(xmax-xmin||1)*(W-L-Rr);},sy=function(v){return H-Bt-(v-ymin)/(ymax-ymin||1)*(H-Tp-Bt);}; c.fillStyle='#fff'; c.fillRect(0,0,W,H); c.font='10px sans-serif'; c.fillStyle='#444'; c.strokeStyle='#ddd';
+    var dk=document.body.getAttribute('data-theme')==='dark'; var sx=function(v){return L+(v-xmin)/(xmax-xmin||1)*(W-L-Rr);},sy=function(v){return H-Bt-(v-ymin)/(ymax-ymin||1)*(H-Tp-Bt);}; c.fillStyle=dk?'#171e28':'#fff'; c.fillRect(0,0,W,H); c.font='10px sans-serif'; c.fillStyle=dk?'#cbd5e1':'#444'; c.strokeStyle=dk?'#334155':'#ddd';
     for(i=0;i<=4;i++){ var gy=Tp+(H-Tp-Bt)*i/4; c.beginPath(); c.moveTo(L,gy); c.lineTo(W-Rr,gy); c.stroke(); c.fillText(fm(ymax-(ymax-ymin)*i/4),1,gy+3); c.fillText(fm(xmin+(xmax-xmin)*i/4),L+(W-L-Rr)*i/4-12,H-Bt+11); }
     peaks.forEach(function(p){ c.fillStyle='rgba(240,150,40,.35)'; c.beginPath(); c.moveTo(sx(x[p.ia]),sy(z[p.ia])); for(i=p.ia;i<=p.ib;i++) c.lineTo(sx(x[i]),sy(y[i])); for(i=p.ib;i>=p.ia;i--) c.lineTo(sx(x[i]),sy(z[i])); c.closePath(); c.fill(); });
     c.strokeStyle='#3b6fb6'; c.lineWidth=1.2; c.beginPath(); y.forEach(function(v,k){ if(k) c.lineTo(sx(x[k]),sy(v)); else c.moveTo(sx(x[k]),sy(v)); }); c.stroke();
@@ -417,4 +418,911 @@
   window.PSPeakInt={analyze:analyze,open:open};
   R.add('Peak Integration Pro (baseline, boundaries, area, FWHM, centroid)…',open);
   try{ if(window.PSX&&PSX.bump) PSX.bump('v136',234,'Step 10/20 — Peak Integration Pro: Baseline Pro or per-peak straight baseline, prominence-based peak finding, boundaries at % of height or valley split for overlapping peaks, exact-limit cubic / Simpson / trapezoid area with uncertainty, parabolic apex, interpolated FWHM, centroid, asymmetry, S/N, manual ranges, shaded plot'); }catch(e){}
+})();
+
+;
+/* ===== Step 7/10: Unified On-Graph Peak Picker & Draggable Baseline Anchor Workbench (window._psPeakBase) ===== */
+(function(){
+  if(window._psPeakBase) return;
+  const R = window._psAnalysis;
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  const fmt = v => !isFinite(v) ? '—' : ((Math.abs(v) >= 1e6 || (Math.abs(v) > 0 && Math.abs(v) < 1e-4)) ? v.toExponential(3) : String(+Number(v).toPrecision(5)));
+
+  const st = {
+    open: false,
+    tab: 'peaks', // peaks | base
+    seriesIdx: 0,
+    clickAdd: false,
+    base: {
+      enabled: false,
+      method: 'anchor', // anchor | arpls | airpls | asls | imodpoly | snip | rolling
+      interp: 'pchip',  // pchip | spline | linear
+      logLam: 5,
+      nAnchors: 7,
+      snapY: true,
+      showCorrected: false,
+      anchors: [],      // [{ x, y }]
+      gridX: [],
+      gridZ: [],
+      sigma: NaN,
+      negFrac: NaN,
+      baseFrac: NaN
+    },
+    peaks: {
+      shape: 'gauss',     // gauss | lorentz | pvoigt | emg
+      seedMode: 'second_deriv',
+      promPct: 5,
+      nAuto: 3,
+      negative: false,
+      subtractBase: true,
+      showComps: true,
+      items: [],          // [{ x, h, w, xc, fwhm, area, pct }]
+      fitRes: null
+    },
+    drag: null,           // { kind:'anchor'|'peak', idx }
+    hover: null,          // { kind, idx }
+    lastCurve: null       // cached [{ x, y, r }]
+  };
+
+  let hud = null, bound = null, suppressClickUntil = 0;
+
+  function relPos(ch, ev){
+    const r = ch.canvas.getBoundingClientRect();
+    const kx = r.width ? ch.canvas.width / r.width : 1, ky = r.height ? ch.canvas.height / r.height : 1;
+    const dpr = ch.currentDevicePixelRatio || 1;
+    return { x: (ev.clientX - r.left) * (kx / dpr), y: (ev.clientY - r.top) * (ky / dpr) };
+  }
+
+  function getSeriesData(){
+    const cols = window.columns || [];
+    const ex = window._excludedRowIndices;
+    const ySel = typeof document !== 'undefined' ? [...document.querySelectorAll('.ycheck:checked')].map(c => +c.value).filter(i => cols[i]) : [];
+    const yi = (ySel[st.seriesIdx] !== undefined) ? ySel[st.seriesIdx] : (ySel[0] !== undefined ? ySel[0] : cols.findIndex(c => c && c.type === 'Y'));
+    if(yi < 0 || !cols[yi]) return null;
+    const xi = typeof window.getXColForY === 'function' ? window.getXColForY(yi) : cols.findIndex(c => c && c.type === 'X');
+    const pts = [];
+    const nR = typeof window.numRows === 'number' ? window.numRows : cols[yi].values.length;
+    for(let r = 0; r < nR; r++){
+      if(ex && ex.has && ex.has(r)) continue;
+      const yv = parseFloat(cols[yi].values[r]);
+      if(!isFinite(yv)) continue;
+      const xv = (xi >= 0 && cols[xi]) ? parseFloat(cols[xi].values[r]) : (r + 1);
+      if(!isFinite(xv)) continue;
+      pts.push({ x: xv, y: yv, r });
+    }
+    pts.sort((a, b) => a.x - b.x);
+    if(pts.length < 3) return null;
+    return { yi, xi, colName: cols[yi].longName || cols[yi].name, pts, xs: pts.map(p=>p.x), ys: pts.map(p=>p.y) };
+  }
+
+  function interpBaselineAt(x){
+    const gx = st.base.gridX, gz = st.base.gridZ;
+    if(!st.base.enabled || !gx.length || gx.length !== gz.length) return 0;
+    if(x <= gx[0]) return gz[0];
+    if(x >= gx[gx.length - 1]) return gz[gx.length - 1];
+    let lo = 0, hi = gx.length - 2;
+    while(lo < hi){
+      const mid = (lo + hi + 1) >> 1;
+      if(gx[mid] <= x) lo = mid; else hi = mid - 1;
+    }
+    const dx = gx[lo + 1] - gx[lo];
+    const t = dx > 0 ? (x - gx[lo]) / dx : 0;
+    return gz[lo] + t * (gz[lo + 1] - gz[lo]);
+  }
+
+  function interpAnchors(xs, anchors, interp){
+    if(anchors.length < 2) return xs.map(() => anchors[0] ? anchors[0].y : 0);
+    const ax = [], ay = [];
+    anchors.slice().sort((a,b) => a.x - b.x).forEach(a => {
+      if(!ax.length || a.x > ax[ax.length - 1] + 1e-12){ ax.push(a.x); ay.push(a.y); }
+    });
+    if(ax.length < 2) return xs.map(() => ay[0] || 0);
+    const B = window.PSBaseline;
+    let fn = null;
+    if(interp === 'pchip' && B && B.pchip && ax.length >= 2) fn = B.pchip(ax, ay);
+    else if(interp === 'spline' && ax.length >= 3){
+      // Natural cubic spline helper
+      const n = ax.length, h = [], al = [0], l = [1], mu = [0], z = [0], c = new Array(n).fill(0), b = [], d = [];
+      for(let i=0;i<n-1;i++) h.push(ax[i+1] - ax[i]);
+      for(let i=1;i<n-1;i++){
+        al.push(3 * ((ay[i+1]-ay[i])/h[i] - (ay[i]-ay[i-1])/h[i-1]));
+        l.push(2 * (ax[i+1]-ax[i-1]) - h[i-1]*mu[i-1]);
+        mu.push(h[i]/l[i]);
+        z.push((al[i] - h[i-1]*z[i-1])/l[i]);
+      }
+      for(let i=n-2;i>=0;i--){ c[i]=z[i]-mu[i]*c[i+1]; b[i]=(ay[i+1]-ay[i])/h[i]-h[i]*(c[i+1]+2*c[i])/3; d[i]=(c[i+1]-c[i])/(3*h[i]); }
+      fn = t => {
+        const tc = Math.min(Math.max(t, ax[0]), ax[n-1]);
+        let lo = 0, hi = n - 2;
+        while(lo < hi){ const k = (lo+hi+1)>>1; if(ax[k]<=tc) lo=k; else hi=k-1; }
+        const s = tc - ax[lo];
+        return ay[lo] + b[lo]*s + c[lo]*s*s + d[lo]*s*s*s;
+      };
+    }
+    if(!fn){
+      fn = t => {
+        const tc = Math.min(Math.max(t, ax[0]), ax[ax.length - 1]);
+        let lo = 0, hi = ax.length - 2;
+        while(lo < hi){ const k = (lo+hi+1)>>1; if(ax[k]<=tc) lo=k; else hi=k-1; }
+        const s = (tc - ax[lo]) / ((ax[lo+1]-ax[lo]) || 1);
+        return ay[lo] + s * (ay[lo+1] - ay[lo]);
+      };
+    }
+    return xs.map(x => fn(Math.min(Math.max(x, ax[0]), ax[ax.length - 1])));
+  }
+
+  function recomputeBaseline(reseedAnchors){
+    const sd = getSeriesData();
+    st.lastCurve = sd;
+    if(!sd || !window.PSBaseline) return;
+    const xs = sd.xs, ys = sd.ys, n = xs.length;
+    st.base.enabled = true;
+    if(st.base.method === 'anchor'){
+      if(reseedAnchors || st.base.anchors.length < 2){
+        const r = window.PSBaseline.compute(xs, ys, {
+          method: 'anchor', anchors: Math.max(2, Math.min(24, +st.base.nAnchors || 7)),
+          anchorText: '', interp: st.base.interp || 'pchip', clip: false, lam: 1e5, p: 0.01, iter: 50, deg: 3, win: 30
+        });
+        st.base.anchors = (r.ax || []).map((x, i) => ({ x, y: r.ay[i] }));
+      }
+      const z = interpAnchors(xs, st.base.anchors, st.base.interp);
+      st.base.gridX = xs.slice();
+      st.base.gridZ = z;
+    } else {
+      const r = window.PSBaseline.compute(xs, ys, {
+        method: st.base.method, lam: Math.pow(10, +st.base.logLam || 5),
+        p: 0.01, iter: 50, deg: 3, win: Math.max(3, Math.round(n / 8)), anchors: 7, anchorText: '', interp: 'pchip', clip: false
+      });
+      st.base.gridX = xs.slice();
+      st.base.gridZ = r.z.slice();
+    }
+    // Recompute noise & over-subtraction metrics
+    const diff = ys.map((y, i) => y - (st.base.gridZ[i] || 0)).sort((a,b)=>a-b);
+    const med = diff[Math.floor(diff.length / 2)] || 0;
+    const absDev = diff.map(v => Math.abs(v - med)).sort((a,b)=>a-b);
+    const sig = 1.4826 * (absDev[Math.floor(absDev.length / 2)] || 0) || 1e-12;
+    let neg = 0, baseCnt = 0;
+    for(let i = 0; i < n; i++){
+      const c = ys[i] - (st.base.gridZ[i] || 0);
+      if(c < -3 * sig) neg++;
+      if(Math.abs(c) < 3 * sig) baseCnt++;
+    }
+    st.base.sigma = sig;
+    st.base.negFrac = neg / n;
+    st.base.baseFrac = baseCnt / n;
+    // Update picked peak heights above new baseline
+    if(st.peaks.items.length){
+      st.peaks.items.forEach(p => {
+        const nearest = nearestDataAtX(sd, p.x);
+        if(nearest){
+          const bz = interpBaselineAt(p.x);
+          p.h = st.peaks.negative ? (bz - nearest.y) : (nearest.y - bz);
+        }
+      });
+    }
+  }
+
+  function nearestDataAtX(sd, xVal){
+    if(!sd || !sd.pts.length) return null;
+    const pts = sd.pts;
+    let lo = 0, hi = pts.length - 1;
+    while(lo < hi){
+      const m = (lo + hi) >> 1;
+      if(pts[m].x < xVal) lo = m + 1; else hi = m;
+    }
+    const cand = [pts[Math.max(0, lo - 1)], pts[lo]];
+    return cand[0] && Math.abs(cand[0].x - xVal) <= Math.abs(cand[1].x - xVal) ? cand[0] : cand[1];
+  }
+
+  function measureLocalPeak(sd, xClick){
+    const xs = sd.xs, ys = sd.ys, n = xs.length;
+    const xr = (xs[n - 1] - xs[0]) || 1;
+    const bzFn = x => (st.base.enabled && st.peaks.subtractBase) ? interpBaselineAt(x) : Math.min(...ys);
+    const cy = ys.map((y, i) => (st.peaks.negative ? (bzFn(xs[i]) - y) : (y - bzFn(xs[i]))));
+    // Snap to strongest local extremum within +-4% X window
+    const win = xr * 0.04;
+    let bestI = 0, bestDist = Infinity;
+    for(let i = 0; i < n; i++){ const d = Math.abs(xs[i] - xClick); if(d < bestDist){ bestDist = d; bestI = i; } }
+    let peakI = bestI;
+    for(let i = 1; i < n - 1; i++){
+      if(Math.abs(xs[i] - xClick) <= win && cy[i] >= cy[i-1] && cy[i] >= cy[i+1] && cy[i] > cy[peakI]) peakI = i;
+    }
+    const x0 = xs[peakI], h = Math.max(1e-12, cy[peakI]);
+    const half = h * 0.5;
+    let xL = x0 - xr * 0.03, xR = x0 + xr * 0.03;
+    for(let i = peakI; i > 0; i--){
+      if(cy[i-1] <= half){ xL = xs[i-1] + (xs[i]-xs[i-1])*(half-cy[i-1])/((cy[i]-cy[i-1])||1); break; }
+    }
+    for(let i = peakI; i < n - 1; i++){
+      if(cy[i+1] <= half){ xR = xs[i] + (xs[i+1]-xs[i])*(cy[i]-half)/((cy[i]-cy[i+1])||1); break; }
+    }
+    const fwhm = Math.max(xr * 0.01, Math.min(xr * 0.5, xR - xL));
+    const area = st.peaks.shape === 'lorentz' ? (h * fwhm * Math.PI / 2) : (h * fwhm * 1.064467);
+    return { x: x0, xc: x0, h, w: fwhm, fwhm, area, pct: NaN, fitted: false };
+  }
+
+  function refreshPeakAreas(){
+    let tot = 0;
+    st.peaks.items.forEach(p => {
+      if(!p.fitted) p.area = st.peaks.shape === 'lorentz' ? (Math.abs(p.h) * (p.fwhm||1) * Math.PI / 2) : (Math.abs(p.h) * (p.fwhm||1) * 1.064467);
+      tot += Math.abs(p.area || 0);
+    });
+    st.peaks.items.forEach(p => { p.pct = tot > 0 ? 100 * Math.abs(p.area || 0) / tot : NaN; });
+  }
+
+  function autoFindPeaks(){
+    const sd = getSeriesData();
+    st.lastCurve = sd;
+    if(!sd){ window.setStatus && setStatus('Plot a numeric X/Y series first.'); return; }
+    const ysCorr = sd.ys.map((y, i) => (st.base.enabled && st.peaks.subtractBase) ? (y - interpBaselineAt(sd.xs[i])) : y);
+    const nWant = Math.max(1, Math.min(8, +st.peaks.nAuto || 3));
+    const sgnY = st.peaks.negative ? ysCorr.map(v => -v) : ysCorr;
+    let found = [];
+    if(st.peaks.seedMode === 'second_deriv' && window.PS_NLFIT_PRO && PS_NLFIT_PRO.findHiddenPeaks){
+      found = PS_NLFIT_PRO.findHiddenPeaks(sd.xs, sgnY, nWant, 'second_deriv') || [];
+    } else if(window.PSX && PSX.mpFindPeaks){
+      found = PSX.mpFindPeaks(sd.xs, sgnY, nWant) || [];
+    } else {
+      const xr = (sd.xs[sd.xs.length - 1] - sd.xs[0]) || 1;
+      for(let i = 1; i < sgnY.length - 1; i++){
+        if(sgnY[i] > sgnY[i-1] && sgnY[i] >= sgnY[i+1]) found.push({ x: sd.xs[i], h: sgnY[i], w: xr / 12 });
+      }
+      found.sort((a,b)=>b.h - a.h);
+      found = found.slice(0, nWant);
+    }
+    const items = found.map(q => {
+      const m = measureLocalPeak(sd, q.x);
+      return { x: q.x, xc: q.x, h: isFinite(q.h) ? q.h : m.h, w: Math.max(1e-9, q.w || m.w), fwhm: Math.max(1e-9, q.w || m.w), area: m.area, pct: NaN, fitted: false };
+    }).sort((a,b)=>a.x - b.x);
+    st.peaks.items = items;
+    st.peaks.fitRes = null;
+    refreshPeakAreas();
+    syncLegacyMarks();
+    refreshHud();
+    redraw();
+    window.setStatus && setStatus('Found ' + items.length + ' peak(s) — drag handles or click Fit Peaks.');
+  }
+
+  function fitPickedPeaks(){
+    const sd = getSeriesData();
+    st.lastCurve = sd;
+    if(!sd || !window.PS_NLFIT_PRO || !PS_NLFIT_PRO.fitMultiPeakPro){
+      window.setStatus && setStatus('NLFit Pro peak engine unavailable.'); return;
+    }
+    if(!st.peaks.items.length) autoFindPeaks();
+    if(!st.peaks.items.length) return;
+    const subBase = st.base.enabled && st.peaks.subtractBase;
+    const fitYs = subBase ? sd.ys.map((y, i) => y - interpBaselineAt(sd.xs[i])) : sd.ys.slice();
+    const seeds = st.peaks.items.map(p => ({ x: p.x, h: Math.max(1e-9, Math.abs(p.h)), w: Math.max(1e-9, p.w || p.fwhm) }));
+    try{
+      const res = PS_NLFIT_PRO.fitMultiPeakPro(sd.xs, fitYs, {
+        shape: st.peaks.shape || 'gauss',
+        baseline: subBase ? 'none' : 'const',
+        n: seeds.length,
+        seeds,
+        negative: !!st.peaks.negative
+      });
+      st.peaks.fitRes = Object.assign({}, res, { subBase });
+      st.peaks.items = res.peaks.map(pk => ({
+        x: pk.xc, xc: pk.xc, h: Math.abs(pk.height), w: pk.fwhm, fwhm: pk.fwhm,
+        area: pk.area, pct: pk.pct, seXc: pk.seXc, seW: pk.seW, fitted: true, compIdx: pk.idx
+      }));
+      // Plot total + components onto chart & feed synced Residuals Dock!
+      attachPeakFitDatasets(st.peaks.fitRes, subBase, sd, true);
+      syncLegacyMarks();
+      refreshHud();
+      redraw();
+      window.setStatus && setStatus('Deconvolved ' + res.nPk + ' ' + res.shape + ' peak(s), R² = ' + res.r2.toFixed(4));
+    } catch(err){
+      window.setStatus && setStatus('Peak fit: ' + err.message);
+    }
+  }
+
+  function attachPeakFitDatasets(res, subBase, sd, updateResid){
+    if(!res || !window.chart || !chart.data || !chart.scales || !chart.scales.x || chart.scales.x.type === 'category') return;
+    chart.data.datasets = chart.data.datasets.filter(d => !d._psMP && !d._psNlFit && !d._isTrend);
+    const bz = x => subBase ? interpBaselineAt(x) : res.evalBase(x);
+    const evalFull = x => (subBase ? interpBaselineAt(x) : 0) + res.evalTotal(x);
+    const gridN = 300;
+    const gridX = Array.from({length: gridN}, (_, i) => res.xmin + (res.xmax - res.xmin) * i / (gridN - 1));
+    chart.data.datasets.push({
+      type: 'line', label: res.shape.toUpperCase() + ' Peak Total (R²=' + res.r2.toFixed(4) + ')',
+      data: gridX.map(x => ({ x, y: evalFull(x) })), borderColor: '#dc2626', borderWidth: 2.3,
+      pointRadius: 0, fill: false, _isDynamicFit: true, _fitFn: evalFull, _fitN: 300, _psMP: true
+    });
+    const COL = ['#2b7a3d','#c0592b','#6a3d9a','#1f78b4','#b8860b','#d6336c'];
+    res.peaks.forEach((pk, i) => {
+      const cf = x => bz(x) + res.evalComp(pk.idx, x);
+      chart.data.datasets.push({
+        type: 'line', label: 'Peak ' + (i + 1) + ' (' + pk.pct.toFixed(1) + '%)',
+        data: gridX.map(x => ({ x, y: cf(x) })), borderColor: COL[i % COL.length], borderWidth: 1.5,
+        borderDash: [5, 3], pointRadius: 0, fill: false, _isDynamicFit: true, _fitFn: cf, _fitN: 240, _psMP: true
+      });
+    });
+    chart.update(updateResid ? undefined : 'none');
+    if(updateResid && sd){
+      window._lastFit = {
+        xs: sd.xs, ys: sd.ys, ws: null, weightMode: 'none', weightLabel: 'Peaks',
+        rowIndices: sd.pts.map(p => p.r), predictFn: evalFull, type: 'multipeak_' + res.shape,
+        modelLabel: res.shape.toUpperCase() + ' x' + res.nPk,
+        r2: res.r2, paramNames: ['nPk'], params: [res.nPk], se: [NaN], fixed: [false],
+        kFree: res.q ? res.q.length : res.nPk * 3,
+        stats: { r2: res.r2, rmse: res.rmse, ssRes: res.sse }
+      };
+      if(typeof window.psRenderInlineResiduals === 'function') window.psRenderInlineResiduals(window._lastFit);
+    }
+  }
+
+  function writePeaksToSheet(){
+    const H2 = window._psHelpers;
+    if(!H2 || typeof H2.addCols !== 'function'){ window.setStatus && setStatus('Worksheet helper unavailable.'); return; }
+    if(!st.peaks.items.length){ window.setStatus && setStatus('No picked peaks to write.'); return; }
+    const pk = st.peaks.items;
+    const cols = [
+      ['Peak_No', pk.map((_, i) => i + 1)],
+      ['Peak_Xc', pk.map(p => p.xc)],
+      ['Peak_Height', pk.map(p => p.h)],
+      ['Peak_FWHM', pk.map(p => p.fwhm)],
+      ['Peak_Area', pk.map(p => p.area)],
+      ['Peak_Pct', pk.map(p => p.pct)]
+    ];
+    H2.addCols(cols, 'Wrote ' + pk.length + ' peak(s) to worksheet.');
+  }
+
+  function writeBaselineToSheet(){
+    const sd = getSeriesData();
+    const H2 = window._psHelpers;
+    if(!sd || !H2 || typeof H2.addCols !== 'function'){ window.setStatus && setStatus('Plot a numeric series first.'); return; }
+    recomputeBaseline(false);
+    const nR = typeof window.numRows === 'number' ? window.numRows : sd.pts.length;
+    const corr = new Array(nR).fill('');
+    const baseCol = new Array(nR).fill('');
+    sd.pts.forEach((pt, i) => {
+      const z = st.base.gridZ[i] || 0;
+      baseCol[pt.r] = z;
+      corr[pt.r] = pt.y - z;
+    });
+    const nm = (window.columns && columns[sd.yi]) ? columns[sd.yi].name : 'Y';
+    H2.addCols([['BaseCorr(' + nm + ')', corr], ['Baseline(' + nm + ')', baseCol]], 'Baseline (' + st.base.method + ') & corrected column added to worksheet.');
+  }
+
+  function syncLegacyMarks(){
+    const sd = getSeriesData();
+    if(!sd || !st.peaks.items.length){ window._psPeakMarks = null; return; }
+    window._psPeakMarks = {
+      pts: st.peaks.items.map(p => {
+        const bz = (st.base.enabled && st.peaks.subtractBase) ? interpBaselineAt(p.x) : 0;
+        const yPlot = bz + (st.peaks.negative ? -Math.abs(p.h) : Math.abs(p.h));
+        return { x: p.x, y: isFinite(yPlot) ? yPlot : (nearestDataAtX(sd, p.x)?.y || 0) };
+      })
+    };
+  }
+
+  function addPeakAtData(x, y){
+    const sd = getSeriesData();
+    st.lastCurve = sd;
+    if(!sd) return;
+    const m = measureLocalPeak(sd, x);
+    st.peaks.items.push(m);
+    st.peaks.items.sort((a,b)=>a.x - b.x);
+    st.peaks.fitRes = null;
+    refreshPeakAreas();
+    syncLegacyMarks();
+    refreshHud();
+    redraw();
+    window.setStatus && setStatus('Added peak seed at X = ' + fmt(m.x) + ' (total ' + st.peaks.items.length + ').');
+  }
+
+  function addAnchorAtData(x, y){
+    const sd = getSeriesData();
+    st.lastCurve = sd;
+    if(!sd) return;
+    st.base.enabled = true;
+    st.base.method = 'anchor';
+    if(st.base.anchors.length < 2) recomputeBaseline(true);
+    let ay = y;
+    if(st.base.snapY){ const pt = nearestDataAtX(sd, x); if(pt) ay = pt.y; }
+    st.base.anchors.push({ x, y: ay });
+    st.base.anchors.sort((a,b)=>a.x - b.x);
+    recomputeBaseline(false);
+    refreshHud();
+    redraw();
+    window.setStatus && setStatus('Added baseline anchor at (' + fmt(x) + ', ' + fmt(ay) + ').');
+  }
+
+  function getHandleCoords(ch){
+    const handles = [];
+    if(!ch || !ch.scales || !ch.scales.x || !ch.scales.y || ch.scales.x.type === 'category' || !ch.chartArea) return handles;
+    const xs = ch.scales.x, ys = ch.scales.y, ca = ch.chartArea;
+    if(st.tab === 'base' && st.base.enabled && st.base.method === 'anchor'){
+      st.base.anchors.forEach((a, idx) => {
+        const px = xs.getPixelForValue(a.x), py = ys.getPixelForValue(a.y);
+        if(isFinite(px) && isFinite(py) && px >= ca.left - 8 && px <= ca.right + 8 && py >= ca.top - 8 && py <= ca.bottom + 8){
+          handles.push({ kind: 'anchor', idx, px, py });
+        }
+      });
+    }
+    if(st.tab === 'peaks'){
+      const sd = st.lastCurve || getSeriesData();
+      const minY = sd ? Math.min(...sd.ys) : 0;
+      st.peaks.items.forEach((p, idx) => {
+        const bz = (st.base.enabled && st.peaks.subtractBase) ? interpBaselineAt(p.x) : minY;
+        const yApex = bz + (st.peaks.negative ? -Math.abs(p.h) : Math.abs(p.h));
+        const px = xs.getPixelForValue(p.x), py = ys.getPixelForValue(yApex);
+        if(isFinite(px) && isFinite(py) && px >= ca.left - 8 && px <= ca.right + 8 && py >= ca.top - 18 && py <= ca.bottom + 8){
+          handles.push({ kind: 'peak', idx, px, py: Math.max(ca.top + 8, py - 8) });
+        }
+      });
+    }
+    return handles;
+  }
+
+  function hitTestHandle(px, py){
+    const ch = window.chart; if(!ch) return null;
+    const hs = getHandleCoords(ch);
+    let best = null, bd = 12;
+    hs.forEach(h => {
+      const d = Math.hypot(h.px - px, h.py - py);
+      if(d <= bd){ bd = d; best = h; }
+    });
+    return best;
+  }
+
+  function bind(){
+    const cv = $('mainChart');
+    if(!cv || bound === cv) return;
+    if(bound){
+      bound.removeEventListener('mousedown', md);
+      bound.removeEventListener('mousemove', mv);
+      bound.removeEventListener('click', ck);
+    }
+    bound = cv;
+    cv.addEventListener('mousedown', md);
+    cv.addEventListener('mousemove', mv);
+    cv.addEventListener('click', ck);
+  }
+
+  window.addEventListener('mouseup', () => {
+    if(st.drag){
+      st.drag = null;
+      suppressClickUntil = Date.now() + 180;
+      const cv = $('mainChart'); if(cv) cv.style.cursor = st.clickAdd ? 'crosshair' : '';
+      refreshHud();
+    }
+  });
+
+  window.addEventListener('keydown', e => {
+    if(!st.open && !st.clickAdd) return;
+    const tag = (document.activeElement && document.activeElement.tagName) || '';
+    if(/^(INPUT|TEXTAREA|SELECT)$/.test(tag)) return;
+    if(e.key === 'Escape'){
+      if(st.clickAdd){
+        st.clickAdd = false;
+        if(window._psTool === 'peakpick' && window._psSetTool) window._psSetTool(null);
+        refreshHud(); redraw();
+      } else if(st.open){
+        close();
+      }
+    }
+  });
+
+  function md(e){
+    if(!window.chart || e.button !== 0) return;
+    const p = relPos(window.chart, e);
+    const h = hitTestHandle(p.x, p.y);
+    if(!h) return;
+    if(e.altKey){
+      e.preventDefault(); e.stopPropagation();
+      if(h.kind === 'anchor' && st.base.anchors.length > 2){
+        st.base.anchors.splice(h.idx, 1);
+        recomputeBaseline(false);
+      } else if(h.kind === 'peak'){
+        st.peaks.items.splice(h.idx, 1);
+        st.peaks.fitRes = null; refreshPeakAreas(); syncLegacyMarks();
+      }
+      suppressClickUntil = Date.now() + 180;
+      refreshHud(); redraw();
+      return;
+    }
+    st.drag = { kind: h.kind, idx: h.idx };
+    e.preventDefault(); e.stopPropagation();
+    const cv = $('mainChart'); if(cv) cv.style.cursor = 'grabbing';
+  }
+
+  function mv(e){
+    if(!window.chart) return;
+    const ch = window.chart, xs = ch.scales && ch.scales.x, ys = ch.scales && ch.scales.y;
+    if(!xs || !ys || xs.type === 'category') return;
+    const p = relPos(ch, e);
+    if(st.drag){
+      const xVal = xs.getValueForPixel(p.x), yVal = ys.getValueForPixel(p.y);
+      if(!isFinite(xVal) || !isFinite(yVal)) return;
+      const sd = st.lastCurve || getSeriesData();
+      if(st.drag.kind === 'anchor' && st.base.anchors[st.drag.idx]){
+        const anc = st.base.anchors, i = st.drag.idx;
+        const loX = i > 0 ? anc[i-1].x + 1e-9 : (sd ? sd.xs[0] : -Infinity);
+        const hiX = i < anc.length - 1 ? anc[i+1].x - 1e-9 : (sd ? sd.xs[sd.xs.length - 1] : Infinity);
+        const nx = Math.max(loX, Math.min(hiX, xVal));
+        let ny = yVal;
+        if(st.base.snapY && sd && !e.shiftKey){
+          const pt = nearestDataAtX(sd, nx);
+          if(pt) ny = pt.y;
+        }
+        anc[i].x = nx; anc[i].y = ny;
+        recomputeBaseline(false);
+        refreshHud(); redraw();
+      } else if(st.drag.kind === 'peak' && st.peaks.items[st.drag.idx]){
+        const pk = st.peaks.items[st.drag.idx];
+        pk.x = xVal; pk.xc = xVal; pk.fitted = false; st.peaks.fitRes = null;
+        const bz = (st.base.enabled && st.peaks.subtractBase) ? interpBaselineAt(xVal) : (sd ? Math.min(...sd.ys) : 0);
+        const pt = sd ? nearestDataAtX(sd, xVal) : null;
+        pk.h = Math.max(1e-9, Math.abs((pt && st.base.snapY && !e.shiftKey ? pt.y : yVal) - bz));
+        refreshPeakAreas(); syncLegacyMarks();
+        refreshHud(); redraw();
+      }
+      return;
+    }
+    const h = hitTestHandle(p.x, p.y);
+    const prevKey = st.hover ? (st.hover.kind + ':' + st.hover.idx) : '';
+    const nextKey = h ? (h.kind + ':' + h.idx) : '';
+    st.hover = h ? { kind: h.kind, idx: h.idx } : null;
+    const cv = $('mainChart');
+    if(cv && (h || !window._psTool || window._psTool === 'peakpick')){
+      cv.style.cursor = h ? 'grab' : (st.clickAdd ? 'crosshair' : '');
+    }
+    if(prevKey !== nextKey) redraw();
+  }
+
+  function ck(e){
+    if(!st.open || !st.clickAdd || !window.chart) return;
+    if(Date.now() < suppressClickUntil) return;
+    if(window._psTool && window._psTool !== 'peakpick') return;
+    const ch = window.chart, xs = ch.scales && ch.scales.x, ys = ch.scales && ch.scales.y, ca = ch.chartArea;
+    if(!xs || !ys || !ca || xs.type === 'category') return;
+    const p = relPos(ch, e);
+    if(p.x < ca.left || p.x > ca.right || p.y < ca.top || p.y > ca.bottom) return;
+    if(hitTestHandle(p.x, p.y)) return;
+    const xVal = xs.getValueForPixel(p.x), yVal = ys.getValueForPixel(p.y);
+    if(!isFinite(xVal) || !isFinite(yVal)) return;
+    if(st.tab === 'base') addAnchorAtData(xVal, yVal);
+    else addPeakAtData(xVal, yVal);
+  }
+
+  function redraw(){ try{ if(window.chart) chart.draw(); }catch(_){} }
+
+  function ensureHud(){
+    if(hud) return hud;
+    hud = document.createElement('div');
+    hud.id = 'psPeakBaseHud';
+    hud.innerHTML =
+      '<div id="psPBHead"><span>⛰ Peak Picker &amp; Baseline</span><button type="button" id="psPBClose" title="Close (Esc)">✕</button></div>' +
+      '<div id="psPBTabs">' +
+        '<button type="button" class="ps-pb-tab active" data-tab="peaks">⛰ Peak Picker</button>' +
+        '<button type="button" class="ps-pb-tab" data-tab="base">〰 Baseline Handles</button>' +
+      '</div>' +
+      '<div id="psPBBody"></div>';
+    document.body.appendChild(hud);
+    $('psPBClose').onclick = () => close();
+    hud.querySelectorAll('.ps-pb-tab').forEach(btn => {
+      btn.onclick = () => {
+        st.tab = btn.dataset.tab || 'peaks';
+        if(st.tab === 'base' && !st.base.enabled) recomputeBaseline(true);
+        refreshHud(); redraw();
+      };
+    });
+    // Draggable HUD header
+    let hdDrag = null;
+    $('psPBHead').addEventListener('mousedown', e => {
+      if(e.target && e.target.id === 'psPBClose') return;
+      const r = hud.getBoundingClientRect();
+      hdDrag = { dx: e.clientX - r.left, dy: e.clientY - r.top };
+      hud.style.left = r.left + 'px'; hud.style.top = r.top + 'px'; hud.style.bottom = 'auto';
+    });
+    window.addEventListener('mousemove', e => {
+      if(!hdDrag || !hud) return;
+      hud.style.left = Math.max(4, Math.min(window.innerWidth - 100, e.clientX - hdDrag.dx)) + 'px';
+      hud.style.top = Math.max(4, Math.min(window.innerHeight - 60, e.clientY - hdDrag.dy)) + 'px';
+    });
+    window.addEventListener('mouseup', () => { hdDrag = null; });
+    return hud;
+  }
+
+  function refreshHud(){
+    if(!hud) return;
+    hud.querySelectorAll('.ps-pb-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === st.tab));
+    const body = $('psPBBody');
+    if(!body) return;
+    const sd = st.lastCurve || getSeriesData();
+    const serName = sd ? esc(sd.colName) : '(no numeric Y)';
+    if(st.tab === 'peaks'){
+      const pRows = st.peaks.items.map((p, i) =>
+        '<tr><td>' + (i+1) + '</td><td>' + fmt(p.xc) + '</td><td>' + fmt(p.h) + '</td><td>' + fmt(p.fwhm) + '</td><td>' + fmt(p.area) + '</td><td><button type="button" class="btn ps-pk-del" data-i="' + i + '" title="Remove peak">×</button></td></tr>'
+      ).join('') || '<tr><td colspan="6" style="text-align:center;opacity:.7;padding:6px">Click Auto-Find or enable Click Add on graph</td></tr>';
+      body.innerHTML =
+        '<div class="ps-pb-row"><span class="ps-pb-info">Series: <b>' + serName + '</b></span><label style="margin-left:auto"><input type="checkbox" id="psPbSubBase"' + (st.peaks.subtractBase ? ' checked' : '') + '> Use Baseline</label></div>' +
+        '<div class="ps-pb-row">' +
+          '<label>Shape <select id="psPbShape"><option value="gauss">Gaussian</option><option value="lorentz">Lorentzian</option><option value="pvoigt">Pseudo-Voigt</option><option value="emg">EMG</option></select></label>' +
+          '<label>Max <input type="number" class="num" id="psPbNAuto" min="1" max="8" value="' + st.peaks.nAuto + '" style="width:42px"></label>' +
+          '<label><input type="checkbox" id="psPbNeg"' + (st.peaks.negative ? ' checked' : '') + '> Dips</label>' +
+        '</div>' +
+        '<div class="ps-pb-row">' +
+          '<button type="button" class="btn' + (st.clickAdd ? ' on' : '') + '" id="psPbAddBtn" title="Click graph to place peak seeds; Alt+Click deletes">' + (st.clickAdd ? '⌖ Clicking On' : '＋ Click Add') + '</button>' +
+          '<button type="button" class="btn" id="psPbFindBtn">Auto-Find</button>' +
+          '<button type="button" class="btn primary" id="psPbFitBtn">Fit Peaks (LM)</button>' +
+        '</div>' +
+        '<div class="ps-pb-tblwrap"><table class="ps-pb-tbl"><thead><tr><th>#</th><th>Xc</th><th>Height</th><th>FWHM</th><th>Area</th><th></th></tr></thead><tbody>' + pRows + '</tbody></table></div>' +
+        '<div class="ps-pb-row">' +
+          '<label><input type="checkbox" id="psPbComps"' + (st.peaks.showComps ? ' checked' : '') + '> Shade Components</label>' +
+          '<button type="button" class="btn" id="psPbWriteBtn" style="margin-left:auto">Sheet</button>' +
+          '<button type="button" class="btn" id="psPbClrBtn">Clear</button>' +
+        '</div>' +
+        (st.peaks.fitRes ? '<div class="ps-pb-info">Fit R² = <b>' + st.peaks.fitRes.r2.toFixed(4) + '</b> · RMSE = ' + fmt(st.peaks.fitRes.rmse) + '</div>' : '<div class="ps-pb-info">Tip: Drag ▼ handles on graph to adjust peak positions; Alt+Click removes.</div>');
+
+      $('psPbShape').value = st.peaks.shape;
+      $('psPbShape').onchange = () => { st.peaks.shape = $('psPbShape').value; st.peaks.fitRes = null; refreshPeakAreas(); refreshHud(); redraw(); };
+      $('psPbNAuto').onchange = () => { st.peaks.nAuto = Math.max(1, Math.min(8, parseInt($('psPbNAuto').value, 10) || 3)); };
+      $('psPbNeg').onchange = () => { st.peaks.negative = !!$('psPbNeg').checked; autoFindPeaks(); };
+      $('psPbSubBase').onchange = () => { st.peaks.subtractBase = !!$('psPbSubBase').checked; if(st.peaks.subtractBase && !st.base.enabled) recomputeBaseline(true); refreshHud(); redraw(); };
+      $('psPbComps').onchange = () => { st.peaks.showComps = !!$('psPbComps').checked; redraw(); };
+      $('psPbAddBtn').onclick = () => {
+        st.clickAdd = !st.clickAdd;
+        if(window._psSetTool) window._psSetTool(st.clickAdd ? 'peakpick' : null);
+        refreshHud();
+      };
+      $('psPbFindBtn').onclick = autoFindPeaks;
+      $('psPbFitBtn').onclick = fitPickedPeaks;
+      $('psPbWriteBtn').onclick = writePeaksToSheet;
+      $('psPbClrBtn').onclick = () => {
+        st.peaks.items = []; st.peaks.fitRes = null; window._psPeakMarks = null;
+        if(window.chart && chart.data){ chart.data.datasets = chart.data.datasets.filter(d => !d._psMP); chart.update(); }
+        refreshHud(); redraw();
+      };
+      body.querySelectorAll('.ps-pk-del').forEach(b => {
+        b.onclick = () => { st.peaks.items.splice(+b.dataset.i, 1); st.peaks.fitRes = null; refreshPeakAreas(); syncLegacyMarks(); refreshHud(); redraw(); };
+      });
+    } else {
+      const aRows = st.base.method === 'anchor'
+        ? (st.base.anchors.map((a, i) => '<tr><td>A' + (i+1) + '</td><td>' + fmt(a.x) + '</td><td>' + fmt(a.y) + '</td><td>' + (st.base.anchors.length > 2 ? '<button type="button" class="btn ps-an-del" data-i="' + i + '">×</button>' : '') + '</td></tr>').join(''))
+        : '<tr><td colspan="4" style="text-align:center;opacity:.7;padding:6px">Automatic ' + esc(st.base.method) + ' baseline active (' + st.base.gridX.length + ' pts)</td></tr>';
+      body.innerHTML =
+        '<div class="ps-pb-row">' +
+          '<label>Method <select id="psPbBMethod"><option value="anchor">Interactive Anchors</option><option value="arpls">arPLS (smooth)</option><option value="airpls">airPLS</option><option value="asls">AsLS</option><option value="imodpoly">IModPoly</option><option value="snip">SNIP</option><option value="rolling">Rolling Ball</option></select></label>' +
+        '</div>' +
+        '<div class="ps-pb-row">' +
+          '<label>Interp <select id="psPbBInterp"><option value="pchip">PCHIP</option><option value="spline">Cubic Spline</option><option value="linear">Linear</option></select></label>' +
+          '<label>Anchors <input type="number" class="num" id="psPbBAnch" min="2" max="24" value="' + st.base.nAnchors + '" style="width:42px"></label>' +
+          '<label>logλ <input type="number" class="num" id="psPbBLam" min="1" max="9" step="0.5" value="' + st.base.logLam + '" style="width:44px"></label>' +
+        '</div>' +
+        '<div class="ps-pb-row">' +
+          '<button type="button" class="btn' + (st.clickAdd ? ' on' : '') + '" id="psPbBAddBtn" title="Click graph to insert baseline anchor; Drag circles; Alt+Click removes">' + (st.clickAdd ? '⌖ Add Anchor' : '＋ Add Anchor') + '</button>' +
+          '<button type="button" class="btn" id="psPbBSeedBtn">Re-Seed</button>' +
+          '<button type="button" class="btn primary" id="psPbBSubBtn">Subtract → Sheet</button>' +
+        '</div>' +
+        '<div class="ps-pb-row">' +
+          '<label><input type="checkbox" id="psPbBSnap"' + (st.base.snapY ? ' checked' : '') + '> Snap Y to curve</label>' +
+          '<label><input type="checkbox" id="psPbBCorr"' + (st.base.showCorrected ? ' checked' : '') + '> Preview Corrected</label>' +
+          '<button type="button" class="btn" id="psPbBClrBtn" style="margin-left:auto">Hide</button>' +
+        '</div>' +
+        '<div class="ps-pb-tblwrap"><table class="ps-pb-tbl"><thead><tr><th>Pt</th><th>X</th><th>Baseline Y</th><th></th></tr></thead><tbody>' + aRows + '</tbody></table></div>' +
+        '<div class="ps-pb-info">σ ≈ ' + fmt(st.base.sigma) + ' · Over-sub ' + (isFinite(st.base.negFrac) ? (100 * st.base.negFrac).toFixed(1) + '%' : '—') + ' · Drag circles on graph (Shift = free Y).</div>';
+
+      $('psPbBMethod').value = st.base.method;
+      $('psPbBInterp').value = st.base.interp;
+      $('psPbBMethod').onchange = () => { st.base.method = $('psPbBMethod').value; recomputeBaseline(true); refreshHud(); redraw(); };
+      $('psPbBInterp').onchange = () => { st.base.interp = $('psPbBInterp').value; recomputeBaseline(false); refreshHud(); redraw(); };
+      $('psPbBAnch').onchange = () => { st.base.nAnchors = Math.max(2, Math.min(24, parseInt($('psPbBAnch').value, 10) || 7)); recomputeBaseline(true); refreshHud(); redraw(); };
+      $('psPbBLam').onchange = () => { st.base.logLam = parseFloat($('psPbBLam').value) || 5; recomputeBaseline(false); refreshHud(); redraw(); };
+      $('psPbBSnap').onchange = () => { st.base.snapY = !!$('psPbBSnap').checked; };
+      $('psPbBCorr').onchange = () => { st.base.showCorrected = !!$('psPbBCorr').checked; redraw(); };
+      $('psPbBAddBtn').onclick = () => {
+        st.clickAdd = !st.clickAdd;
+        if(window._psSetTool) window._psSetTool(st.clickAdd ? 'peakpick' : null);
+        refreshHud();
+      };
+      $('psPbBSeedBtn').onclick = () => { recomputeBaseline(true); refreshHud(); redraw(); };
+      $('psPbBSubBtn').onclick = writeBaselineToSheet;
+      $('psPbBClrBtn').onclick = () => { st.base.enabled = false; st.base.showCorrected = false; refreshHud(); redraw(); };
+      body.querySelectorAll('.ps-an-del').forEach(b => {
+        b.onclick = () => { if(st.base.anchors.length > 2){ st.base.anchors.splice(+b.dataset.i, 1); recomputeBaseline(false); refreshHud(); redraw(); } };
+      });
+    }
+  }
+
+  function open(opts){
+    opts = opts || {};
+    if(typeof window.switchView === 'function') window.switchView('graph');
+    const ct = $('chartTypeSelect');
+    if(ct && ct.value === 'line' && (!window.chart || !chart.scales || !chart.scales.x || chart.scales.x.type === 'category')){
+      ct.value = 'scatter';
+      if(typeof window.plotGraph === 'function') window.plotGraph();
+    } else if(!window.chart && typeof window.plotGraph === 'function'){
+      window.plotGraph();
+    }
+    if(opts.tab) st.tab = opts.tab;
+    if(opts.method) st.base.method = opts.method;
+    if(opts.interp) st.base.interp = opts.interp;
+    if(opts.logLam !== undefined) st.base.logLam = opts.logLam;
+    if(Array.isArray(opts.seedPts) && opts.seedPts.length){
+      st.peaks.items = opts.seedPts.map(p => ({ x: p.x, xc: p.x, h: p.h || 1, w: p.w || 1, fwhm: p.w || 1, area: NaN, pct: NaN, fitted: false }));
+      refreshPeakAreas(); syncLegacyMarks();
+    }
+    st.open = true;
+    st.clickAdd = true;
+    if(window._psSetTool) window._psSetTool('peakpick');
+    if(st.tab === 'base' || opts.method){
+      recomputeBaseline(st.base.anchors.length < 2 || !!opts.method);
+    } else if(st.base.enabled && !st.base.gridX.length){
+      recomputeBaseline(true);
+    }
+    st.lastCurve = getSeriesData();
+    ensureHud(); hud.style.display = 'block';
+    bind(); refreshHud(); redraw();
+    const qb = $('psQuickPeakBtn'); if(qb) qb.classList.add('on');
+    window.setStatus && setStatus(st.tab === 'base' ? 'Baseline handles ready: drag anchor circles on graph or click to insert.' : 'Peak Picker ready: click graph to add peak seeds, drag ▼ handles, or Auto-Find.');
+  }
+
+  function close(){
+    st.open = false;
+    st.clickAdd = false;
+    if(hud) hud.style.display = 'none';
+    if(window._psTool === 'peakpick' && window._psSetTool) window._psSetTool(null);
+    const qb = $('psQuickPeakBtn'); if(qb) qb.classList.remove('on');
+    redraw();
+  }
+
+  function toggle(opts){ if(st.open) close(); else open(opts); }
+
+  const plugin = {
+    id: 'psPeakBaselineOverlay',
+    afterDatasetsDraw(ch){
+      if(!ch || !ch.canvas || ch.canvas.id !== 'mainChart' || !ch.scales || !ch.scales.x || !ch.scales.y || ch.scales.x.type === 'category' || !ch.chartArea) return;
+      const hasAnything = st.base.enabled || st.peaks.items.length;
+      if(!hasAnything) return;
+      const ctx = ch.ctx, xs = ch.scales.x, ys = ch.scales.y, ca = ch.chartArea;
+      const expLight = window._psExportBgOverride && /^#f{3,6}$/i.test(String(window._psExportBgOverride).trim());
+      const dark = !expLight && (window._psEffectiveDark ? window._psEffectiveDark() : document.body.getAttribute('data-theme') === 'dark');
+      const hideHandles = !!window._psSkipSelectionHandles;
+
+      ctx.save();
+      ctx.beginPath(); ctx.rect(ca.left, ca.top, ca.right - ca.left, ca.bottom - ca.top); ctx.clip();
+
+      // 1. Baseline curve & optional Baseline-Corrected preview trace
+      if(st.base.enabled && st.base.gridX.length >= 2){
+        if(st.base.showCorrected && st.lastCurve && st.lastCurve.pts.length === st.base.gridZ.length){
+          ctx.strokeStyle = dark ? '#34d399' : '#059669';
+          ctx.lineWidth = 1.6; ctx.setLineDash([]);
+          ctx.beginPath();
+          st.lastCurve.pts.forEach((pt, i) => {
+            const px = xs.getPixelForValue(pt.x), py = ys.getPixelForValue(pt.y - st.base.gridZ[i]);
+            i ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
+          });
+          ctx.stroke();
+        }
+        ctx.strokeStyle = dark ? '#fbbf24' : '#d97706';
+        ctx.lineWidth = 2.0; ctx.setLineDash([6, 4]);
+        ctx.beginPath();
+        st.base.gridX.forEach((xv, i) => {
+          const px = xs.getPixelForValue(xv), py = ys.getPixelForValue(st.base.gridZ[i]);
+          i ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
+        });
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        if(!hideHandles && st.tab === 'base' && st.base.method === 'anchor'){
+          st.base.anchors.forEach((a, i) => {
+            const px = xs.getPixelForValue(a.x), py = ys.getPixelForValue(a.y);
+            const isAct = (st.drag && st.drag.kind === 'anchor' && st.drag.idx === i) || (st.hover && st.hover.kind === 'anchor' && st.hover.idx === i);
+            ctx.fillStyle = dark ? '#0f172a' : '#ffffff';
+            ctx.beginPath(); ctx.arc(px, py, isAct ? 7 : 5.5, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = isAct ? '#38bdf8' : (dark ? '#fbbf24' : '#b45309');
+            ctx.lineWidth = isAct ? 2.6 : 2.0;
+            ctx.stroke();
+            ctx.fillStyle = dark ? '#fef3c7' : '#92400e';
+            const placeAbove = py > ca.bottom - 18;
+            ctx.font = 'bold 9.5px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = placeAbove ? 'bottom' : 'top';
+            ctx.fillText('A' + (i + 1), px, placeAbove ? Math.max(ca.top + 12, py - 8) : Math.min(ca.bottom - 12, py + 7));
+          });
+        }
+      }
+
+      // 2. Peak Picker shaded component previews + draggable apex handles
+      const sd = st.lastCurve || getSeriesData();
+      const minY = sd ? Math.min(...sd.ys) : 0;
+      const PAL = ['#0284c7', '#16a34a', '#9333ea', '#e11d48', '#d97706', '#0d9488'];
+      st.peaks.items.forEach((p, i) => {
+        const col = PAL[i % PAL.length];
+        const bzFn = x => (st.base.enabled && st.peaks.subtractBase) ? interpBaselineAt(x) : (st.peaks.fitRes ? st.peaks.fitRes.evalBase(x) : minY);
+        const sgn = st.peaks.negative ? -1 : 1;
+        if(st.peaks.showComps && isFinite(p.fwhm) && p.fwhm > 0){
+          const loX = p.xc - p.fwhm * 2.2, hiX = p.xc + p.fwhm * 2.2, steps = 42;
+          const compVal = (x) => {
+            if(st.peaks.fitRes && p.fitted && p.compIdx !== undefined){
+              return bzFn(x) + st.peaks.fitRes.evalComp(p.compIdx, x);
+            }
+            const u = (x - p.xc) / p.fwhm;
+            const k = st.peaks.shape === 'lorentz' ? (1 / (1 + 4 * u * u)) : Math.exp(-4 * Math.LN2 * u * u);
+            return bzFn(x) + sgn * Math.abs(p.h) * k;
+          };
+          ctx.beginPath();
+          for(let k = 0; k <= steps; k++){
+            const xv = loX + (hiX - loX) * k / steps;
+            const px = xs.getPixelForValue(xv), py = ys.getPixelForValue(compVal(xv));
+            k ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
+          }
+          for(let k = steps; k >= 0; k--){
+            const xv = loX + (hiX - loX) * k / steps;
+            ctx.lineTo(xs.getPixelForValue(xv), ys.getPixelForValue(bzFn(xv)));
+          }
+          ctx.closePath();
+          ctx.fillStyle = col + '26';
+          ctx.fill();
+          ctx.strokeStyle = col; ctx.lineWidth = 1.25; ctx.setLineDash([4, 3]);
+          ctx.beginPath();
+          for(let k = 0; k <= steps; k++){
+            const xv = loX + (hiX - loX) * k / steps;
+            const px = xs.getPixelForValue(xv), py = ys.getPixelForValue(compVal(xv));
+            k ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
+          }
+          ctx.stroke(); ctx.setLineDash([]);
+        }
+        const yApex = bzFn(p.xc) + sgn * Math.abs(p.h);
+        const yBase = bzFn(p.xc);
+        const px = xs.getPixelForValue(p.xc), pyA = ys.getPixelForValue(yApex), pyB = ys.getPixelForValue(yBase);
+        if(!isFinite(px) || !isFinite(pyA)) return;
+        ctx.strokeStyle = col + '99'; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
+        ctx.beginPath(); ctx.moveTo(px, pyA); ctx.lineTo(px, pyB); ctx.stroke(); ctx.setLineDash([]);
+        if(!hideHandles){
+          const isAct = (st.drag && st.drag.kind === 'peak' && st.drag.idx === i) || (st.hover && st.hover.kind === 'peak' && st.hover.idx === i);
+          const triTipY = Math.max(ca.top + 14, pyA - 3);
+          ctx.fillStyle = isAct ? '#dc2626' : col;
+          ctx.beginPath(); ctx.moveTo(px, triTipY); ctx.lineTo(px - 6, triTipY - 9); ctx.lineTo(px + 6, triTipY - 9); ctx.closePath(); ctx.fill();
+          ctx.fillStyle = dark ? '#f1f5f9' : '#0f172a';
+          ctx.font = 'bold 10.5px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+          ctx.fillText('P' + (i + 1) + (p.fitted ? '' : '*'), px, Math.max(ca.top + 11, triTipY - 11));
+        }
+      });
+
+      ctx.restore();
+    }
+  };
+
+  if(window.Chart && Chart.register) try{ Chart.register(plugin); }catch(_){}
+  if(window.__libsReady && window.__libsReady.then) window.__libsReady.then(ok => { if(ok && window.Chart) try{ Chart.register(plugin); }catch(_){} });
+
+  if(R && R.add){
+    R.add('⛰ Peak Picker & Draggable Baseline…', () => open({ tab: 'peaks' }));
+  }
+  try{
+    if(typeof MENUS !== 'undefined' && MENUS.Plot) MENUS.Plot.push(['⛰ Peak Picker & Draggable Baseline…', () => open({ tab: 'peaks' })]);
+  }catch(_){}
+
+  window._psPeakBase = {
+    open, close, toggle, autoFindPeaks, fitPickedPeaks, writePeaksToSheet, writeBaselineToSheet,
+    addPeakAtData, addAnchorAtData, hitTestHandle,
+    redraw,
+    onPlot(){ bind(); st.lastCurve = getSeriesData(); if(st.base.enabled && st.base.anchors.length >= 2) recomputeBaseline(false); if(st.peaks.fitRes) attachPeakFitDatasets(st.peaks.fitRes, st.peaks.fitRes.subBase, st.lastCurve, false); refreshHud(); },
+    getPeakSeeds(){ return st.peaks.items.map(p => ({ x: p.xc, h: Math.abs(p.h), w: p.w || p.fwhm })); },
+    exportState(){
+      return {
+        tab: st.tab,
+        base: { enabled: st.base.enabled, method: st.base.method, interp: st.base.interp, logLam: st.base.logLam, nAnchors: st.base.nAnchors, snapY: st.base.snapY, showCorrected: st.base.showCorrected, anchors: st.base.anchors.map(a => ({ x: a.x, y: a.y })) },
+        peaks: { shape: st.peaks.shape, nAuto: st.peaks.nAuto, negative: st.peaks.negative, subtractBase: st.peaks.subtractBase, showComps: st.peaks.showComps, items: st.peaks.items.map(p => ({ x: p.x, xc: p.xc, h: p.h, w: p.w, fwhm: p.fwhm, area: p.area, pct: p.pct })) }
+      };
+    },
+    importState(data){
+      if(!data){
+        st.base.enabled = false; st.base.anchors = []; st.base.gridX = []; st.base.gridZ = [];
+        st.peaks.items = []; st.peaks.fitRes = null;
+        if(hud && st.open) refreshHud();
+        return;
+      }
+      if(data.tab) st.tab = data.tab;
+      if(data.base) Object.assign(st.base, data.base);
+      if(data.peaks){ Object.assign(st.peaks, data.peaks); st.peaks.fitRes = null; }
+      if(st.base.enabled && st.base.anchors.length >= 2) recomputeBaseline(false);
+      if(hud && st.open) refreshHud();
+    },
+    getState: () => st
+  };
 })();

@@ -357,6 +357,26 @@
                 </div>
               </div>
             </div>
+            <div id="psResidDock" style="display:none;" aria-label="Fit Residuals Sub-Panel">
+              <div id="psResidDockHead">
+                <span class="ps-rd-title">Resid <span id="psResidDockModel" class="ps-rd-badge">OLS</span></span>
+                <span id="psResidDockMeta" class="ps-rd-meta">—</span>
+                <div class="ps-rd-acts">
+                  <div class="ps-rd-seg" role="group" aria-label="Residual View Mode">
+                    <button type="button" class="btn ps-rd-mode active" data-mode="raw" title="Raw residuals (y − ŷ)">Raw</button>
+                    <button type="button" class="btn ps-rd-mode" data-mode="std" title="Weighted / Standardized residuals">Std</button>
+                    <button type="button" class="btn ps-rd-mode" data-mode="qq" title="Normal probability Q-Q plot">Q-Q</button>
+                  </div>
+                  <button type="button" class="btn" id="psResidToSheetBtn" title="Write fitted values and residuals to worksheet">Sheet</button>
+                  <button type="button" class="btn" id="psResidPopBtn" title="Open full Residuals window">⤢</button>
+                  <button type="button" class="btn" id="psResidCloseBtn" title="Hide docked residuals strip">✕</button>
+                </div>
+              </div>
+              <div id="psResidDockBody">
+                <canvas id="psResidDockCv"></canvas>
+                <div id="psResidTip" style="display:none;"></div>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -456,7 +476,16 @@
           <button type="button" class="btn" id="psNlfitProBtn" title="PlotStudio NLFit Pro (Global Multi-Curve, Orthogonal Weighting, Diagnostics &amp; Peak Deconv)">NLFit Pro...</button>
         </div>
         <label class="mini" title="Lock parameters at fixed values, e.g.  c=0, n=2  (use the parameter names shown in the fit result)">Fix params <input type="text" id="fitFixed" placeholder="e.g. c=0, n=2" style="width:60%;margin-left:4px" autocomplete="off" spellcheck="false"></label>
-        <label class="mini"><input type="checkbox" id="useWeightsCheck"> Weight by 1/err² (uses the Error column selected on the Graph tab)</label>
+        <div class="ps-fit-wrow" id="psFitWeightRow">
+          <label class="mini" style="margin:0;white-space:nowrap;" title="Enable weighted least squares"><input type="checkbox" id="useWeightsCheck"> Weight</label>
+          <select id="psFitWeightMode" class="num" style="flex:1;min-width:110px;" title="Weighting scheme for linear, nonlinear, custom, and quick trendline fits">
+            <option value="none">None (OLS — equal weights)</option>
+            <option value="yerr2">Instrumental 1/yEr² (Error col / bars)</option>
+            <option value="poisson">Statistical 1/|y| (Poisson counts)</option>
+            <option value="direct">Relative 1/y² (Constant % error)</option>
+          </select>
+        </div>
+        <div id="psFitWeightHint" class="small" style="font-size:10.5px;opacity:.82;display:none;"></div>
         <label class="mini"><input type="checkbox" id="showConfBandCheck"> Show 95% confidence band</label>
         <details id="psFitAdvDetails" style="border:1px solid var(--o-line,#c5ced8);border-radius:3px;padding:4px 6px;margin-top:2px;">
           <summary style="cursor:pointer;font-size:11px;font-weight:600;user-select:none;display:flex;align-items:center;justify-content:space-between;gap:6px;">
@@ -518,6 +547,7 @@
         <div class="field-row" id="psFitActionRow" style="display:flex;flex-wrap:wrap;gap:4px;">
           <button type="button" class="btn" id="psAnchorFitBoxBtn" title="Anchor Publication parameter summary table directly onto the graph">📌 Anchor Result Table</button>
           <button type="button" class="btn" id="psCreateFitReportBtn" title="Create persistent PlotStudio NLFit Report Sheet in Project Explorer">📄 Report Sheet</button>
+          <button type="button" class="btn" id="psToggleResidDockBtn" title="Show or hide synced Residuals strip below the graph">⬓ Resid Strip</button>
           <button type="button" class="btn" id="showResidualsBtn">📉 Show Residuals Plot</button>
         </div>
         <div id="psFitResidWrap" style="display:none;border:1px solid var(--o-line,#c5ced8);border-radius:3px;padding:5px 6px;margin-top:4px;">
