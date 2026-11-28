@@ -1,0 +1,13 @@
+{
+  "java.project.sourcePaths": [
+    "platforms/android/src"
+  ],
+  "java.project.referencedLibraries": [
+    "platforms/android/libs/**/*.jar"
+  ],
+  "java.import.exclusions": [
+    "**/node_modules/**",
+    "**/.git/**",
+    "**/dist/**"
+  ]
+}

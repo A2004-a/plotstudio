@@ -206,8 +206,8 @@ function buildApk() {
 }
 
 /**
- * Generates gitignored Eclipse/VS Code JDT metadata (.project, .classpath) inside platforms/android/
- * pointing to the local Android SDK android.jar so IDEs resolve android.* imports cleanly.
+ * Links (or copies) local Android SDK android.jar into gitignored platforms/android/libs/
+ * so VS Code's Java language server resolves android.* imports via .vscode/settings.json.
  */
 function writeAndroidIdeFiles(explicitAndroidJar) {
   let androidJar = explicitAndroidJar;
@@ -219,41 +219,25 @@ function writeAndroidIdeFiles(explicitAndroidJar) {
     androidJar = path.join(platformDir, 'android.jar');
   }
   const androidDir = path.join(REPO_ROOT, 'platforms', 'android');
-  const jarPosix = androidJar.replace(/\\/g, '/').replace(/&/g, '&amp;').replace(/"/g, '&quot;');
-
-  const projectXml = [
-    '<?xml version="1.0" encoding="UTF-8"?>',
-    '<projectDescription>',
-    '  <name>plotstudio-android</name>',
-    '  <comment></comment>',
-    '  <projects></projects>',
-    '  <buildSpec>',
-    '    <buildCommand>',
-    '      <name>org.eclipse.jdt.core.javabuilder</name>',
-    '      <arguments></arguments>',
-    '    </buildCommand>',
-    '  </buildSpec>',
-    '  <natures>',
-    '    <nature>org.eclipse.jdt.core.javanature</nature>',
-    '  </natures>',
-    '</projectDescription>',
-    '',
-  ].join('\n');
-
-  const classpathXml = [
-    '<?xml version="1.0" encoding="UTF-8"?>',
-    '<classpath>',
-    '  <classpathentry kind="src" path="src"/>',
-    '  <classpathentry kind="con" path="org.eclipse.jdt.launching.JRE_CONTAINER"/>',
-    `  <classpathentry kind="lib" path="${jarPosix}"/>`,
-    '  <classpathentry kind="output" path="bin"/>',
-    '</classpath>',
-    '',
-  ].join('\n');
-
-  fs.writeFileSync(path.join(androidDir, '.project'), projectXml, 'utf8');
-  fs.writeFileSync(path.join(androidDir, '.classpath'), classpathXml, 'utf8');
-  return { androidDir: path.relative(REPO_ROOT, androidDir), androidJar: jarPosix };
+  const libsDir = path.join(androidDir, 'libs');
+  fs.mkdirSync(libsDir, { recursive: true });
+  const destJar = path.join(libsDir, 'android.jar');
+  if (fs.existsSync(destJar)) fs.unlinkSync(destJar);
+  try {
+    fs.linkSync(androidJar, destJar);
+  } catch (_) {
+    fs.copyFileSync(androidJar, destJar);
+  }
+  // Remove stale Eclipse project files so VS Code uses .vscode/settings.json cleanly
+  for (const oldFile of ['.project', '.classpath']) {
+    const p = path.join(androidDir, oldFile);
+    if (fs.existsSync(p)) fs.unlinkSync(p);
+  }
+  return {
+    androidDir: path.relative(REPO_ROOT, androidDir),
+    linkedJar: path.relative(REPO_ROOT, destJar),
+    sourceJar: androidJar.replace(/\\/g, '/'),
+  };
 }
 
 if (require.main === module) {

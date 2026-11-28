@@ -5,6 +5,7 @@ platforms/android/.classpath
 platforms/android/.settings/
 platforms/android/bin/
 platforms/android/gen/
+platforms/android/libs/
 platforms/ios/PlotStudio/PlotStudio.html
 platforms/ios/PlotStudio/AppIcon60x60@3x.png
 .DS_Store
