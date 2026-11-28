@@ -68,36 +68,44 @@ function createIconPng(size) {
   const rowBytes = 1 + size * 4;
   const raw = Buffer.alloc(rowBytes * size);
   const rad = size * 0.22;
+  const sub = 4;
+  const invSub = 1 / sub;
+  const invSamples = 1 / (sub * sub);
 
   for (let y = 0; y < size; y++) {
     const rowStart = y * rowBytes;
     raw[rowStart] = 0; // filter None
     const t = y / Math.max(1, size - 1);
-    const bgR = Math.round(58 * (1 - t) + 31 * t);
-    const bgG = Math.round(155 * (1 - t) + 111 * t);
-    const bgB = Math.round(191 * (1 - t) + 181 * t);
-    const v = (y + 0.5) / size;
+    const bgR = 58 * (1 - t) + 31 * t;
+    const bgG = 155 * (1 - t) + 111 * t;
+    const bgB = 191 * (1 - t) + 181 * t;
 
     for (let x = 0; x < size; x++) {
+      let fgCount = 0;
+      let bgCount = 0;
+      for (let sy = 0; sy < sub; sy++) {
+        const py = y + (sy + 0.5) * invSub;
+        const v = py / size;
+        for (let sx = 0; sx < sub; sx++) {
+          const pxSub = x + (sx + 0.5) * invSub;
+          if (!insideRoundedRect(pxSub, py, size, rad)) continue;
+          bgCount++;
+          if (inLetterP(pxSub / size, v)) fgCount++;
+        }
+      }
       const px = rowStart + 1 + x * 4;
-      if (!insideRoundedRect(x + 0.5, y + 0.5, size, rad)) {
+      const alpha = bgCount * invSamples;
+      if (alpha === 0) {
         raw[px] = 0;
         raw[px + 1] = 0;
         raw[px + 2] = 0;
         raw[px + 3] = 0;
-        continue;
-      }
-      const u = (x + 0.5) / size;
-      if (inLetterP(u, v)) {
-        raw[px] = 255;
-        raw[px + 1] = 255;
-        raw[px + 2] = 255;
-        raw[px + 3] = 255;
       } else {
-        raw[px] = bgR;
-        raw[px + 1] = bgG;
-        raw[px + 2] = bgB;
-        raw[px + 3] = 255;
+        const fgFrac = fgCount / bgCount;
+        raw[px] = Math.round(bgR * (1 - fgFrac) + 255 * fgFrac);
+        raw[px + 1] = Math.round(bgG * (1 - fgFrac) + 255 * fgFrac);
+        raw[px + 2] = Math.round(bgB * (1 - fgFrac) + 255 * fgFrac);
+        raw[px + 3] = Math.round(255 * alpha);
       }
     }
   }
