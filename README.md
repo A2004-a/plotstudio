@@ -2,6 +2,19 @@
 
 Browser-based scientific graphing, worksheet analysis, curve-fitting, and publication charting workbench. Designed to run offline directly from disk (`file://`) or from any static web server (including GitHub Pages) with zero runtime build step.
 
+## Download & Install by OS
+
+| OS | Download / Launch | Package / Mode | How to Run / Install |
+| :--- | :--- | :--- | :--- |
+| **Windows** | [Download ZIP](https://github.com/A2004-a/plotstudio/archive/refs/heads/main.zip) · [Standalone Build (CI)](https://github.com/A2004-a/plotstudio/actions/workflows/ci.yml) | Modular app (`index.html`) or `dist/PlotStudio.html` (`npm run build`) | Extract the ZIP and open `index.html` in Edge or Chrome, or install as a desktop app via browser menu → **Apps / Install app**. |
+| **macOS** | [Download ZIP](https://github.com/A2004-a/plotstudio/archive/refs/heads/main.zip) · [Standalone Build (CI)](https://github.com/A2004-a/plotstudio/actions/workflows/ci.yml) | Modular app (`index.html`) or `dist/PlotStudio.html` (`npm run build`) | Extract the ZIP and open `index.html` in Safari, Chrome, or Edge (or run `npm start` and use **Add to Dock** / **Install app**). |
+| **Linux** | [Download ZIP](https://github.com/A2004-a/plotstudio/archive/refs/heads/main.zip) · [Standalone Build (CI)](https://github.com/A2004-a/plotstudio/actions/workflows/ci.yml) | Modular app (`index.html`) or `dist/PlotStudio.html` (`npm run build`) | Extract the ZIP and open `index.html` in Chromium, Chrome, or Firefox, or run `npm start` for local static serving. |
+| **Android** | [Web / PWA (GitHub Pages)](https://a2004-a.github.io/plotstudio/) · [Download ZIP](https://github.com/A2004-a/plotstudio/archive/refs/heads/main.zip) | Installable Web App (PWA) or local HTML | Open in Chrome or Edge on Android and tap menu (**⋮**) → **Install app** / **Add to Home screen** *(enable **Settings → Pages → GitHub Actions** to host online)*. |
+| **iOS (iPhone / iPad)** | [Web / Home Screen App (GitHub Pages)](https://a2004-a.github.io/plotstudio/) · [Download ZIP](https://github.com/A2004-a/plotstudio/archive/refs/heads/main.zip) | Web App (`apple-mobile-web-app-capable`) | Open in **Safari** → tap **Share** → **Add to Home Screen** → **Add** *(requires hosting over HTTPS such as GitHub Pages or extracting to Files)*. |
+
+> [!TIP]
+> All five platforms run the exact same workbench codebase. For a single portable HTML file you can copy anywhere offline, run `npm run build` (generates `dist/PlotStudio.html`) or download the `PlotStudio-standalone` artifact from [GitHub Actions](https://github.com/A2004-a/plotstudio/actions/workflows/ci.yml).
+
 ## Quick Start
 
 - **Open directly from disk**: Double-click `index.html` (or launch via `.vscode/launch.json` in VS Code).
