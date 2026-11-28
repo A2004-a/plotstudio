@@ -1,5 +1,7 @@
 node_modules/
 dist/
+platforms/ios/PlotStudio/PlotStudio.html
+platforms/ios/PlotStudio/AppIcon60x60@3x.png
 .DS_Store
 Thumbs.db
 *.log

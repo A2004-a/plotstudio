@@ -70,10 +70,13 @@ for (const href of cssRefs) {
   assert(!/<\/style/i.test(css), 'Unexpected </style in CSS file: ' + href);
 }
 
-for (const src of jsRefs) {
+const browserScriptSet = new Set(jsRefs);
+for (const src of [...jsRefs, ...walkFiles('scripts', ['.js'])]) {
   const js = fs.readFileSync(path.join(REPO_ROOT, src), 'utf8');
   assert(js.trim().length > 0, 'Empty JS file: ' + src);
-  assert(!/<\/script/i.test(js), 'Unexpected </script in JS file: ' + src);
+  if (browserScriptSet.has(src)) {
+    assert(!/<\/script/i.test(js), 'Unexpected </script in JS file: ' + src);
+  }
   for (let i = 0; i < js.length; i++) {
     const c = js.charCodeAt(i);
     if ((c < 0x20 && c !== 9 && c !== 10 && c !== 13) || (c >= 0x7f && c <= 0x9f)) {
@@ -115,8 +118,8 @@ const firstPartyFiles = [
   'README.md',
   'CONTRIBUTING.md',
   'docs/ARCHITECTURE.md',
-  'scripts/build-standalone.js',
-  'scripts/serve.js',
+  ...walkFiles('scripts', ['.js']),
+  ...walkFiles('platforms', ['.java', '.swift', '.xml', '.plist']),
   ...diskCss,
   ...walkFiles('src', ['.js']),
 ];

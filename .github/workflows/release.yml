@@ -1,0 +1,131 @@
+name: Build and Publish Native OS Releases
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-desktop-linux-android:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Set up Java 17 (for Android APK build)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Read package version
+        id: meta
+        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Verify repository
+        run: npm test
+
+      - name: Build Windows (.exe), Linux (.deb, .sh), and standalone HTML
+        run: node scripts/build-packages.js
+
+      - name: Verify Debian package metadata
+        run: dpkg-deb -I dist/packages/plotstudio_*.deb
+
+      - name: Build and sign Android package (.apk)
+        run: node scripts/build-android.js
+
+      - name: Verify APK manifest and signature
+        run: |
+          SDK_BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
+          "$SDK_BT/aapt2" dump badging dist/packages/*.apk | head -n 5
+          "$SDK_BT/apksigner" verify dist/packages/*.apk
+
+      - name: Upload cross-platform artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: packages-cross-platform
+          path: |
+            dist/PlotStudio.html
+            dist/packages/*.exe
+            dist/packages/*.deb
+            dist/packages/*.sh
+            dist/packages/*.apk
+
+  build-apple:
+    runs-on: macos-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Build standalone bundle and macOS .app
+        run: node scripts/build-packages.js
+
+      - name: Create macOS disk image (.dmg)
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          ln -s /Applications dist/packages/macos/Applications
+          hdiutil create -volname "PlotStudio" -srcfolder dist/packages/macos -ov -format UDZO "dist/packages/PlotStudio-${VERSION}-macOS.dmg"
+
+      - name: Build iOS WebView app (.ipa, unsigned)
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          cp dist/PlotStudio.html platforms/ios/PlotStudio/PlotStudio.html
+          node -e "const fs=require('fs'), {createIconPng}=require('./scripts/lib/icon-assets'); fs.writeFileSync('platforms/ios/PlotStudio/AppIcon60x60@3x.png', createIconPng(180));"
+          xcodebuild -project platforms/ios/PlotStudio.xcodeproj -target PlotStudio -sdk iphoneos -configuration Release CONFIGURATION_BUILD_DIR="$(pwd)/dist/ios-out" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
+          mkdir -p dist/ipa-stage/Payload
+          cp -R dist/ios-out/PlotStudio.app dist/ipa-stage/Payload/
+          (cd dist/ipa-stage && zip -qry "../packages/PlotStudio-${VERSION}-ios-unsigned.ipa" Payload)
+
+      - name: Upload macOS and iOS packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: packages-apple
+          path: |
+            dist/packages/*.dmg
+            dist/packages/*.ipa
+
+  publish-release:
+    needs: [build-desktop-linux-android, build-apple]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download cross-platform artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: packages-cross-platform
+          path: release-assets
+
+      - name: Download Apple artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: packages-apple
+          path: release-assets
+
+      - name: Flatten release files
+        run: |
+          mkdir -p upload-assets
+          find release-assets -type f -exec mv -t upload-assets {} +
+          ls -lh upload-assets
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v{0}', needs.build-desktop-linux-android.outputs.version) }}
+          name: PlotStudio v${{ needs.build-desktop-linux-android.outputs.version }}
+          generate_release_notes: true
+          files: upload-assets/*
