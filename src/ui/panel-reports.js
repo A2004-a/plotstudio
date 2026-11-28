@@ -35,7 +35,7 @@
   if(!qb){
    qb=document.createElement('div');
    qb.id='psGraphQuickBar';
-   qb.innerHTML='<span class="ps-qb-lbl">X</span><select id="psQuickX" title="Quick switch X column"></select><button type="button" class="btn" id="psQuickYBtn" title="Choose Y columns, 2nd axis, error bars &amp; axis names">Y: … ▾</button><button type="button" class="btn primary" id="psQuickPlotBtn" title="Plot / Refresh graph">▶ Plot</button><button type="button" class="btn" id="psQuickFitBtn" title="Add Curve / Trendline Fit">＋ Fit</button>';
+   qb.innerHTML='<span class="ps-qb-lbl">X</span><select id="psQuickX" title="Quick switch X column"></select><button type="button" class="btn" id="psQuickYBtn" title="Choose Y columns, 2nd axis, error bars &amp; axis names">Y: … ▾</button><button type="button" class="btn primary" id="psQuickPlotBtn" title="Plot / Refresh graph">▶ Plot</button><button type="button" class="btn" id="psQuickFitBtn" title="Add Curve / Trendline Fit">＋ Fit</button><button type="button" class="btn" id="psQuickCurBtn" title="Persistent Dual ΔX/ΔY Cursors (C1/C2, arrows step, Esc close)">⌖ Cur</button><button type="button" class="btn" id="psQuickMaskBtn" title="Mask / Unmask points directly on graph (click or drag box)">⊘ Mask</button>';
    tb.parentNode.insertBefore(qb,tb);
    const qx=qb.querySelector('#psQuickX');
    qx.addEventListener('change',()=>{
@@ -48,6 +48,8 @@
    });
    qb.querySelector('#psQuickPlotBtn').addEventListener('click',()=>{ const p=document.getElementById('plotBtn2'); if(p) p.click(); });
    qb.querySelector('#psQuickFitBtn').addEventListener('click',()=>{ const f=document.getElementById('addTrendBtn'); if(f) f.click(); });
+   qb.querySelector('#psQuickCurBtn').addEventListener('click',()=>{ if(window._psCursors) window._psCursors.toggle({ mode:'snap' }); else if(window.__psIcons&&window.__psIcons.reader) window.__psIcons.reader(); });
+   qb.querySelector('#psQuickMaskBtn').addEventListener('click',()=>{ if(window.__psIcons&&window.__psIcons.maskpts) window.__psIcons.maskpts(); });
    const xSel=document.getElementById('xColSelect'), yClk=document.getElementById('yColChecklist');
    if(xSel){
     xSel.addEventListener('change',syncQuickBar);
@@ -62,6 +64,7 @@
    }
   }
   syncQuickBar();
+  if(window._psUpdateMaskHud) window._psUpdateMaskHud();
   return qb;
  }
  function apply(){

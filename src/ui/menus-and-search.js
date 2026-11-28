@@ -58,6 +58,7 @@
     pan:'<path d="M5 8V4.5a1 1 0 012 0V8m0-4a1 1 0 012 0v4m0-3a1 1 0 012 0v5c0 2-1.5 3.5-3.5 3.5S5 13 4 11L3 9a1 1 0 011.5-1L5 9" fill="#fff" stroke="#333"/>',
     reader:'<path d="M8 2v12M2 8h12" stroke="#333"/><circle cx="8" cy="8" r="3" stroke="#d33"/>',
     selector:'<path d="M2 8h12" stroke="#333"/><path d="M5 5v6M11 5v6" stroke="#d33" stroke-width="1.6"/><path d="M5 8h6" stroke="#d33" stroke-width="3" opacity=".35"/>',
+    maskpts:'<rect x="2.5" y="2.5" width="11" height="11" stroke="#dc2626" stroke-dasharray="2 1.5"/><circle cx="6.5" cy="8.5" r="2" fill="#2f6fb5" stroke="none"/><path d="M9.2 4.8l3 3M12.2 4.8l-3 3" stroke="#dc2626" stroke-width="1.5"/>',
     screen:'<circle cx="8" cy="8" r="4" stroke="#333"/><path d="M8 1.5v4M8 10.5v4M1.5 8h4M10.5 8h4" stroke="#333"/><circle cx="8" cy="8" r="1" fill="#d33" stroke="none"/>',
     roi:'<rect x="3" y="3" width="10" height="10" stroke="#3366cc" stroke-dasharray="2 1.5"/><circle cx="3" cy="3" r="1.2" fill="#3366cc"/><circle cx="13" cy="13" r="1.2" fill="#3366cc"/>',
     text:'<text x="3.5" y="13" font-family="Georgia,serif" font-weight="700" font-size="13" fill="#222" stroke="none">T</text>',
@@ -133,7 +134,7 @@
   const R3=[['fill','Fill Color'],['pattern','Pattern'],['linecol','Line Color'],['sel',['Solid','Dash','Dot','Dash Dot'],true],['sel',['0.5','1','1.5','2','3'],true],['border','Border Color'],'|',
     ['sel',['Arial','Times New Roman','Calibri','Courier New'],true],['sel',['9','10','12','14','18','24'],true],['bold','Bold'],['italic','Italic'],['underline','Underline'],'|',
     ['alignl','Align Left'],['alignc','Align Center'],['alignr','Align Right'],'|',['grid','Grid Lines'],['axis','Axis'],['legend','Legend'],['layers','Layers'],['stamp','Mark']];
-  const TOOLS=[['pointer','Pointer'],['zoomin','Zoom In'],['zoomout','Zoom Out'],['pan','Pan'],'|',['reader','Data Reader'],['selector','Data Selector'],['screen','Screen Reader'],['roi','Region of Interest'],'|',
+  const TOOLS=[['pointer','Pointer'],['zoomin','Zoom In'],['zoomout','Zoom Out'],['pan','Pan'],'|',['reader','Data Reader'],['maskpts','Mask Points on Graph'],['selector','Data Selector'],['screen','Screen Reader'],['roi','Region of Interest'],'|',
     ['polyline','Polyline'],['curve','Curve'],'|',['ruler','Ruler']];
   const BOT=[['hline','Line'],['arrow','Arrow'],['rect','Rectangle'],['ellipse','Ellipse'],['text','Text'],['colors','Plot Colors'],'|',
     ['front','Bring to Front'],['back','Send to Back'],['group','Group'],['lock','Lock'],'|',

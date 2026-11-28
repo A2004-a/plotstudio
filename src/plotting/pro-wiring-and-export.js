@@ -837,6 +837,12 @@
       if(kind==='chartjs'){
         const ch=Chart.getChart('mainChart'), cv=ch.canvas;
         const restoreChartInk=swapChartInkForBg(ch, bg);
+        const ttCfg=ch.options&&ch.options.plugins&&ch.options.plugins.tooltip;
+        const prevTtEn=ttCfg?ttCfg.enabled:undefined;
+        const prevTtOp=ch.tooltip?ch.tooltip.opacity:undefined;
+        const prevAct=ch.getActiveElements?ch.getActiveElements():[];
+        const prevTtAct=(ch.tooltip&&ch.tooltip.getActiveElements)?ch.tooltip.getActiveElements():[];
+        try{ if(ttCfg) ttCfg.enabled=false; if(ch.setActiveElements) ch.setActiveElements([]); if(ch.tooltip){ if(ch.tooltip.setActiveElements) ch.tooltip.setActiveElements([],{x:0,y:0}); ch.tooltip.opacity=0; } }catch(_){}
         ch.stop();
         ch.update('none');
         const sctx=new SvgCtx2D(cv, cv.width, cv.height, cv.clientWidth||ch.width||cv.width, cv.clientHeight||ch.height||cv.height);
@@ -850,6 +856,7 @@
           ch.draw();
         }finally{
           restoreChartInk();
+          try{ if(ttCfg){ if(prevTtEn===undefined) delete ttCfg.enabled; else ttCfg.enabled=prevTtEn; } if(ch.tooltip&&prevTtOp!==undefined) ch.tooltip.opacity=prevTtOp; if(ch.setActiveElements) ch.setActiveElements(prevAct); if(ch.tooltip&&ch.tooltip.setActiveElements) ch.tooltip.setActiveElements(prevTtAct,{x:0,y:0}); }catch(_){}
           window._psExportLegendOverride=prevLegOv;
           window._psExportBgOverride=prevExpBg;
           window._psSkipBg=prevSkip; window._psSkipSelectionHandles=prevSel;

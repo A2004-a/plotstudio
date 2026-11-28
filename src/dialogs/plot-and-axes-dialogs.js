@@ -521,9 +521,29 @@
     else {
       const inPlot=p.x>=ca.left&&p.x<=ca.right&&p.y>=ca.top&&p.y<=ca.bottom;
       const np=inPlot?nearest(p):null;
-      if(np){ hd(np.ds+'  ('+(xs.type==='category'?xs.getLabelForValue(np.px):f5(np.px))+', '+f5(np.py)+')');
+      const gh=(inPlot&&typeof window._psFindGhostAtPixel==='function')?window._psFindGhostAtPixel(chart,p.x,p.y,14):null;
+      const exSz=(window._excludedRowIndices&&window._excludedRowIndices.size)||0;
+      if(gh&&(!np||gh.d<=np.d)){
+        hd('Masked point · Row #'+(gh.r+1)+' ('+gh.colName+')');
+        items.push({label:'○ Unmask row #'+(gh.r+1),fn:()=>{ if(window._psApplyRowMaskSet) window._psApplyRowMaskSet([gh.r],'unmask','context menu'); }});
+        if(exSz>1) items.push({label:'○ Unmask all ('+exSz+') rows',fn:()=>{ if(window.__psIcons&&window.__psIcons.unmaskAll) window.__psIcons.unmaskAll(); }});
+        sep();
+      } else if(np){
+        const rIdx=typeof window._psRowIdxOfPoint==='function'?window._psRowIdxOfPoint(chart,np.i,np.j):-1;
+        hd(np.ds+(rIdx>=0?' [Row #'+(rIdx+1)+']':'')+'  ('+(xs.type==='category'?xs.getLabelForValue(np.px):f5(np.px))+', '+f5(np.py)+')');
         items.push({label:'Copy point value',fn:()=>{ const t=(xs.type==='category'?xs.getLabelForValue(np.px):np.px)+'\t'+np.py; (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>setStatus('Copied: '+t.replace('\t',', ')),()=>setStatus('Clipboard not available here.')); }});
-        if(num) items.push({label:'Label this point',fn:()=>{ snapshotState(); graphAnnotations.push({id:'a'+Date.now(),type:'text',x:np.px,y:np.py,text:'('+f5(np.px)+', '+f5(np.py)+')',color:'#1c2530'}); renderAnnotationList(); chart.update(); }}); sep(); }
+        if(num) items.push({label:'Label this point',fn:()=>{ snapshotState(); graphAnnotations.push({id:'a'+Date.now(),type:'text',x:np.px,y:np.py,text:'('+f5(np.px)+', '+f5(np.py)+')',color:'#1c2530'}); renderAnnotationList(); chart.update(); }});
+        if(rIdx>=0&&typeof window._psApplyRowMaskSet==='function') items.push({label:'⊘ Mask row #'+(rIdx+1)+' (exclude from plot & fits)',fn:()=>window._psApplyRowMaskSet([rIdx],'mask','row #'+(rIdx+1))});
+        if(window._psCursors&&typeof window._psCursors.pinPoint==='function'){
+          items.push({label:'⌖ Pin to Cursor C1',fn:()=>window._psCursors.pinPoint(0,np.i,np.j)});
+          items.push({label:'⌖ Pin to Cursor C2',fn:()=>window._psCursors.pinPoint(1,np.i,np.j)});
+        }
+        if(exSz>0) items.push({label:'○ Unmask all ('+exSz+') rows',fn:()=>{ if(window.__psIcons&&window.__psIcons.unmaskAll) window.__psIcons.unmaskAll(); }});
+        sep();
+      } else if(exSz>0&&inPlot){
+        items.push({label:'○ Unmask all ('+exSz+') masked rows',fn:()=>{ if(window.__psIcons&&window.__psIcons.unmaskAll) window.__psIcons.unmaskAll(); }});
+        sep();
+      }
       if(num&&inPlot){ const vx=xs.getValueForPixel(p.x), vy=ys.getValueForPixel(p.y);
         if(!np) hd('x = '+f5(vx)+',  y = '+f5(vy));
         items.push({label:'Add text here…',fn:()=>showPrompt('Add Text Label','<label>Text<br><input class="num" style="width:100%" id="ctxTxt" placeholder="e.g. Peak response"></label>',()=>{ const t=$('ctxTxt').value; if(!t) return setStatus('Type some text first.'); snapshotState(); graphAnnotations.push({id:'a'+Date.now(),type:'text',x:vx,y:vy,text:t,color:'#1c2530'}); renderAnnotationList(); chart.update(); })});
@@ -554,17 +574,18 @@
   function show(e){
     if(!window.chart||!chart.chartArea||!$('mainChart')||window._psTool==='polyline') return false;
     const p=pos(e); closeMenu(); const items=build(p); if(!items.length) return false;
+    const dk=document.body.getAttribute('data-theme')==='dark';
     menu=document.createElement('div'); menu.id='psCtxMenu';
-    menu.style.cssText='position:fixed;z-index:100001;background:#fff;border:1px solid #888;box-shadow:2px 4px 12px rgba(0,0,0,.35);padding:3px 0;min-width:210px;max-width:min(320px,92vw);max-height:72vh;overflow:auto;font:13px Arial,sans-serif;color:#111';
+    menu.style.cssText='position:fixed;z-index:100001;background:'+(dk?'#1e242c':'#fff')+';border:1px solid '+(dk?'#475569':'#888')+';box-shadow:2px 4px 14px rgba(0,0,0,.38);padding:3px 0;min-width:210px;max-width:min(330px,92vw);max-height:72vh;overflow:auto;font:13px Arial,sans-serif;color:'+(dk?'#e2e8f0':'#111');
     const row=(it,parent)=>{
-      if(it.sep){ const s=document.createElement('div'); s.style.cssText='height:1px;background:#ddd;margin:3px 0'; parent.appendChild(s); return; }
+      if(it.sep){ const s=document.createElement('div'); s.style.cssText='height:1px;background:'+(dk?'#334155':'#ddd')+';margin:3px 0'; parent.appendChild(s); return; }
       const d=document.createElement('div');
-      if(it.head){ d.textContent=it.head; d.style.cssText='padding:4px 14px;font-size:11px;color:#666;font-weight:bold;border-bottom:1px solid #eee;margin-bottom:2px'; parent.appendChild(d); return; }
+      if(it.head){ d.textContent=it.head; d.style.cssText='padding:4px 14px;font-size:11px;color:'+(dk?'#94a3b8':'#666')+';font-weight:bold;border-bottom:1px solid '+(dk?'#334155':'#eee')+';margin-bottom:2px'; parent.appendChild(d); return; }
       d.style.cssText='padding:6px 14px;cursor:pointer;white-space:nowrap;display:flex;justify-content:space-between;gap:12px'; d.textContent=(it.on?'✓ ':'')+it.label;
-      d.onmouseenter=()=>d.style.background='#dcecfa'; d.onmouseleave=()=>d.style.background='';
+      d.onmouseenter=()=>d.style.background=dk?'#2b4159':'#dcecfa'; d.onmouseleave=()=>d.style.background='';
       parent.appendChild(d);
       if(it.sub){ const arrow=document.createElement('span'); arrow.textContent='▸'; d.appendChild(arrow);
-        const box=document.createElement('div'); box.style.cssText='display:none;background:#f7fafc;border-left:3px solid #3a9bbd;max-height:34vh;overflow:auto'; parent.appendChild(box);
+        const box=document.createElement('div'); box.style.cssText='display:none;background:'+(dk?'#151a21':'#f7fafc')+';border-left:3px solid #3a9bbd;max-height:34vh;overflow:auto'; parent.appendChild(box);
         it.sub.forEach(s=>row(s,box)); box.querySelectorAll('div').forEach(x=>{ x.style.paddingLeft='22px'; });
         d.onclick=ev=>{ ev.stopPropagation(); const open=box.style.display==='none'; box.style.display=open?'block':'none'; arrow.textContent=open?'▾':'▸'; }; }
       else d.onclick=ev=>{ ev.stopPropagation(); closeMenu(); try{ it.fn(); }catch(err){ setStatus('Error: '+err.message); } };

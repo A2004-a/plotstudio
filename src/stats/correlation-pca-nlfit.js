@@ -276,40 +276,472 @@
   if(window.PSX&&PSX.bump) PSX.bump('v84',123,'Regression Diagnostics: 4-panel residual / Q-Q / scale-location / leverage graph, Durbin-Watson, Jarque-Bera, Cook\'s D, studentised residuals');
 })();
 ;
-/* ===== step 124 (plan 7/20): Data Reader & Screen Cursors — crosshair that snaps to the nearest data point of any visible series (hold Shift for free cursor), click to pin up to 6 points, Δx / Δy / slope / distance between the last two, copy or send pins to worksheet ===== */
+/* ===== step 124 + Pro Step 6/10: Persistent Dual Screen & Data Cursors (C1 / C2 ΔX, ΔY, Slope, Distance, ∫dx & Point Stepping / Masking) ===== */
 (function(){
-  const R=window._psAnalysis, H2=window._psHelpers; if(!R||!H2) return;
+  const R=window._psAnalysis, H2=window._psHelpers;
   const $=id=>document.getElementById(id);
-  const st=window._psDR={on:false,hover:null,pins:[],free:false}; let box=null, bound=null;
-  const fmt=v=>isFinite(v)?String(+Number(v).toPrecision(6)):'–';
-  function val(c,di,j){ const ds=c.data.datasets[di], d=ds.data[j]; if(d===null||d===undefined) return null; if(typeof d==='object'&&d.x!==undefined) return {x:+d.x,y:+d.y}; const lab=c.data.labels&&c.data.labels[j], xv=parseFloat(lab); return {x:isFinite(xv)?xv:j,y:+d,lab}; }
-  function nearest(c,mx,my){ let best=null; c.data.datasets.forEach((ds,di)=>{ if(!c.isDatasetVisible(di)||!ds.label) return; const m=c.getDatasetMeta(di); m.data.forEach((el,j)=>{ if(!el||isNaN(el.x)||isNaN(el.y)) return; const d=Math.hypot(el.x-mx,el.y-my); if(!best||d<best.d){ const v=val(c,di,j); if(v&&isFinite(v.y)) best={d,di,j,px:el.x,py:el.y,x:v.x,y:v.y,label:ds.label}; } }); }); return best; }
-  function point(c,e){ const r=c.canvas.getBoundingClientRect(), mx=(e.clientX-r.left)*(c.canvas.width/r.width)/(c.currentDevicePixelRatio||window.devicePixelRatio||1), my=(e.clientY-r.top)*(c.canvas.height/r.height)/(c.currentDevicePixelRatio||window.devicePixelRatio||1), ca=c.chartArea; if(mx<ca.left||mx>ca.right||my<ca.top||my>ca.bottom) return null;
-    if(e.shiftKey||st.free){ const sx=c.scales.x, sy=c.scales.y; if(sx&&sy&&sx.type!=='category') return {px:mx,py:my,x:sx.getValueForPixel(mx),y:sy.getValueForPixel(my),label:'free cursor'}; } return nearest(c,mx,my); }
-  function ensureBox(){ if(box) return box; box=document.createElement('div'); box.id='psDRBox'; box.style.cssText='position:fixed;right:14px;bottom:44px;z-index:99998;background:rgba(20,24,32,.94);color:#eef;font:12px Consolas,monospace;padding:8px 10px;border-radius:8px;min-width:220px;max-width:300px;box-shadow:0 4px 18px #0006'; document.body.appendChild(box); box.onclick=ev=>{ const a=ev.target.getAttribute&&ev.target.getAttribute('data-a'); if(!a) return;
-      if(a==='clr'){ st.pins=[]; } if(a==='off'){ stop(); return; } if(a==='free'){ st.free=!st.free; }
-      if(a==='copy'){ const t=st.pins.map((p,i)=>'P'+(i+1)+'\t'+p.label+'\t'+fmt(p.x)+'\t'+fmt(p.y)).join('\n'); try{ navigator.clipboard.writeText(t); setStatus('Pinned points copied to the clipboard.'); }catch(_){ setStatus('Clipboard not available here.'); } }
-      if(a==='ws'){ if(!st.pins.length) return setStatus('Pin some points first (click on the graph).'); H2.addCols([['Pin #',st.pins.map((_,i)=>i+1),'none'],['Pin X',st.pins.map(p=>p.x),'X'],['Pin Y',st.pins.map(p=>p.y)]],'Pinned points written to the worksheet.'); }
-      refresh(); redraw(); }; return box; }
-  function refresh(){ if(!box) return; const h=st.hover, p=st.pins, L=p.length>1?p[p.length-1]:null, K=p.length>1?p[p.length-2]:null;
-    box.innerHTML='<div style="font-weight:bold;margin-bottom:4px">Data Reader <span style="opacity:.6;font-weight:normal">'+(st.free?'free':'snap')+'</span></div>'+
-      '<div>'+(h?'<span style="color:#9cf">'+(h.label||'')+'</span><br>X = '+fmt(h.x)+'<br>Y = '+fmt(h.y):'move over the graph…')+'</div>'+
-      (p.length?'<hr style="border:0;border-top:1px solid #fff3;margin:6px 0">'+p.map((q,i)=>'P'+(i+1)+': ('+fmt(q.x)+', '+fmt(q.y)+')').join('<br>'):'')+
-      (L?'<div style="margin-top:4px;color:#fc8">Δx = '+fmt(L.x-K.x)+'<br>Δy = '+fmt(L.y-K.y)+'<br>slope = '+fmt((L.y-K.y)/(L.x-K.x))+'<br>distance = '+fmt(Math.hypot(L.x-K.x,L.y-K.y))+'</div>':'')+
-      '<div style="margin-top:6px;display:flex;gap:5px;flex-wrap:wrap">'+['clr:Clear','free:Snap/Free','copy:Copy','ws:To sheet','off:Close'].map(s=>'<button data-a="'+s.split(':')[0]+'" style="font:11px Arial;padding:2px 6px;cursor:pointer">'+s.split(':')[1]+'</button>').join('')+'</div><div style="opacity:.55;margin-top:4px;font-size:10px">click = pin · Shift = free cursor · right-click = remove last pin</div>'; }
-  function redraw(){ try{ if(chart) chart.draw(); }catch(_){} }
-  function bind(){ const cv=$('mainChart'); if(!cv||bound===cv) return; if(bound){ bound.removeEventListener('mousemove',mv); bound.removeEventListener('click',ck); bound.removeEventListener('contextmenu',cm); } bound=cv; cv.addEventListener('mousemove',mv); cv.addEventListener('click',ck); cv.addEventListener('contextmenu',cm); }
-  function mv(e){ if(!st.on||!chart) return; st.hover=point(chart,e); refresh(); redraw(); }
-  function ck(e){ if(!st.on||!chart) return; const q=point(chart,e); if(!q) return; st.pins.push({x:q.x,y:q.y,label:q.label||'',px:q.px,py:q.py}); if(st.pins.length>6) st.pins.shift(); refresh(); redraw(); }
-  function cm(e){ if(!st.on||!st.pins.length) return; e.preventDefault(); st.pins.pop(); refresh(); redraw(); }
-  function stop(){ st.on=false; st.hover=null; if(box){ box.remove(); box=null; } redraw(); setStatus('Data Reader closed.'); }
-  const plugin={id:'psDataReader',afterDatasetsDraw(c){ if(!st.on||c.canvas.id!=='mainChart') return; const ctx=c.ctx, ca=c.chartArea; ctx.save();
-    const pin=(q,t,col)=>{ const sx=c.scales.x,sy=c.scales.y; let px=q.px,py=q.py; if(sx&&sy&&sx.type!=='category'&&q.x!==undefined&&isFinite(q.x)){ px=sx.getPixelForValue(q.x); py=sy.getPixelForValue(q.y); } if(!isFinite(px)||!isFinite(py)) return [px,py]; ctx.strokeStyle=col; ctx.fillStyle=col; ctx.lineWidth=1.4; ctx.beginPath(); ctx.arc(px,py,5,0,6.2832); ctx.stroke(); ctx.font='bold 11px Arial'; ctx.fillText(t,px+8,py-8); return [px,py]; };
-    if(st.hover){ const h=st.hover; ctx.strokeStyle='rgba(120,120,120,.8)'; ctx.setLineDash([4,3]); ctx.beginPath(); ctx.moveTo(h.px,ca.top); ctx.lineTo(h.px,ca.bottom); ctx.moveTo(ca.left,h.py); ctx.lineTo(ca.right,h.py); ctx.stroke(); ctx.setLineDash([]); ctx.fillStyle='#e8a'; ctx.beginPath(); ctx.arc(h.px,h.py,4,0,6.2832); ctx.fill(); }
-    const pos=st.pins.map((q,i)=>pin(q,'P'+(i+1),'#c0392b')); if(pos.length>1){ const a=pos[pos.length-2], b=pos[pos.length-1]; if(isFinite(a[0])&&isFinite(b[0])){ ctx.strokeStyle='#c0392b'; ctx.setLineDash([6,4]); ctx.beginPath(); ctx.moveTo(a[0],a[1]); ctx.lineTo(b[0],b[1]); ctx.stroke(); } } ctx.restore(); }};
+  const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const fmt=v=>isFinite(v)?(Math.abs(v)>=1e5||(Math.abs(v)>0&&Math.abs(v)<1e-3)?v.toExponential(3):String(+Number(v).toPrecision(6))):'–';
+  const st=window._psDR={
+    on:false, mode:'snap', activeSlot:0,
+    cursors:[null, null], hover:null, pins:[], free:false, dragSlot:null, suppressClickUntil:0
+  };
+  let box=null, bound=null, dragHud=null;
+
+  function relPos(c, e){
+    const r=c.canvas.getBoundingClientRect();
+    const kx=r.width?c.canvas.width/r.width:1, ky=r.height?c.canvas.height/r.height:1;
+    const dpr=c.currentDevicePixelRatio||1;
+    return { x:(e.clientX-r.left)*(kx/dpr), y:(e.clientY-r.top)*(ky/dpr) };
+  }
+  function isDataSeries(c, di){
+    const ds=c&&c.data&&c.data.datasets&&c.data.datasets[di];
+    return !!(ds && c.isDatasetVisible(di) && !ds._isDynamicFit && !ds._psBand && !/^(Trend|Fit|Custom fit|95% )/.test(ds.label||''));
+  }
+  function pointDataAt(c, di, j){
+    const ds=c.data.datasets[di]; if(!ds||!ds.data||j<0||j>=ds.data.length) return null;
+    const raw=ds.data[j]; if(raw===null||raw===undefined) return null;
+    const xs=c.scales&&c.scales.x, ys=c.scales&&(ds.yAxisID&&c.scales[ds.yAxisID]||c.scales.y);
+    let xv, yv, xlab='';
+    if(typeof raw==='object'&&raw.x!==undefined){ xv=+raw.x; yv=+raw.y; }
+    else {
+      const lbl=c.data.labels&&c.data.labels[j];
+      xlab=lbl!==undefined?String(lbl):'';
+      const n=parseFloat(lbl);
+      xv=(xs&&xs.type!=='category'&&isFinite(n))?n:j;
+      yv=+raw;
+    }
+    if(!isFinite(yv)) return null;
+    const rIdx=typeof window._psRowIdxOfPoint==='function'?window._psRowIdxOfPoint(c, di, j):-1;
+    const meta=c.getDatasetMeta(di), el=meta&&meta.data&&meta.data[j];
+    const px=(el&&isFinite(el.x))?el.x:(xs&&xs.getPixelForValue?xs.getPixelForValue(window._psFwdAxisVal?window._psFwdAxisVal('x',xv,c):xv):NaN);
+    const py=(el&&isFinite(el.y))?el.y:(ys&&ys.getPixelForValue?ys.getPixelForValue(window._psFwdAxisVal?window._psFwdAxisVal(ds.yAxisID||'y',yv,c):yv):NaN);
+    return { x:xv, y:yv, dsIdx:di, ptIdx:j, rowIdx:rIdx, label:ds.label||('Y'+(di+1)), xlab, px, py, free:false };
+  }
+  function nearestSnap(c, mx, my, restrictDs){
+    let best=null;
+    (c.data.datasets||[]).forEach((ds, di)=>{
+      if(!isDataSeries(c, di)) return;
+      if(restrictDs!==undefined&&restrictDs!==null&&di!==restrictDs) return;
+      const m=c.getDatasetMeta(di);
+      (m&&m.data||[]).forEach((el, j)=>{
+        if(!el||el.skip||!isFinite(el.x)||!isFinite(el.y)) return;
+        const d=Math.hypot(el.x-mx, el.y-my);
+        if(!best||d<best.d){
+          const q=pointDataAt(c, di, j);
+          if(q) best=Object.assign({d}, q);
+        }
+      });
+    });
+    return best;
+  }
+  function freeAt(c, mx, my){
+    const sx=c.scales&&c.scales.x, sy=c.scales&&c.scales.y;
+    if(!sx||!sy||sx.type==='category'||sy.type==='category') return null;
+    const tx=sx.getValueForPixel?sx.getValueForPixel(mx):NaN;
+    const ty=sy.getValueForPixel?sy.getValueForPixel(my):NaN;
+    if(!isFinite(tx)||!isFinite(ty)) return null;
+    const x=window.PS83?PS83.inv('x', tx, c):tx;
+    const y=window.PS83?PS83.inv('y', ty, c):ty;
+    return { x, y, dsIdx:-1, ptIdx:-1, rowIdx:-1, label:'Screen Cursor', xlab:'', px:mx, py:my, free:true };
+  }
+  function pointFromEvent(c, e){
+    if(!c||!c.chartArea) return null;
+    const ca=c.chartArea, pos=relPos(c, e);
+    if(pos.x<ca.left||pos.x>ca.right||pos.y<ca.top||pos.y>ca.bottom) return null;
+    const useFree=st.free||st.mode==='free'||st.mode==='ruler';
+    const wantFree=(e.shiftKey)?!useFree:useFree;
+    if(wantFree){ const f=freeAt(c, pos.x, pos.y); if(f) return f; }
+    return nearestSnap(c, pos.x, pos.y) || freeAt(c, pos.x, pos.y);
+  }
+  function resolvePixel(c, cur){
+    if(!c||!cur||!c.scales||!c.scales.x||!c.scales.y) return {px:NaN, py:NaN};
+    if(!cur.free&&cur.dsIdx>=0&&c.data.datasets[cur.dsIdx]){
+      const ds=c.data.datasets[cur.dsIdx];
+      let matchIdx=cur.ptIdx;
+      if(cur.rowIdx>=0 && typeof window._psRowIdxOfPoint==='function'){
+        const len=(ds.data||[]).length;
+        if(matchIdx<0||matchIdx>=len||window._psRowIdxOfPoint(c, cur.dsIdx, matchIdx)!==cur.rowIdx){
+          let found=-1;
+          for(let k=0;k<len;k++) if(window._psRowIdxOfPoint(c, cur.dsIdx, k)===cur.rowIdx){ found=k; break; }
+          if(found>=0) matchIdx=found;
+        }
+      }
+      if(matchIdx>=0&&matchIdx<(ds.data||[]).length){
+        const pt=pointDataAt(c, cur.dsIdx, matchIdx);
+        if(pt&&isFinite(pt.px)&&isFinite(pt.py)){
+          cur.x=pt.x; cur.y=pt.y; cur.ptIdx=pt.ptIdx; cur.rowIdx=pt.rowIdx; cur.label=pt.label; cur.xlab=pt.xlab;
+          return {px:pt.px, py:pt.py};
+        }
+      }
+    }
+    const xs=c.scales.x, ds=cur.dsIdx>=0?c.data.datasets[cur.dsIdx]:null;
+    const ys=(ds&&ds.yAxisID&&c.scales[ds.yAxisID])||c.scales.y;
+    const tx=xs.type==='category'?cur.x:(window._psFwdAxisVal?window._psFwdAxisVal('x',cur.x,c):cur.x);
+    const ty=ys.type==='category'?cur.y:(window._psFwdAxisVal?window._psFwdAxisVal((ds&&ds.yAxisID)||'y',cur.y,c):cur.y);
+    return { px: xs.getPixelForValue(tx), py: ys.getPixelForValue(ty) };
+  }
+  function spanStats(c, c1, c2){
+    if(!c||!c1||!c2) return null;
+    const dx=c2.x-c1.x, dy=c2.y-c1.y;
+    const lo=Math.min(c1.x, c2.x), hi=Math.max(c1.x, c2.x);
+    const di=(c1.dsIdx>=0&&isDataSeries(c,c1.dsIdx))?c1.dsIdx:((c2.dsIdx>=0&&isDataSeries(c,c2.dsIdx))?c2.dsIdx:0);
+    let area=NaN, nSpan=0; const rowsInSpan=[];
+    if(isDataSeries(c, di)){
+      const ds=c.data.datasets[di], pts=[];
+      for(let j=0;j<(ds.data||[]).length;j++){
+        const q=pointDataAt(c, di, j);
+        if(q&&isFinite(q.x)&&isFinite(q.y)&&q.x>=lo-1e-12&&q.x<=hi+1e-12){
+          pts.push(q);
+          if(q.rowIdx>=0) rowsInSpan.push(q.rowIdx);
+        }
+      }
+      pts.sort((a,b)=>a.x-b.x);
+      nSpan=pts.length;
+      if(pts.length>=2){
+        let a=0; for(let k=1;k<pts.length;k++) a+=0.5*(pts[k].x-pts[k-1].x)*(pts[k].y+pts[k-1].y);
+        area=a;
+      }
+    }
+    return { dx, dy, slope: dx===0?NaN:dy/dx, dist: Math.hypot(dx, dy), area, nSpan, rowsInSpan };
+  }
+  function seedCursors(){
+    const c=window.chart; if(!c||!c.data||!c.data.datasets) return;
+    if(st.cursors[0]&&st.cursors[1]) return;
+    for(let di=0;di<c.data.datasets.length;di++){
+      if(!isDataSeries(c, di)) continue;
+      const n=(c.data.datasets[di].data||[]).length;
+      if(n>=2){
+        const i0=Math.floor(n*0.25), i1=Math.min(n-1, Math.max(i0+1, Math.floor(n*0.75)));
+        if(!st.cursors[0]) st.cursors[0]=pointDataAt(c, di, i0);
+        if(!st.cursors[1]) st.cursors[1]=pointDataAt(c, di, i1);
+        return;
+      }
+      if(n===1&&!st.cursors[0]){ st.cursors[0]=pointDataAt(c, di, 0); return; }
+    }
+  }
+  function syncLegacyPins(){
+    st.pins = st.cursors.filter(Boolean).map(q=>({x:q.x,y:q.y,label:q.label||'',px:q.px,py:q.py}));
+  }
+  function stepActive(deltaIdx){
+    const c=window.chart; if(!c||!st.on) return;
+    let cur=st.cursors[st.activeSlot];
+    if(!cur||cur.free||cur.dsIdx<0){
+      const di=(c.data.datasets||[]).findIndex((_,i)=>isDataSeries(c,i));
+      if(di<0) return;
+      cur=pointDataAt(c, di, 0);
+      if(!cur) return;
+    }
+    const ds=c.data.datasets[cur.dsIdx], len=(ds&&ds.data&&ds.data.length)||0;
+    if(!len) return;
+    const nj=Math.max(0, Math.min(len-1, cur.ptIdx+deltaIdx));
+    const next=pointDataAt(c, cur.dsIdx, nj);
+    if(next){ st.cursors[st.activeSlot]=next; syncLegacyPins(); refresh(); redraw(); }
+  }
+  function switchSeries(dir){
+    const c=window.chart; if(!c||!st.on) return;
+    const vis=[]; (c.data.datasets||[]).forEach((_,di)=>{ if(isDataSeries(c,di)) vis.push(di); });
+    if(!vis.length) return;
+    const cur=st.cursors[st.activeSlot];
+    const at=cur?vis.indexOf(cur.dsIdx):0;
+    const nd=vis[(Math.max(0,at)+dir+vis.length)%vis.length];
+    const targetX=cur?cur.x:undefined;
+    let best=null;
+    const ds=c.data.datasets[nd];
+    for(let j=0;j<(ds.data||[]).length;j++){
+      const q=pointDataAt(c, nd, j); if(!q) continue;
+      const d=targetX===undefined?0:Math.abs(q.x-targetX);
+      if(!best||d<best._dx){ best=Object.assign({_dx:d}, q); }
+    }
+    if(best){ delete best._dx; st.cursors[st.activeSlot]=best; syncLegacyPins(); refresh(); redraw(); }
+  }
+  function hitTestHandle(px, py){
+    const c=window.chart; if(!st.on||!c) return null;
+    for(let k=1;k>=0;k--){
+      const cur=st.cursors[k]; if(!cur) continue;
+      const p=resolvePixel(c, cur);
+      if(isFinite(p.px)&&isFinite(p.py)){
+        if(Math.hypot(p.px-px, p.py-py)<=13 || Math.abs(p.px-px)<=7) return k;
+      }
+    }
+    return null;
+  }
+  function ensureBox(){
+    if(box && box.isConnected) return box;
+    box=document.createElement('div');
+    box.id='psDRBox';
+    box.innerHTML=
+      '<div id="psDRHead"><span id="psDRTitle">⌖ Dual Cursors</span><button type="button" id="psDRClose" title="Close (Esc)">✕</button></div>'+
+      '<div id="psDRBody"></div>';
+    document.body.appendChild(box);
+    const hd=$('psDRHead');
+    hd.addEventListener('mousedown', e=>{
+      if(e.target===$('psDRClose')) return;
+      const r=box.getBoundingClientRect();
+      dragHud={dx:e.clientX-r.left, dy:e.clientY-r.top};
+      box.style.right='auto'; box.style.bottom='auto';
+      box.style.left=r.left+'px'; box.style.top=r.top+'px';
+    });
+    window.addEventListener('mousemove', e=>{
+      if(!dragHud||!box) return;
+      box.style.left=Math.max(4,Math.min(innerWidth-box.offsetWidth-4, e.clientX-dragHud.dx))+'px';
+      box.style.top=Math.max(28,Math.min(innerHeight-box.offsetHeight-4, e.clientY-dragHud.dy))+'px';
+    });
+    window.addEventListener('mouseup', ()=>{ dragHud=null; });
+    $('psDRClose').onclick=()=>stop();
+    box.addEventListener('click', ev=>{
+      const a=ev.target&&ev.target.getAttribute&&ev.target.getAttribute('data-a');
+      if(!a) return;
+      if(a==='s0'||a==='s1'){ st.activeSlot=a==='s1'?1:0; refresh(); redraw(); return; }
+      if(a==='mode'){ st.free=!st.free; st.mode=st.free?'free':'snap'; refresh(); redraw(); return; }
+      if(a==='swap'){ const t=st.cursors[0]; st.cursors[0]=st.cursors[1]; st.cursors[1]=t; syncLegacyPins(); refresh(); redraw(); return; }
+      if(a==='clr'){ st.cursors=[null,null]; syncLegacyPins(); refresh(); redraw(); return; }
+      if(a==='stepL'){ stepActive(-1); return; }
+      if(a==='stepR'){ stepActive(1); return; }
+      if(a==='maskpt'){
+        const cur=st.cursors[st.activeSlot];
+        if(cur&&cur.rowIdx>=0&&typeof window._psApplyRowMaskSet==='function'){
+          window._psApplyRowMaskSet([cur.rowIdx], 'mask', 'cursor C'+(st.activeSlot+1));
+        } else if(window.setStatus) setStatus('Active cursor must be snapped to a data row to mask it.');
+        return;
+      }
+      if(a==='maskspan'){
+        const sp=spanStats(window.chart, st.cursors[0], st.cursors[1]);
+        if(sp&&sp.rowsInSpan.length&&typeof window._psApplyRowMaskSet==='function'){
+          window._psApplyRowMaskSet(sp.rowsInSpan, 'mask', 'cursor span C1..C2');
+        } else if(window.setStatus) setStatus('Set both C1 & C2 on numeric points to mask a span.');
+        return;
+      }
+      if(a==='pinbox'){
+        const c1=st.cursors[0], c2=st.cursors[1], sp=spanStats(window.chart, c1, c2);
+        if(!c1||!c2||!sp) return window.setStatus&&setStatus('Place both C1 and C2 to pin a ΔX/ΔY readout box.');
+        const txt=`C1=(${fmt(c1.x)}, ${fmt(c1.y)})\nC2=(${fmt(c2.x)}, ${fmt(c2.y)})\nΔX = ${fmt(sp.dx)}   ΔY = ${fmt(sp.dy)}\nSlope = ${fmt(sp.slope)}${isFinite(sp.area)?`\n∫y dx = ${fmt(sp.area)} (n=${sp.nSpan})`:''}`;
+        if(typeof window.psAddStatBox==='function'){
+          window.psAddStatBox(txt, { fontSize: 10.5 });
+          window.setStatus&&setStatus('Pinned ΔX/ΔY cursor readout box onto graph.');
+        }
+        return;
+      }
+      if(a==='copy'){
+        const lines=st.cursors.map((q,i)=>q?`C${i+1}\t${q.label||''}\t${fmt(q.x)}\t${fmt(q.y)}`:null).filter(Boolean);
+        const sp=spanStats(window.chart, st.cursors[0], st.cursors[1]);
+        if(sp) lines.push(`Δ\t-\t${fmt(sp.dx)}\t${fmt(sp.dy)}\tslope=${fmt(sp.slope)}${isFinite(sp.area)?'\tarea='+fmt(sp.area):''}`);
+        const txt=lines.join('\n')||(st.hover?`${fmt(st.hover.x)}\t${fmt(st.hover.y)}`:'');
+        if(txt&&navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(()=>window.setStatus&&setStatus('Cursor measurements copied.'),()=>window.setStatus&&setStatus('Clipboard blocked.'));
+        return;
+      }
+      if(a==='ws'){
+        const valid=st.cursors.filter(Boolean);
+        if(!valid.length) return window.setStatus&&setStatus('Place C1 / C2 first.');
+        const cols=[['Cursor',valid.map((_,i)=>'C'+(i+1)),'none'],['Cursor X',valid.map(q=>q.x),'X'],['Cursor Y',valid.map(q=>q.y),'Y']];
+        const sp=spanStats(window.chart, st.cursors[0], st.cursors[1]);
+        if(sp) cols.push(['Delta (ΔX, ΔY, Slope, Area)',[sp.dx, sp.dy, sp.slope, sp.area],'none']);
+        if(H2&&H2.addCols) H2.addCols(cols,'Cursor coordinates & deltas written to worksheet.');
+      }
+    });
+    return box;
+  }
+  function refresh(){
+    if(!box) return;
+    const tEl=$('psDRTitle'), bEl=$('psDRBody'); if(!tEl||!bEl) return;
+    const isFree=st.free||st.mode==='free'||st.mode==='ruler';
+    tEl.textContent=st.mode==='ruler'?'⌖ Ruler (ΔX / ΔY)':(isFree?'⌖ Screen Cursors':'⌖ Data Cursors');
+    const c1=st.cursors[0], c2=st.cursors[1], h=st.hover;
+    const p2=(c1&&c2)?c2:(c1&&h&&h!==c1?h:null);
+    const sp=(c1&&p2)?spanStats(window.chart, c1, p2):null;
+    const fmtCur=(q, idx)=>{
+      const act=st.activeSlot===idx;
+      const cls=idx===0?'c1':'c2';
+      const tag=idx===0?'C1':'C2';
+      return `<div class="ps-dr-cur ${cls}${act?' active':''}" data-a="s${idx}">`
+        +`<span class="ps-dr-badge ${cls}" data-a="s${idx}">${tag}</span>`
+        +(q ? `<span class="ps-dr-vals" data-a="s${idx}">(${esc(q.xlab||fmt(q.x))}, ${fmt(q.y)})${q.rowIdx>=0?` <small>#${q.rowIdx+1}</small>`:''}</span>`
+            : `<span class="ps-dr-dim" data-a="s${idx}">click graph to place</span>`)
+        +`</div>`;
+    };
+    const deltaHtml = sp
+      ? `<div class="ps-dr-delta">`
+          +`<div><span>ΔX</span><b>${fmt(sp.dx)}</b></div>`
+          +`<div><span>ΔY</span><b>${fmt(sp.dy)}</b></div>`
+          +`<div><span>Slope</span><b>${fmt(sp.slope)}</b></div>`
+          +`<div><span>Dist</span><b>${fmt(sp.dist)}</b></div>`
+          +(isFinite(sp.area)?`<div><span>∫Y dx</span><b>${fmt(sp.area)}</b></div><div><span>Pts</span><b>${sp.nSpan}</b></div>`:'')
+        +`</div>`
+      : `<div class="ps-dr-hint">Click to pin C1 &amp; C2 · Drag handles · Arrows step points</div>`;
+    const hHtml = h
+      ? `<div class="ps-dr-hover">${esc((h.label||'').slice(0,22))}: X=${esc(h.xlab||fmt(h.x))}, Y=${fmt(h.y)}</div>`
+      : '';
+    bEl.innerHTML=fmtCur(c1,0)+fmtCur(c2,1)+deltaHtml+hHtml
+      +`<div class="ps-dr-btns">`
+        +`<button type="button" class="btn" data-a="stepL" title="Step active cursor left (←)">◀</button>`
+        +`<button type="button" class="btn" data-a="stepR" title="Step active cursor right (→)">▶</button>`
+        +`<button type="button" class="btn" data-a="mode">${isFree?'Free (Screen)':'Snap (Data)'}</button>`
+        +`<button type="button" class="btn" data-a="swap" title="Swap C1 & C2">C1↔C2</button>`
+        +`<button type="button" class="btn" data-a="maskpt" title="Mask active cursor row">⊘ Mask Pt</button>`
+        +`<button type="button" class="btn" data-a="maskspan" title="Mask all rows between C1 and C2">⊘ Span</button>`
+        +`<button type="button" class="btn" data-a="pinbox" title="Pin ΔX/ΔY summary box onto canvas">Pin Δ</button>`
+        +`<button type="button" class="btn" data-a="copy">Copy</button>`
+        +`<button type="button" class="btn" data-a="ws">Sheet</button>`
+        +`<button type="button" class="btn" data-a="clr">Clear</button>`
+      +`</div>`;
+  }
+  function redraw(){ try{ if(window.chart) window.chart.draw(); }catch(_){} }
+  function bind(){
+    const cv=$('mainChart'); if(!cv||bound===cv) return;
+    if(bound){
+      bound.removeEventListener('mousedown', md);
+      bound.removeEventListener('mousemove', mv);
+      bound.removeEventListener('click', ck);
+      bound.removeEventListener('contextmenu', cm);
+    }
+    bound=cv;
+    cv.addEventListener('mousedown', md);
+    cv.addEventListener('mousemove', mv);
+    cv.addEventListener('click', ck);
+    cv.addEventListener('contextmenu', cm);
+  }
+  window.addEventListener('mouseup', ()=>{
+    if(st.dragSlot!==null){
+      st.dragSlot=null;
+      st.suppressClickUntil=Date.now()+180;
+      const cv=$('mainChart'); if(cv) cv.style.cursor='';
+    }
+  });
+  window.addEventListener('keydown', e=>{
+    if(!st.on) return;
+    const tag=(document.activeElement&&document.activeElement.tagName)||'';
+    if(/^(INPUT|TEXTAREA|SELECT)$/.test(tag)) return;
+    const vg=$('view-graph'); if(!vg||!vg.classList.contains('active')) return;
+    if(e.key==='Escape'){ stop(); if(window._psSetTool) window._psSetTool(null); return; }
+    if(e.key==='ArrowLeft'){ e.preventDefault(); stepActive(-1); }
+    else if(e.key==='ArrowRight'){ e.preventDefault(); stepActive(1); }
+    else if(e.key==='ArrowUp'){ e.preventDefault(); switchSeries(-1); }
+    else if(e.key==='ArrowDown'){ e.preventDefault(); switchSeries(1); }
+    else if(e.key==='Tab'){ e.preventDefault(); st.activeSlot=st.activeSlot?0:1; refresh(); redraw(); }
+  });
+  function md(e){
+    if(!st.on||!window.chart||e.button!==0) return;
+    const p=relPos(window.chart, e);
+    const slot=hitTestHandle(p.x, p.y);
+    if(slot!==null){
+      st.dragSlot=slot; st.activeSlot=slot;
+      e.preventDefault(); e.stopPropagation();
+      const cv=$('mainChart'); if(cv) cv.style.cursor='ew-resize';
+      refresh(); redraw();
+    }
+  }
+  function mv(e){
+    if(!st.on||!window.chart) return;
+    if(st.dragSlot!==null){
+      const q=pointFromEvent(window.chart, e);
+      if(q){ st.cursors[st.dragSlot]=q; st.hover=q; syncLegacyPins(); refresh(); redraw(); }
+      return;
+    }
+    const q=pointFromEvent(window.chart, e);
+    st.hover=q;
+    if(q&&st.mode==='free'&&window.setStatus) setStatus('Screen Reader — X='+fmt(q.x)+'   Y='+fmt(q.y));
+    refresh(); redraw();
+  }
+  function ck(e){
+    if(!st.on||!window.chart) return;
+    if(Date.now()<st.suppressClickUntil) return;
+    if(['maskpts','selector','boxzoom','pan','roi','arrow','rect','ellipse','polyline'].includes(window._psTool)) return;
+    const q=pointFromEvent(window.chart, e); if(!q) return;
+    st.cursors[st.activeSlot]=q;
+    if(st.activeSlot===0 && !st.cursors[1]) st.activeSlot=1;
+    syncLegacyPins(); refresh(); redraw();
+    if(st.mode==='free' && navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(fmt(q.x)+', '+fmt(q.y)).then(()=>window.setStatus&&setStatus('Copied ('+fmt(q.x)+', '+fmt(q.y)+')'),()=>{});
+    }
+  }
+  function cm(e){
+    if(!st.on||window._psTool==='polyline') return;
+    if(e.altKey){ e.preventDefault(); st.cursors[st.activeSlot]=null; syncLegacyPins(); refresh(); redraw(); }
+  }
+  function open(opts){
+    opts=opts||{};
+    if(opts.toggleIfOpen && st.on){ stop(); return; }
+    if(typeof window.switchView==='function') window.switchView('graph');
+    if(!window.chart && typeof window.plotGraph==='function') window.plotGraph();
+    if(!window.chart){ window.setStatus&&setStatus('Plot a graph first to use Data & Screen Cursors.'); return; }
+    if(opts.mode){ st.mode=opts.mode; st.free=(opts.mode==='free'||opts.mode==='ruler'); }
+    if(opts.clearPins){ st.cursors=[null,null]; st.activeSlot=0; }
+    else if(opts.mode==='snap') seedCursors();
+    st.on=true; st.hover=null;
+    bind(); ensureBox(); syncLegacyPins(); refresh(); redraw();
+    const qb=document.getElementById('psQuickCurBtn'); if(qb) qb.classList.add('on');
+    if(window._psSetTool) window._psSetTool(opts.mode==='free'?'screen':(opts.mode==='ruler'?'ruler':'reader'));
+    if(window.setStatus) setStatus('Dual Cursors ready: click or drag C1 & C2 handles (arrow keys step points, Esc closes).');
+  }
+  function stop(){
+    st.on=false; st.hover=null; st.dragSlot=null;
+    if(box){ box.remove(); box=null; }
+    const qb=document.getElementById('psQuickCurBtn'); if(qb) qb.classList.remove('on');
+    redraw();
+    if(['reader','screen','ruler'].includes(window._psTool) && window._psSetTool) window._psSetTool(null);
+    if(window.setStatus) setStatus('Cursors closed.');
+  }
+  function pinPoint(slot, di, j){
+    const c=window.chart; if(!c) return;
+    const q=pointDataAt(c, di, j); if(!q) return;
+    open({ mode:'snap' });
+    st.cursors[slot?1:0]=q; st.activeSlot=slot?1:0;
+    syncLegacyPins(); refresh(); redraw();
+  }
+  const plugin={
+    id:'psDataReader',
+    afterDatasetsDraw(c){
+      if(!st.on||!c||!c.canvas||c.canvas.id!=='mainChart'||window._psSkipSelectionHandles) return;
+      const ctx=c.ctx, ca=c.chartArea; if(!ca) return;
+      const dark=window._psEffectiveDark?window._psEffectiveDark():(document.body.getAttribute('data-theme')==='dark');
+      const col1=dark?'#2dd4bf':'#0f766e', col2=dark?'#fbbf24':'#d97706';
+      ctx.save();
+      ctx.beginPath(); ctx.rect(ca.left, ca.top, ca.right-ca.left, ca.bottom-ca.top); ctx.clip();
+      const c1=st.cursors[0], c2=st.cursors[1];
+      const p1=c1?resolvePixel(c, c1):null, p2=c2?resolvePixel(c, c2):null;
+      const ok1=p1&&isFinite(p1.px)&&isFinite(p1.py), ok2=p2&&isFinite(p2.px)&&isFinite(p2.py);
+      if(ok1&&ok2){
+        const lx=Math.min(p1.px, p2.px), rw=Math.abs(p2.px-p1.px);
+        ctx.fillStyle=dark?'rgba(45,212,191,0.08)':'rgba(15,118,110,0.07)';
+        ctx.fillRect(lx, ca.top, rw, ca.bottom-ca.top);
+        ctx.strokeStyle=dark?'rgba(226,232,240,0.45)':'rgba(30,41,59,0.35)';
+        ctx.lineWidth=1.1; ctx.setLineDash([4,3]);
+        ctx.beginPath(); ctx.moveTo(p1.px, p1.py); ctx.lineTo(p2.px, p1.py); ctx.lineTo(p2.px, p2.py); ctx.stroke();
+        ctx.strokeStyle=dark?'rgba(248,113,113,0.75)':'rgba(185,28,28,0.65)';
+        ctx.beginPath(); ctx.moveTo(p1.px, p1.py); ctx.lineTo(p2.px, p2.py); ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      if(st.hover&&isFinite(st.hover.px)&&isFinite(st.hover.py)&&st.dragSlot===null){
+        ctx.strokeStyle=dark?'rgba(148,163,184,0.45)':'rgba(100,116,139,0.42)';
+        ctx.lineWidth=1; ctx.setLineDash([3,3]);
+        ctx.beginPath(); ctx.moveTo(st.hover.px, ca.top); ctx.lineTo(st.hover.px, ca.bottom);
+        ctx.moveTo(ca.left, st.hover.py); ctx.lineTo(ca.right, st.hover.py); ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      [[ok1?p1:null, col1, 'C1', 0], [ok2?p2:null, col2, 'C2', 1]].forEach(([pt, col, lbl, idx])=>{
+        if(!pt) return;
+        const active=st.activeSlot===idx;
+        ctx.strokeStyle=col; ctx.lineWidth=active?1.8:1.3; ctx.setLineDash([5,3]);
+        ctx.beginPath(); ctx.moveTo(pt.px, ca.top); ctx.lineTo(pt.px, ca.bottom);
+        ctx.moveTo(ca.left, pt.py); ctx.lineTo(ca.right, pt.py); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle=dark?'#0f172a':'#ffffff';
+        ctx.beginPath(); ctx.arc(pt.px, pt.py, 5.5, 0, Math.PI*2); ctx.fill();
+        ctx.strokeStyle=col; ctx.lineWidth=2; ctx.stroke();
+        ctx.fillStyle=col;
+        ctx.fillRect(pt.px-10, ca.top+2, 20, 14);
+        ctx.fillStyle=dark?'#0f172a':'#ffffff';
+        ctx.font='bold 10px sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
+        ctx.fillText(lbl, pt.px, ca.top+9);
+      });
+      ctx.restore();
+    }
+  };
   window.__libsReady&&window.__libsReady.then(ok=>{ if(ok&&window.Chart) Chart.register(plugin); });
-  R.add('Data Reader & Cursors…',()=>{ if(!chart) return setStatus('Draw a graph first, then start the Data Reader.'); switchView('graph'); st.on=true; st.pins=[]; st.hover=null; bind(); ensureBox(); refresh(); redraw(); setStatus('Data Reader on: hover to read values, click to pin points, Shift for a free cursor.'); });
-  try{ if(typeof MENUS!=='undefined'&&MENUS.Plot) MENUS.Plot.push(['Data Reader & Cursors…',()=>{ const f=(window._psAnalysisList||[]).find(x=>x.label.indexOf('Data Reader')===0); f&&f.fn(); }]); }catch(_){}
-  document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&st.on) stop(); });
-  if(window.PSX&&PSX.bump) PSX.bump('v85',124,'Data Reader: snapping crosshair, pinned points, delta-x/y/slope/distance, free cursor, copy or send to worksheet');
+  if(R&&R.add){
+    R.add('Data Reader & Dual ΔX/ΔY Cursors…', ()=>open({ mode:'snap' }));
+  }
+  try{ if(typeof MENUS!=='undefined'&&MENUS.Plot) MENUS.Plot.push(['Data Reader & Dual ΔX/ΔY Cursors…', ()=>open({ mode:'snap' })]); }catch(_){}
+  window._psCursors={ open, close:stop, toggle:(o)=>st.on?stop():open(o), isOpen:()=>st.on, pinPoint, stepActive, hitTestHandle, getState:()=>st };
+  if(window.PSX&&PSX.bump) PSX.bump('v85',124,'Persistent Dual C1/C2 Screen & Data Cursors with ΔX/ΔY/Slope/Integral, arrow stepping & point/span masking');
 })();

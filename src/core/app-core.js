@@ -365,7 +365,7 @@ const annotationsPlugin = {
   afterDatasetsDraw(c){
     const {ctx, chartArea} = c;
     if(!chartArea || window._psHideAllAnnotations) return;
-    const dark = document.body.getAttribute('data-theme')==='dark';
+    const dark = window._psEffectiveDark ? window._psEffectiveDark() : (document.body.getAttribute('data-theme')==='dark');
     // Pass 1: shaded bands (hband/vband) sit subtly below line/text callouts
     graphAnnotations.forEach(ann=>{
       if(ann.visible === false || (ann.type!=='hband' && ann.type!=='vband')) return;
@@ -444,7 +444,9 @@ const annotationsPlugin = {
           ctx.strokeRect(rect.x0 + 0.5, rect.y0 + 0.5, m.w, m.h);
         }
         ctx.font = m.weight + m.sz + 'px sans-serif';
-        ctx.fillStyle = ann.color || (dark ? '#e6edf3' : '#1c2530');
+        let txtCol = ann.color;
+        if(!txtCol || (dark && txtCol==='#1c2530') || (!dark && txtCol==='#e6edf3')) txtCol = dark ? '#e6edf3' : '#1c2530';
+        ctx.fillStyle = txtCol;
         ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
         m.lines.forEach((ln, idx)=>{
           ctx.fillText(ln, xp, yp + idx * m.lh);
@@ -488,28 +490,43 @@ const annotationsPlugin = {
     } else {
       c._psTitleBox = null;
     }
-    // 3. Live Marquee Box-Zoom rubber band
-    const mq = window._psMarqueeBox;
+    // 3. Live Marquee Rubber-Band (Box Zoom / Mask Points / Data Selector)
+    const mq = window._psMarqueeBox || window._psSelBox;
     if(!window._psSkipSelectionHandles && mq && c.chartArea){
       const rx = Math.min(mq.x0, mq.x1), ry = Math.min(mq.y0, mq.y1);
       const rw = Math.abs(mq.x1 - mq.x0), rh = Math.abs(mq.y1 - mq.y0);
       if(rw >= 2 || rh >= 2){
+        const isMask = mq.mode === 'maskpts', isSel = mq.mode === 'selector';
+        const strokeCol = isMask ? '#dc2626' : (isSel ? '#d97706' : '#1f6fb5');
+        const fillCol = isMask ? 'rgba(220, 38, 38, 0.13)' : (isSel ? 'rgba(217, 119, 6, 0.13)' : 'rgba(31, 111, 181, 0.14)');
         ctx.save();
-        ctx.fillStyle = 'rgba(31, 111, 181, 0.14)';
-        ctx.strokeStyle = '#1f6fb5'; ctx.lineWidth = 1.5; ctx.setLineDash([5,3]);
+        ctx.fillStyle = fillCol;
+        ctx.strokeStyle = strokeCol; ctx.lineWidth = 1.6; ctx.setLineDash([5,3]);
         ctx.fillRect(rx, ry, rw, rh);
         ctx.strokeRect(rx + 0.5, ry + 0.5, rw, rh);
         ctx.setLineDash([]);
         if(c.scales.x && c.scales.y && c.scales.x.getValueForPixel && rw >= 8 && rh >= 8){
-          const xA = c.scales.x.getValueForPixel(rx), xB = c.scales.x.getValueForPixel(rx + rw);
-          const yA = c.scales.y.getValueForPixel(ry + rh), yB = c.scales.y.getValueForPixel(ry);
-          const tag = (isFinite(xA)&&isFinite(xB)&&isFinite(yA)&&isFinite(yB))
-            ? `X:[${fmtNum(Math.min(xA,xB))}..${fmtNum(Math.max(xA,xB))}] Y:[${fmtNum(Math.min(yA,yB))}..${fmtNum(Math.max(yA,yB))}]`
-            : `${Math.round(rw)}×${Math.round(rh)} px`;
+          let tag;
+          if((isMask || isSel) && typeof window._psFindEnclosedPoints === 'function'){
+            const enc = window._psFindEnclosedPoints(c, rx, ry, rx + rw, ry + rh);
+            // Highlight enclosed visible points live
+            ctx.strokeStyle = isMask ? '#dc2626' : '#d97706';
+            ctx.lineWidth = 1.6;
+            enc.visible.slice(0, 400).forEach(pt => {
+              ctx.beginPath(); ctx.arc(pt.px, pt.py, 5.5, 0, Math.PI * 2); ctx.stroke();
+            });
+            tag = (isMask ? '⊘ Mask ' : 'Selected ') + enc.rows.size + ' row(s)' + (enc.ghostRows.size ? ' · ' + enc.ghostRows.size + ' masked' : '');
+          } else {
+            const xA = c.scales.x.getValueForPixel(rx), xB = c.scales.x.getValueForPixel(rx + rw);
+            const yA = c.scales.y.getValueForPixel(ry + rh), yB = c.scales.y.getValueForPixel(ry);
+            tag = (isFinite(xA)&&isFinite(xB)&&isFinite(yA)&&isFinite(yB))
+              ? `X:[${fmtNum(Math.min(xA,xB))}..${fmtNum(Math.max(xA,xB))}] Y:[${fmtNum(Math.min(yA,yB))}..${fmtNum(Math.max(yA,yB))}]`
+              : `${Math.round(rw)}×${Math.round(rh)} px`;
+          }
           ctx.font = '11px sans-serif';
           const tw = (ctx.measureText ? ctx.measureText(tag).width : tag.length*6.2) + 10;
           const bx = Math.min(c.width - tw - 4, rx + 4), by = Math.max(4, ry - 20);
-          ctx.fillStyle = 'rgba(20,28,38,0.88)';
+          ctx.fillStyle = isMask ? 'rgba(153,27,27,0.92)' : (isSel ? 'rgba(146,64,14,0.92)' : 'rgba(20,28,38,0.88)');
           ctx.fillRect(bx, by, tw, 17);
           ctx.fillStyle = '#fff'; ctx.textBaseline='middle'; ctx.textAlign='left';
           ctx.fillText(tag, bx + 5, by + 9);
@@ -1057,6 +1074,7 @@ function _psApplySheetMeta(sh){
   }else if(sw){
     sw.classList.toggle('psLocked', wantLock);
   }
+  try{ if(typeof psUpdateMaskHud === 'function') psUpdateMaskHud(); }catch(_){}
 }
 function syncActiveSheetFromState(){
   if(sheets[activeSheetIdx]){ sheets[activeSheetIdx].columns = columns; sheets[activeSheetIdx].numRows = numRows; _psSyncSheetMeta(sheets[activeSheetIdx]); }
@@ -1898,8 +1916,231 @@ function psToggleRowMaskRange(riMin, riMax, forceState){
   try{ if(window.PSX && typeof PSX.stats71==='function') PSX.stats71(); }catch(_){}
   if(chart || document.getElementById('view-graph').classList.contains('active')) plotGraph();
   scheduleAutosave();
+  psUpdateMaskHud();
   setStatus((target?'Masked':'Unmasked')+' row'+(riMax>riMin?`s ${riMin+1}–${riMax+1}`:` ${riMin+1}`)+` (${ex.size} masked row(s) excluded from plots, stats & fits).`);
 }
+window._psShowMaskedGhost = true;
+function _psRowIdxOfPoint(c, dsIdx, ptIdx){
+  if(!c || !c.data || !c.data.datasets) return -1;
+  const ds = c.data.datasets[dsIdx];
+  if(!ds || ds._isDynamicFit || ds._psBand || /^(Trend|Fit|Custom fit|95% )/.test(ds.label||'')) return -1;
+  const d = ds.data && ds.data[ptIdx];
+  if(d && typeof d === 'object' && Number.isInteger(d._r) && d._r >= 0) return d._r;
+  if(Array.isArray(ds._rows) && Number.isInteger(ds._rows[ptIdx]) && ds._rows[ptIdx] >= 0) return ds._rows[ptIdx];
+  return (ptIdx >= 0 && ptIdx < numRows) ? ptIdx : -1;
+}
+function _psApplyRowMaskSet(rowIndices, mode, note){
+  const list = [...new Set([...(rowIndices||[])].filter(r=>Number.isInteger(r) && r>=0 && r<numRows))];
+  if(!list.length) return 0;
+  const ex = window._excludedRowIndices || (window._excludedRowIndices = new Set());
+  snapshotState();
+  let changed = 0;
+  list.forEach(r => {
+    const had = ex.has(r);
+    const want = mode === 'mask' ? true : (mode === 'unmask' ? false : !had);
+    if(want && !had){ ex.add(r); changed++; }
+    else if(!want && had){ ex.delete(r); changed++; }
+  });
+  if(sheets[activeSheetIdx]) _psSyncSheetMeta(sheets[activeSheetIdx]);
+  renderSheet();
+  try{ if(typeof computeStats==='function') computeStats(); }catch(_){}
+  try{ if(window.PSX && typeof PSX.stats71==='function') PSX.stats71(); }catch(_){}
+  if(chart || document.getElementById('view-graph').classList.contains('active')){
+    const savedScales = {};
+    if(chart && chart.options && chart.options.scales){
+      ['x','y','y1'].forEach(k=>{ const ax=chart.options.scales[k]; if(ax && (ax.min!==undefined || ax.max!==undefined)) savedScales[k]={min:ax.min,max:ax.max}; });
+    }
+    plotGraph();
+    if(chart && chart.options && chart.options.scales && Object.keys(savedScales).length){
+      Object.keys(savedScales).forEach(k=>{ if(chart.options.scales[k]){ if(savedScales[k].min!==undefined) chart.options.scales[k].min=savedScales[k].min; if(savedScales[k].max!==undefined) chart.options.scales[k].max=savedScales[k].max; } });
+      chart.update('none');
+    }
+  }
+  scheduleAutosave();
+  psUpdateMaskHud();
+  const verb = mode === 'unmask' ? 'Unmasked' : (mode === 'mask' ? 'Masked' : 'Toggled mask on');
+  setStatus(`${verb} ${list.length} point(s)${note ? ' ('+note+')' : ''} — ${ex.size} masked row(s) total.`);
+  return list.length;
+}
+function _psFwdAxisVal(k, v, c){
+  c = c || window.chart;
+  if(window._psAxisMasterFwd) return window._psAxisMasterFwd(k, v, c);
+  const br = c && c._psBrk && c._psBrk[k];
+  if(br && typeof br.T === 'function'){ const t = br.T(v); return t === null ? br.lo + br.g * 0.5 : t; }
+  return v;
+}
+window._psFwdAxisVal = _psFwdAxisVal;
+function _psComputeGhostPoints(c){
+  const ex = window._excludedRowIndices;
+  if(!ex || !ex.size || !c || !c.chartArea || !c.scales || !c.scales.x || !c.scales.y) return [];
+  const xs = c.scales.x, ca = c.chartArea;
+  if(xs.type === 'category' || !xs.getPixelForValue) return [];
+  const seen = new Set(), out = [];
+  const dss = (c.data && c.data.datasets) || [];
+  for(let di=0; di<dss.length; di++){
+    const ds = dss[di];
+    if(!ds || !c.isDatasetVisible(di) || ds._isDynamicFit || ds._psBand || /^(Trend|Fit|Custom fit|95% )/.test(ds.label||'')) continue;
+    const ci = Number.isInteger(ds._ci) ? ds._ci : -1;
+    if(ci < 0 || !columns[ci]) continue;
+    const xCi = Number.isInteger(ds._xci) ? ds._xci : getXColForY(ci);
+    const yId = ds.yAxisID || 'y', ys = c.scales[yId] || c.scales.y;
+    if(!ys || !ys.getPixelForValue) continue;
+    for(const r of ex){
+      const key = r + ':' + ci + ':' + yId;
+      if(seen.has(key)) continue;
+      seen.add(key);
+      const yv = parseFloat(columns[ci].values[r]);
+      if(!isFinite(yv)) continue;
+      let xv = r + 1;
+      if(columns[xCi] && columns[xCi].type !== 'none' && columns[xCi].type !== 'disregard'){
+        xv = parseFloat(columns[xCi].values[r]);
+        if(!isFinite(xv)) continue;
+      }
+      const tx = _psFwdAxisVal('x', xv, c);
+      const ty = _psFwdAxisVal(yId, yv, c);
+      const px = xs.getPixelForValue(tx), py = ys.getPixelForValue(ty);
+      if(!isFinite(px) || !isFinite(py)) continue;
+      if(px < ca.left - 2 || px > ca.right + 2 || py < ca.top - 2 || py > ca.bottom + 2) continue;
+      out.push({ r, ci, x: xv, y: yv, px, py, colName: columns[ci].longName || columns[ci].name });
+    }
+  }
+  return out;
+}
+function _psFindGhostAtPixel(c, px, py, maxDist){
+  const ghosts = _psComputeGhostPoints(c), lim = maxDist || 14;
+  let best = null;
+  for(const g of ghosts){
+    const d = Math.hypot(g.px - px, g.py - py);
+    if(d <= lim && (!best || d < best.d)) best = Object.assign({d}, g);
+  }
+  return best;
+}
+function _psFindEnclosedPoints(c, x0Px, y0Px, x1Px, y1Px){
+  const L = Math.min(x0Px, x1Px), R = Math.max(x0Px, x1Px);
+  const T = Math.min(y0Px, y1Px), B = Math.max(y0Px, y1Px);
+  const visible = [], rows = new Set(), ghosts = [], ghostRows = new Set();
+  if(!c || !c.data || !c.data.datasets) return { visible, rows, ghosts, ghostRows };
+  c.data.datasets.forEach((ds, dsIdx) => {
+    if(!ds || !c.isDatasetVisible(dsIdx) || ds._isDynamicFit || ds._psBand || /^(Trend|Fit|Custom fit|95% )/.test(ds.label||'')) return;
+    const meta = c.getDatasetMeta(dsIdx);
+    (meta && meta.data || []).forEach((el, ptIdx) => {
+      if(!el || el.skip || !isFinite(el.x) || !isFinite(el.y)) return;
+      if(el.x >= L && el.x <= R && el.y >= T && el.y <= B){
+        const r = _psRowIdxOfPoint(c, dsIdx, ptIdx);
+        let parsed = null; try{ parsed = meta.controller.getParsed(ptIdx); }catch(_){}
+        const xv = parsed ? parsed.x : el.x, yv = parsed ? parsed.y : el.y;
+        visible.push({ dsIdx, ptIdx, rowIdx: r, x: xv, y: yv, px: el.x, py: el.y, label: ds.label || ('Y'+(dsIdx+1)) });
+        if(r >= 0) rows.add(r);
+      }
+    });
+  });
+  _psComputeGhostPoints(c).forEach(g => {
+    if(g.px >= L && g.px <= R && g.py >= T && g.py <= B){
+      ghosts.push(g);
+      ghostRows.add(g.r);
+    }
+  });
+  return { visible, rows, ghosts, ghostRows };
+}
+function psHideSelBar(){
+  window._psSelBox = null;
+  const sb = document.getElementById('psSelBar');
+  if(sb) sb.style.display = 'none';
+  if(chart) try{ chart.draw(); }catch(_){}
+}
+function psShowSelBar(enc, rectPx){
+  const card = document.getElementById('chartCard'); if(!card) return;
+  let sb = document.getElementById('psSelBar');
+  if(!sb){
+    sb = document.createElement('div'); sb.id = 'psSelBar';
+    sb.className = 'ps-sel-bar';
+    card.appendChild(sb);
+  }
+  const nVis = enc.rows.size, nGh = enc.ghostRows.size;
+  sb.innerHTML = `<span class="ps-sb-cnt"><b>${nVis}</b> active${nGh ? ` · <b>${nGh}</b> masked` : ''}</span>`
+    + (nVis ? `<button type="button" class="btn ps-sb-mask" data-sba="mask">⊘ Mask (${nVis})</button>` : '')
+    + (nGh ? `<button type="button" class="btn" data-sba="unmask">○ Unmask (${nGh})</button>` : '')
+    + `<button type="button" class="btn" data-sba="zoom">Zoom</button>`
+    + `<button type="button" class="btn" data-sba="copy">Copy XY</button>`
+    + `<button type="button" class="btn" data-sba="clear" title="Clear selection">✕</button>`;
+  sb.style.display = 'flex';
+  sb.onclick = ev => {
+    const b = ev.target && ev.target.closest && ev.target.closest('button[data-sba]');
+    if(!b) return;
+    const act = b.dataset.sba;
+    if(act === 'mask'){ _psApplyRowMaskSet(enc.rows, 'mask', 'box selection'); psHideSelBar(); }
+    else if(act === 'unmask'){ _psApplyRowMaskSet(enc.ghostRows, 'unmask', 'box selection'); psHideSelBar(); }
+    else if(act === 'zoom' && rectPx){ psApplyBoxZoomRect(rectPx.x0, rectPx.y0, rectPx.x1, rectPx.y1); psHideSelBar(); }
+    else if(act === 'copy'){
+      const txt = enc.visible.map(p => (columns[p.rowIdx>=0?0:0]?p.x:p.x)+'\t'+p.y).join('\n');
+      if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(()=>setStatus(`Copied ${enc.visible.length} point(s) to clipboard.`),()=>setStatus('Copy blocked.'));
+      else setStatus(`Prepared ${enc.visible.length} point(s).`);
+    } else if(act === 'clear'){ psHideSelBar(); }
+  };
+}
+function psUpdateMaskHud(){
+  const n = (window._excludedRowIndices && window._excludedRowIndices.size) || 0;
+  const qbBtn = document.getElementById('psQuickMaskBtn');
+  if(qbBtn){
+    const on = window._psTool === 'maskpts';
+    qbBtn.classList.toggle('on', on);
+    qbBtn.textContent = n > 0 ? `⊘ Mask (${n})` : '⊘ Mask';
+  }
+  const card = document.getElementById('chartCard'); if(!card) return;
+  let pill = document.getElementById('psMaskStatusPill');
+  if(n === 0){ if(pill) pill.style.display = 'none'; return; }
+  if(!pill){
+    pill = document.createElement('div'); pill.id = 'psMaskStatusPill';
+    pill.className = 'ps-mask-pill';
+    card.appendChild(pill);
+  }
+  const gh = window._psShowMaskedGhost !== false;
+  pill.innerHTML = `<span>⊘ <b>${n}</b> masked</span><button type="button" class="btn" data-mp="ghost" title="Toggle faded × markers on masked points">${gh ? 'Hide ×' : 'Show ×'}</button><button type="button" class="btn" data-mp="unmask" title="Restore all masked rows">Unmask All</button>`;
+  pill.style.display = 'flex';
+  pill.onclick = ev => {
+    const b = ev.target && ev.target.closest && ev.target.closest('button[data-mp]');
+    if(!b) return;
+    if(b.dataset.mp === 'ghost'){
+      window._psShowMaskedGhost = !(window._psShowMaskedGhost !== false);
+      psUpdateMaskHud();
+      if(chart) try{ chart.draw(); }catch(_){}
+    } else if(b.dataset.mp === 'unmask'){
+      if(window.__psIcons && window.__psIcons.unmaskAll) window.__psIcons.unmaskAll();
+    }
+  };
+}
+window._psRowIdxOfPoint = _psRowIdxOfPoint;
+window._psApplyRowMaskSet = _psApplyRowMaskSet;
+window._psFindEnclosedPoints = _psFindEnclosedPoints;
+window._psFindGhostAtPixel = _psFindGhostAtPixel;
+window._psComputeGhostPoints = _psComputeGhostPoints;
+window._psUpdateMaskHud = psUpdateMaskHud;
+window._psHideSelBar = psHideSelBar;
+window.__libsReady && window.__libsReady.then(ok => {
+  if(!ok || !window.Chart) return;
+  Chart.register({
+    id: 'psMaskOverlay',
+    afterDatasetsDraw(c){
+      if(!c || !c.canvas || c.canvas.id !== 'mainChart' || window._psSkipSelectionHandles) return;
+      if(window._psShowMaskedGhost === false) return;
+      const ghosts = _psComputeGhostPoints(c);
+      if(!ghosts.length) return;
+      const ctx = c.ctx, ca = c.chartArea;
+      ctx.save();
+      ctx.beginPath(); ctx.rect(ca.left, ca.top, ca.right - ca.left, ca.bottom - ca.top); ctx.clip();
+      const dark = window._psEffectiveDark ? window._psEffectiveDark() : (document.body.getAttribute('data-theme') === 'dark');
+      ctx.strokeStyle = dark ? 'rgba(248,113,113,0.88)' : 'rgba(185,28,28,0.78)';
+      ctx.fillStyle = dark ? 'rgba(248,113,113,0.16)' : 'rgba(220,38,38,0.12)';
+      ctx.lineWidth = 1.6;
+      for(const g of ghosts){
+        ctx.beginPath(); ctx.arc(g.px, g.py, 5.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(g.px - 3.6, g.py - 3.6); ctx.lineTo(g.px + 3.6, g.py + 3.6);
+        ctx.moveTo(g.px + 3.6, g.py - 3.6); ctx.lineTo(g.px - 3.6, g.py + 3.6); ctx.stroke();
+      }
+      ctx.restore();
+    }
+  });
+});
 function numeric(arr){ return arr.map(v=>parseFloat(v)).filter(v=>!isNaN(v)); }
 function mean(a){ return a.reduce((s,v)=>s+v,0)/a.length; }
 function stdev(a){ const m=mean(a); return Math.sqrt(a.reduce((s,v)=>s+(v-m)**2,0)/(a.length-1||1)); }
@@ -3585,9 +3826,19 @@ document.getElementById('resetZoomBtn').onclick = resetChartZoom;
     const p = relPos(e);
     const area = chart.chartArea;
     if(p.x<area.left || p.x>area.right || p.y<area.top || p.y>area.bottom) return;
+    if(window._psCursors && window._psCursors.hitTestHandle && window._psCursors.hitTestHandle(p.x, p.y)){
+      return; // Cursor handle drag takes priority over pan/zoom
+    }
+    if(window._psTool === 'maskpts' || window._psTool === 'selector'){
+      e.preventDefault(); e.stopPropagation();
+      marqueeState = { x0:p.x, y0:p.y, x1:p.x, y1:p.y, mode: window._psTool };
+      window._psMarqueeBox = marqueeState;
+      canvas.style.cursor = 'crosshair';
+      return;
+    }
     if(window._psTool === 'boxzoom' || e.shiftKey || e.altKey){
       e.preventDefault(); e.stopPropagation();
-      marqueeState = { x0:p.x, y0:p.y, x1:p.x, y1:p.y };
+      marqueeState = { x0:p.x, y0:p.y, x1:p.x, y1:p.y, mode:'boxzoom' };
       window._psMarqueeBox = marqueeState;
       canvas.style.cursor = 'crosshair';
       return;
@@ -3614,12 +3865,56 @@ document.getElementById('resetZoomBtn').onclick = resetChartZoom;
     if(marqueeState && chart){
       const m = marqueeState; marqueeState = null; window._psMarqueeBox = null;
       const dx = Math.abs(m.x1 - m.x0), dy = Math.abs(m.y1 - m.y0);
+      if(m.mode === 'maskpts'){
+        if(dx < 6 && dy < 6){
+          // Single-click toggle on nearest active point or ghost × marker
+          let bestVis = null;
+          chart.data.datasets.forEach((ds, dsIdx)=>{
+            if(!ds || !chart.isDatasetVisible(dsIdx) || ds._isDynamicFit || ds._psBand) return;
+            const meta = chart.getDatasetMeta(dsIdx);
+            (meta && meta.data || []).forEach((el, ptIdx)=>{
+              if(!el || el.skip || !isFinite(el.x) || !isFinite(el.y)) return;
+              const d = Math.hypot(el.x - m.x0, el.y - m.y0);
+              if(d <= 14 && (!bestVis || d < bestVis.d)) bestVis = { d, rowIdx: _psRowIdxOfPoint(chart, dsIdx, ptIdx) };
+            });
+          });
+          const bestGh = _psFindGhostAtPixel(chart, m.x0, m.y0, 14);
+          if(bestGh && (!bestVis || bestGh.d <= bestVis.d)){
+            _psApplyRowMaskSet([bestGh.r], 'unmask', 'row #' + (bestGh.r + 1));
+          } else if(bestVis && bestVis.rowIdx >= 0){
+            _psApplyRowMaskSet([bestVis.rowIdx], 'mask', 'row #' + (bestVis.rowIdx + 1));
+          } else {
+            setStatus('Click a point or drag a box around points to mask/unmask them.');
+            chart.draw();
+          }
+        } else {
+          const enc = _psFindEnclosedPoints(chart, m.x0, m.y0, m.x1, m.y1);
+          if(enc.rows.size) _psApplyRowMaskSet(enc.rows, 'mask', 'dragged region');
+          else if(enc.ghostRows.size) _psApplyRowMaskSet(enc.ghostRows, 'unmask', 'masked ghosts in box');
+          else { setStatus('No points inside dragged mask box.'); chart.draw(); }
+        }
+        canvas.style.cursor = 'crosshair';
+        return;
+      }
+      if(m.mode === 'selector' && (dx >= 6 || dy >= 6)){
+        window._psSelBox = { x0:m.x0, y0:m.y0, x1:m.x1, y1:m.y1, mode:'selector' };
+        const enc = _psFindEnclosedPoints(chart, m.x0, m.y0, m.x1, m.y1);
+        psShowSelBar(enc, m);
+        chart.draw();
+        setStatus(`Selected ${enc.rows.size} active row(s)${enc.ghostRows.size ? `, ${enc.ghostRows.size} masked` : ''} — use the bar on the graph to Mask, Unmask, Zoom or Copy.`);
+        canvas.style.cursor = 'crosshair';
+        return;
+      } else if(m.mode === 'selector'){
+        window._psSelBox = null; psHideSelBar(); chart.draw();
+        canvas.style.cursor = 'crosshair';
+        return;
+      }
       if(!psApplyBoxZoomRect(m.x0, m.y0, m.x1, m.y1) && window._psTool === 'boxzoom' && dx < 6 && dy < 6){
         if(zoomAtPoint(m.x0, m.y0, 0.7, true)) chart.update('none');
       } else {
         chart.draw();
       }
-      canvas.style.cursor = window._psTool === 'boxzoom' ? 'crosshair' : '';
+      canvas.style.cursor = (window._psTool === 'boxzoom' || window._psTool === 'maskpts' || window._psTool === 'selector') ? 'crosshair' : '';
       return;
     }
     if(panState){ panState=null; canvas.style.cursor=''; }
@@ -4772,13 +5067,13 @@ function plotGraph(){
       const yv = parseFloat(columns[ci].values[r]);
       const ev = parseFloat(columns[errCi].values[r]);
       if(isNaN(xv) || isNaN(yv)) continue;
-      pts.push({x:xv, y:yv, err: isNaN(ev) ? 0 : Math.abs(ev)});
+      pts.push({x:xv, y:yv, _r:r, err: isNaN(ev) ? 0 : Math.abs(ev)});
     }
     if(!pts.length){ setStatus('No numeric X/Y data to plot.'); return; }
     chart = new Chart(ctx, {
       type:'scatter',
       data:{ datasets:[{
-        label: columns[ci].name+' ± '+columns[errCi].name,
+        label: columns[ci].name+' ± '+columns[errCi].name, _ci: ci, _xci: xCi,
         data: pts, backgroundColor: colors[0], borderColor: colors[0],
         pointRadius:psPointSize(4), showLine:false, _errorBars:true
       }] },
@@ -4801,12 +5096,12 @@ function plotGraph(){
         if(isNaN(xv)||isNaN(yv)) continue;
         const cat = catCol.values[r]===undefined || catCol.values[r]==='' ? '(blank)' : String(catCol.values[r]);
         if(!groups[cat]) groups[cat] = [];
-        groups[cat].push({x:xv, y:yv});
+        groups[cat].push({x:xv, y:yv, _r:r});
       }
       const colors = currentColors();
       const catNames = Object.keys(groups);
       datasets = catNames.map((cat,i)=>({
-        type:'scatter', label: cat, data: groups[cat],
+        type:'scatter', label: cat, _ci: yCi, _xci: xCi, data: groups[cat],
         backgroundColor: colors[i%colors.length], borderColor: colors[i%colors.length],
         showLine:false, pointRadius:psPointSize(4)
       }));
@@ -4864,6 +5159,7 @@ function plotGraph(){
     }
     chart = new Chart(ctx, config);
     chart._psEb = ebOn ? eb : null;
+    try{ if(typeof psUpdateMaskHud === 'function') psUpdateMaskHud(); }catch(_){}
     if(eb.mode!=='none' && !ebOn) setStatus('Error bars are not available for this chart type / colour-by grouping.');
   }
 }
@@ -6065,14 +6361,21 @@ document.getElementById('reset3dView').onclick = ()=>{ getMini3D().resetView(); 
 
 document.getElementById('addTrendBtn').onclick = ()=>{
   if(!chart){ setStatus('Plot a graph first'); return; }
-  const xCi = +document.getElementById('xColSelect').value;
   const yCis = getSelectedYCols();
   const ci = yCis[0]; if(ci===undefined) return;
-  const xs = numeric(columns[xCi].values), ys = numeric(columns[ci].values);
+  const xCi = getXColForY(ci);
+  const xs=[], ys=[];
+  for(let r=0; r<numRows; r++){
+    if(_psRowMasked(r)) continue;
+    const xv=parseFloat(columns[xCi]&&columns[xCi].values[r]), yv=parseFloat(columns[ci]&&columns[ci].values[r]);
+    if(!isNaN(xv)&&!isNaN(yv)){ xs.push(xv); ys.push(yv); }
+  }
+  if(xs.length<2){ setStatus('Need at least 2 unmasked numeric points for trendline.'); return; }
   const fit = linreg(xs,ys);
   const trendData = xs.map(x=>({x, y: fit.a*x+fit.b}));
-  chart.data.datasets.push({type:'line', label:`Trend: y=${fit.a.toFixed(3)}x+${fit.b.toFixed(3)}`, data:trendData, borderColor:'#888', borderDash:[6,4], pointRadius:0, fill:false});
-  chart.update();
+  chart.data.datasets.push({type:'line', label:`Trend: y=${fit.a.toFixed(3)}x+${fit.b.toFixed(3)}`, data:trendData, borderColor:'#888', borderDash:[6,4], pointRadius:0, fill:false, _isTrend:true});
+  if(chart.stop) chart.stop();
+  chart.update('none');
 };
 
 document.getElementById('addHLineBtn').onclick = ()=>{
@@ -11265,19 +11568,29 @@ window.__psIcons=(function(){
   const fmt4 = v=>+Number(v).toPrecision(4);
   const esc  = s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
   const cv   = document.getElementById('mainChart');
-  const TOOL_TITLE = {reader:'Data Reader', hline:'Line', text:'Text', pan:'Pan', ruler:'Ruler', stamp:'Mark', boxzoom:'Box Zoom'};
+  const TOOL_TITLE = {reader:'Data Reader', hline:'Line', text:'Text', pan:'Pan', ruler:'Ruler', stamp:'Mark', boxzoom:'Box Zoom', maskpts:'Mask Points on Graph', selector:'Data Selector', screen:'Screen Reader'};
   window._psTool = null;
 
   /* highlight the armed tool in the left column (falls back to the Pointer) */
   function setTool(name){
     window._psTool = name || null;
+    if(name !== 'selector') psHideSelBar();
     const bzb = document.getElementById('boxZoomBtn');
     if(bzb) bzb.classList.toggle('on', name === 'boxzoom');
+    const qmb = document.getElementById('psQuickMaskBtn');
+    if(qmb) qmb.classList.toggle('on', name === 'maskpts');
     const col = document.getElementById('oTools'); if(!col) return;
     col.querySelectorAll('.oi-b.on').forEach(x=>x.classList.remove('on'));
     const t = name && col.querySelector('.oi-b[title="'+TOOL_TITLE[name]+'"]');
     const fb = t || col.querySelector('.oi-b'); if(fb) fb.classList.add('on');
+    if(cv) cv.style.cursor = (name === 'pan') ? 'grab' : (name ? 'crosshair' : '');
   }
+  H.maskpts = function(){
+    if(window._psTool==='maskpts'){ setTool(null); psUpdateMaskHud(); return setStatus('On-graph Mask tool off.'); }
+    switchView('graph'); if(!chart) plotGraph();
+    setTool('maskpts'); psUpdateMaskHud();
+    setStatus('Mask Points: click a point (or ghost ×) to mask/unmask, or drag a rectangle over points.');
+  };
   H.boxzoom = function(){
     if(window._psTool==='boxzoom'){ setTool(null); if(cv) cv.style.cursor=''; return setStatus('Box Zoom tool off.'); }
     switchView('graph'); if(!chart) plotGraph();
@@ -11394,7 +11707,7 @@ window.__psIcons=(function(){
   const readerPlugin = {
     id:'psReader',
     afterDatasetsDraw(c){
-      if(c.canvas.id!=='mainChart' || !readerPt || !c.scales.x || !c.scales.y || !c.chartArea) return;
+      if(c.canvas.id!=='mainChart' || !readerPt || window._psSkipSelectionHandles || (window._psCursors && window._psCursors.isOpen && window._psCursors.isOpen()) || !c.scales.x || !c.scales.y || !c.chartArea) return;
       const meta=c.getDatasetMeta(readerPt.ds), el=meta && meta.data && meta.data[readerPt.i]; if(!el) return;
       const {left,right,top,bottom}=c.chartArea, ctx=c.ctx, x=el.x, y=el.y;
       ctx.save();
@@ -11410,6 +11723,10 @@ window.__psIcons=(function(){
   };
   if(window.Chart) Chart.register(readerPlugin);
   H.reader = function(){
+    if(window._psCursors && typeof window._psCursors.toggle === 'function'){
+      window._psCursors.open({ mode:'snap', toggleIfOpen:true });
+      return;
+    }
     if(window._psTool==='reader'){ readerPt=null; if(chart) chart.draw(); setTool(null); return setStatus('Data Reader off.'); }
     switchView('graph'); if(!chart) plotGraph();
     setTool('reader'); setStatus('Data Reader: click or tap near a point on the graph to read its X and Y.');
@@ -11420,7 +11737,7 @@ window.__psIcons=(function(){
     const tool = window._psTool; if(!tool || !chart) return;
     const pos = Chart.helpers.getRelativePosition(e, chart), ca = chart.chartArea;
     if(!ca || pos.x<ca.left || pos.x>ca.right || pos.y<ca.top || pos.y>ca.bottom) return;
-    if(tool==='reader'){
+    if(tool==='reader' && !(window._psCursors && window._psCursors.isOpen && window._psCursors.isOpen())){
       const els = chart.getElementsAtEventForMode(e,'nearest',{intersect:false},true);
       if(!els.length) return setStatus('Data Reader: no data point near there.');
       const ds=els[0].datasetIndex, i=els[0].index, d=chart.data.datasets[ds];
@@ -11554,7 +11871,7 @@ window.__psIcons=(function(){
   Chart.register({
     id:'psRuler',
     afterDatasetsDraw(c){
-      if(c.canvas.id!=='mainChart' || !ruler || !c.scales.x || !c.scales.y) return;
+      if(c.canvas.id!=='mainChart' || !ruler || window._psSkipSelectionHandles || (window._psCursors && window._psCursors.isOpen && window._psCursors.isOpen()) || !c.scales.x || !c.scales.y) return;
       const xs=c.scales.x, ys=c.scales.y, ctx=c.ctx;
       const ax=xs.getPixelForValue(ruler.a.x), ay=ys.getPixelForValue(ruler.a.y);
       ctx.save(); ctx.strokeStyle='#8a6a00'; ctx.fillStyle='#8a6a00'; ctx.lineWidth=1.5;
@@ -11573,6 +11890,11 @@ window.__psIcons=(function(){
     }
   });
   H.ruler = function(){
+    if(window._psCursors && typeof window._psCursors.open === 'function'){
+      window._psCursors.open({ mode:'ruler', clearPins:true });
+      setTool('ruler');
+      return;
+    }
     switchView('graph'); if(!chart) plotGraph();
     ruler = null; if(chart) chart.draw();
     setTool('ruler'); setStatus('Ruler: click the first point, then the second point on the graph.');
@@ -11656,7 +11978,7 @@ window.__psIcons=(function(){
   const H = window.__psIcons, cv = document.getElementById('mainChart');
   const f4 = v=>+Number(v).toPrecision(4);
   const esc = s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-  const NAMES = {arrow:'Arrow', rect:'Rectangle', ellipse:'Ellipse', roi:'Region of Interest', selector:'Data Selector'};
+  const NAMES = {arrow:'Arrow', rect:'Rectangle', ellipse:'Ellipse', roi:'Region of Interest'};
   const COLORS = {arrow:'#a4372f', rect:'#3366cc', ellipse:'#c0592b'};
   let pend = null, ov = null;   // pending first click / on-screen ROI or selector overlay (data coordinates)
 
@@ -11699,8 +12021,14 @@ window.__psIcons=(function(){
     setStatus(NAMES[name]+': click the first '+(name==='selector'?'X position':'corner')+' on the graph, then the second. Pointer turns it off.');
   }
   Object.keys(NAMES).forEach(k=>{ H[k]=()=>arm(k); });
+  H.selector = ()=>{
+    if(window._psTool==='selector'){ psHideSelBar(); window._psSetTool(null); return setStatus('Data Selector off.'); }
+    switchView('graph'); if(!chart) plotGraph();
+    pend=null; window._psSetTool('selector');
+    setStatus('Data Selector: drag a rectangle around points to Mask, Unmask, Zoom or Copy.');
+  };
   const prevPointer = H.pointer;
-  H.pointer = function(){ prevPointer(); pend=null; ov=null; if(chart) chart.draw(); };
+  H.pointer = function(){ prevPointer(); pend=null; ov=null; psHideSelBar(); if(chart) chart.draw(); };
 
   /* collect the visible data points that satisfy test(parsedPoint) */
   function collect(test){
@@ -11902,6 +12230,12 @@ window.__psIcons=(function(){
     return {x:f4(xs.getValueForPixel(p.x)), y:f4(ys.getValueForPixel(p.y))};
   }
   H.screen = function(){
+    if(window._psCursors && typeof window._psCursors.open === 'function'){
+      if(window._psTool==='screen' && window._psCursors.isOpen()){ window._psCursors.close(); if(window._psSetTool) window._psSetTool(null); return; }
+      window._psCursors.open({ mode:'free' });
+      if(window._psSetTool) window._psSetTool('screen');
+      return;
+    }
     switchView('graph'); if(!chart) plotGraph();
     window._psTool='screen'; setStatus('Screen Reader: move over the graph to read X / Y; click to copy. Pointer turns it off.');
   };
@@ -12398,7 +12732,7 @@ function psAddStatBox(text, opts){
   const id = 'a' + Date.now();
   const ann = {
     id, type:'text', x, y, text: String(text || 'Note'),
-    color: o.color || '#1c2530', box: true, bold: !!o.bold,
+    color: o.color || undefined, box: true, bold: !!o.bold,
     fontSize: o.fontSize || 11.5, bg: o.bg || undefined, borderColor: o.borderColor || undefined
   };
   graphAnnotations.push(ann);
@@ -12748,6 +13082,7 @@ try{
   Object.defineProperty(window,'numRows',{configurable:true,get:()=>numRows,set:v=>{numRows=v;}});
   Object.defineProperty(window,'chart',{configurable:true,get:()=>chart,set:v=>{chart=v;}});
   Object.defineProperty(window,'annotationsPlugin',{configurable:true,get:()=>annotationsPlugin,set:v=>{annotationsPlugin=v;}});
+  Object.defineProperty(window,'graphAnnotations',{configurable:true,get:()=>graphAnnotations,set:v=>{graphAnnotations=Array.isArray(v)?v:[];}});
   Object.defineProperty(window,'selAnchor',{configurable:true,get:()=>selAnchor,set:v=>{selAnchor=v;}});
   Object.defineProperty(window,'selFocus',{configurable:true,get:()=>selFocus,set:v=>{selFocus=v;}});
   Object.defineProperty(window,'sheetRowHeight',{configurable:true,get:()=>sheetRowHeight,set:v=>{sheetRowHeight=v;}});
