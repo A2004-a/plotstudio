@@ -59,9 +59,16 @@
  },{max:40,byval:false,ramp:'viridis',pct:true},[{k:'max',l:'Maximum tiles (largest first)',t:'num'},{k:'byval',l:'Colour by value instead of by category',t:'chk'},{k:'ramp',l:'Colour ramp (when colouring by value)',t:'sel',o:['viridis','magma','heat','blues']},{k:'pct',l:'Show % of total in tiles',t:'chk'}]);
 })();
 ;
+/* Shared non-blocking PlotKit notification & inline validation helpers */
+(function(){
+  if(window._pkUi) return;
+  function notify(t,m){ try{ window.setStatus&&window.setStatus(m); }catch(_){} if(typeof window.showNotice==='function') window.showNotice(t,m); else if(window.PS80&&PS80.dialog) PS80.dialog(t,'<p style="margin:4px 0">'+String(m).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))+'</p>',[['OK',null]]); }
+  function err(b,m){ let e=b&&b.querySelector('.pk-err-box'); if(!e&&b){ e=document.createElement('div'); e.className='pk-err-box'; e.style.cssText='margin-top:8px;padding:6px 9px;border-radius:4px;border:1px solid rgba(220,38,38,0.55);border-left:3px solid #dc2626;background:rgba(220,38,38,0.12);color:inherit;font-size:12px;'; b.appendChild(e); } if(e){ e.textContent=m; e.style.display='block'; } try{ window.setStatus&&window.setStatus(m); }catch(_){} }
+  window._pkUi={notify,err};
+})();
 /* ===== step 73: Sankey diagram — flows between categories from three worksheet columns (Source, Target, Value); automatic column layout, link ordering to reduce crossings, SVG / PNG export ===== */
 (function(){
-  if(window.__ps73) return; window.__ps73=true;
+  if(window.__pk73) return; window.__pk73=true;
   const esc=s=>String(s).replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));
   const PAL=['#4e79a7','#f28e2b','#e15759','#76b7b2','#59a14f','#edc948','#b07aa1','#ff9da7','#9c755f','#bab0ac'];
   /* links: [{s:'A',t:'B',v:3}] -> layout {nodes,links,w,h}. Cycles are broken by dropping back-edges; duplicate pairs are summed. */
@@ -111,9 +118,12 @@
   }
   window.psSankey={layout,svg};
   function download(name,blob){ const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },500); }
+  // Uses shared window._pkUi helpers defined above
+
+
   function open(){
-    const PS=window.PS80, cols=window.columns||[], setS=m=>{ try{ window.setStatus?window.setStatus(m):0; }catch(e){} };
-    if(!PS||!PS.dialog) return; if(cols.length<3){ setS('Sankey needs three columns: Source, Target and Value.'); alert('Sankey needs a worksheet with three columns: Source, Target and Value.'); return; }
+    const PS=window.PS80, cols=window.columns||[];
+    if(!PS||!PS.dialog) return; if(cols.length<3){ window._pkUi.notify('Sankey Diagram','Sankey needs a worksheet with three columns: Source, Target and Value.'); return; }
     const opts=sel=>cols.map((c,i)=>'<option value="'+i+'"'+(i===sel?' selected':'')+'>'+esc(c.name||('Col '+(i+1)))+'</option>').join('');
     PS.dialog('Sankey Diagram',
       '<label>Source column (from)<br><select id="sk73s" style="width:100%">'+opts(0)+'</select></label><br><br>'+
@@ -125,13 +135,13 @@
         const q=s=>b.querySelector(s), si=+q('#sk73s').value, ti=+q('#sk73t').value, vi=+q('#sk73v').value, rows=[], n=window.numRows||0;
         for(let i=0;i<n;i++){ const s=String(cols[si].values[i]==null?'':cols[si].values[i]).trim(), t=String(cols[ti].values[i]==null?'':cols[ti].values[i]).trim(); const raw=String(cols[vi].values[i]==null?'':cols[vi].values[i]).trim(); const v=Number(raw.replace(/,/g,'')); rows.push({s,t,v}); }
         const L=layout(rows);
-        if(!L.links.length){ alert('No valid flows found. Check that Value holds positive numbers and Source/Target are filled.'); return false; }
+        if(!L.links.length){ window._pkUi.err(b,'No valid flows found. Check that Value holds positive numbers and Source/Target are filled.'); return false; }
         const maxCol=Math.max(...Array.from({length:L.ncol},(_,c)=>L.nodes.filter(x=>x.depth===c).length));
         const L2=layout(rows,{h:Math.max(320,Math.min(1000,maxCol*34+60))}); const S=svg(L2,{title:q('#sk73T').value});
         PS.dialog('Sankey — '+L2.nodes.length+' nodes, '+L2.links.length+' flows'+(L2.dropped?' ('+L2.dropped+' circular flow(s) skipped)':''),
           '<div style="overflow:auto;max-height:60vh;background:#fff;border:1px solid #ccc">'+S+'</div>',
           [['Download SVG',()=>{ download('sankey.svg',new Blob([S],{type:'image/svg+xml'})); return false; }],
-           ['Download PNG',()=>{ try{ const img=new Image(), sc=2; img.onload=()=>{ const c=document.createElement('canvas'); c.width=L2.w*sc; c.height=L2.h*sc; const g=c.getContext('2d'); g.fillStyle='#fff'; g.fillRect(0,0,c.width,c.height); g.drawImage(img,0,0,c.width,c.height); c.toBlob(bl=>download('sankey.png',bl)); }; img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(S); }catch(e){ alert('PNG export failed — use Download SVG.'); } return false; }],
+           ['Download PNG',()=>{ try{ const img=new Image(), sc=2; img.onload=()=>{ const c=document.createElement('canvas'); c.width=L2.w*sc; c.height=L2.h*sc; const g=c.getContext('2d'); g.fillStyle='#fff'; g.fillRect(0,0,c.width,c.height); g.drawImage(img,0,0,c.width,c.height); c.toBlob(bl=>download('sankey.png',bl)); }; img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(S); }catch(e){ window._pkUi.notify('PNG Export','PNG export failed — use Download SVG.'); } return false; }],
            ['Close',null]]);
         return false; }],['Cancel',null]]);
   }
@@ -140,7 +150,7 @@
 ;
 /* ===== step 74: Chord diagram — relationships between categories from Source / Target / Value columns; ring segments sized by total flow, ribbons coloured by source; SVG / PNG export ===== */
 (function(){
-  if(window.__ps74) return; window.__ps74=true;
+  if(window.__pk74) return; window.__pk74=true;
   const esc=s=>String(s).replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));
   const PAL=['#4e79a7','#f28e2b','#e15759','#76b7b2','#59a14f','#edc948','#b07aa1','#ff9da7','#9c755f','#bab0ac'];
   const TAU=Math.PI*2;
@@ -177,7 +187,7 @@
   function download(name,blob){ const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },500); }
   function open(){
     const PS=window.PS80, cols=window.columns||[];
-    if(!PS||!PS.dialog) return; if(cols.length<3){ alert('Chord diagram needs a worksheet with three columns: Source, Target and Value.'); return; }
+    if(!PS||!PS.dialog) return; if(cols.length<3){ (window._pkUi?window._pkUi.notify:console.warn)('Chord Diagram','Chord diagram needs a worksheet with three columns: Source, Target and Value.'); return; }
     const opts=sel=>cols.map((c,i)=>'<option value="'+i+'"'+(i===sel?' selected':'')+'>'+esc(c.name||('Col '+(i+1)))+'</option>').join('');
     PS.dialog('Chord Diagram',
       '<label>Source column (from)<br><select id="ch74s" style="width:100%">'+opts(0)+'</select></label><br><br>'+
@@ -188,11 +198,11 @@
       [['Draw',b=>{
         const q=s=>b.querySelector(s), si=+q('#ch74s').value, ti=+q('#ch74t').value, vi=+q('#ch74v').value, rows=[], n=window.numRows||0, cell=(c,i)=>String(c.values[i]==null?'':c.values[i]).trim();
         for(let i=0;i<n;i++) rows.push({s:cell(cols[si],i),t:cell(cols[ti],i),v:Number(cell(cols[vi],i).replace(/,/g,''))});
-        const L=layout(rows); if(!L.links.length){ alert('No valid relationships found. Check that Value holds positive numbers and Source/Target are filled.'); return false; }
+        const L=layout(rows); if(!L.links.length){ window._pkUi&&window._pkUi.err(b,'No valid relationships found. Check that Value holds positive numbers and Source/Target are filled.'); return false; }
         const S=svg(L,{title:q('#ch74T').value});
         PS.dialog('Chord — '+L.nodes.length+' groups, '+L.links.length+' ribbons','<div style="overflow:auto;max-height:60vh;background:#fff;border:1px solid #ccc">'+S+'</div>',
           [['Download SVG',()=>{ download('chord.svg',new Blob([S],{type:'image/svg+xml'})); return false; }],
-           ['Download PNG',()=>{ try{ const img=new Image(), sc=2; img.onload=()=>{ const c=document.createElement('canvas'); c.width=L.size*sc; c.height=L.size*sc; const g=c.getContext('2d'); g.fillStyle='#fff'; g.fillRect(0,0,c.width,c.height); g.drawImage(img,0,0,c.width,c.height); c.toBlob(bl=>download('chord.png',bl)); }; img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(S); }catch(e){ alert('PNG export failed — use Download SVG.'); } return false; }],
+           ['Download PNG',()=>{ try{ const img=new Image(), sc=2; img.onload=()=>{ const c=document.createElement('canvas'); c.width=L.size*sc; c.height=L.size*sc; const g=c.getContext('2d'); g.fillStyle='#fff'; g.fillRect(0,0,c.width,c.height); g.drawImage(img,0,0,c.width,c.height); c.toBlob(bl=>download('chord.png',bl)); }; img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(S); }catch(e){ window._pkUi&&window._pkUi.notify('PNG Export','PNG export failed — use Download SVG.'); } return false; }],
            ['Close',null]]);
         return false; }],['Cancel',null]]);
   }
@@ -201,7 +211,7 @@
 ;
 /* ===== step 75: Slope chart — compare two values (before / after) for many categories; lines coloured by increase / decrease, labels spread so they never overlap; SVG / PNG export ===== */
 (function(){
-  if(window.__ps75) return; window.__ps75=true;
+  if(window.__pk75) return; window.__pk75=true;
   const esc=s=>String(s).replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));
   const fmt=v=>{ const a=Math.abs(v); return (a!==0&&(a>=1e6||a<1e-3))?v.toExponential(2):String(Math.round(v*1e4)/1e4); };
   /* push label positions apart so neighbours are at least `min` apart, keep order, stay inside [lo,hi] */
@@ -246,7 +256,7 @@
   function download(name,blob){ const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },500); }
   function open(){
     const PS=window.PS80, cols=window.columns||[];
-    if(!PS||!PS.dialog) return; if(cols.length<3){ alert('Slope chart needs a worksheet with three columns: Label, Before value and After value.'); return; }
+    if(!PS||!PS.dialog) return; if(cols.length<3){ (window._pkUi?window._pkUi.notify:console.warn)('Slope Chart','Slope chart needs a worksheet with three columns: Label, Before value and After value.'); return; }
     const opts=sel=>cols.map((c,i)=>'<option value="'+i+'"'+(i===sel?' selected':'')+'>'+esc(c.name||('Col '+(i+1)))+'</option>').join('');
     PS.dialog('Slope Chart',
       '<label>Label column (categories)<br><select id="sl75n" style="width:100%">'+opts(0)+'</select></label><br><br>'+
@@ -258,11 +268,11 @@
         const q=s=>b.querySelector(s), ni=+q('#sl75n').value, ai=+q('#sl75a').value, bi=+q('#sl75b').value, n=window.numRows||0, rows=[];
         const cell=(c,i)=>String(c.values[i]==null?'':c.values[i]).trim(), num=(c,i)=>{ const t=cell(c,i); return t===''?NaN:Number(t.replace(/,/g,'')); };
         for(let i=0;i<n;i++) rows.push({name:cell(cols[ni],i),a:num(cols[ai],i),b:num(cols[bi],i)});
-        const L=layout(rows); if(!L.items.length){ alert('No valid rows. Each row needs a label and two numbers.'); return false; }
+        const L=layout(rows); if(!L.items.length){ window._pkUi&&window._pkUi.err(b,'No valid rows. Each row needs a label and two numbers.'); return false; }
         const S=svg(L,{title:q('#sl75T').value,left:cols[ai].name||'Before',right:cols[bi].name||'After'});
         PS.dialog('Slope chart — '+L.items.length+' categories','<div style="overflow:auto;max-height:60vh;background:#fff;border:1px solid #ccc">'+S+'</div>',
           [['Download SVG',()=>{ download('slope-chart.svg',new Blob([S],{type:'image/svg+xml'})); return false; }],
-           ['Download PNG',()=>{ try{ const img=new Image(), sc=2; img.onload=()=>{ const c=document.createElement('canvas'); c.width=L.w*sc; c.height=L.h*sc; const g=c.getContext('2d'); g.fillStyle='#fff'; g.fillRect(0,0,c.width,c.height); g.drawImage(img,0,0,c.width,c.height); c.toBlob(bl=>download('slope-chart.png',bl)); }; img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(S); }catch(e){ alert('PNG export failed — use Download SVG.'); } return false; }],
+           ['Download PNG',()=>{ try{ const img=new Image(), sc=2; img.onload=()=>{ const c=document.createElement('canvas'); c.width=L.w*sc; c.height=L.h*sc; const g=c.getContext('2d'); g.fillStyle='#fff'; g.fillRect(0,0,c.width,c.height); g.drawImage(img,0,0,c.width,c.height); c.toBlob(bl=>download('slope-chart.png',bl)); }; img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(S); }catch(e){ window._pkUi&&window._pkUi.notify('PNG Export','PNG export failed — use Download SVG.'); } return false; }],
            ['Close',null]]);
         return false; }],['Cancel',null]]);
   }
@@ -311,7 +321,7 @@
   function download(name,blob){ const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },500); }
   function open(){
     const PS=window.PS80, cols=window.columns||[];
-    if(!PS||!PS.dialog) return; if(cols.length<4){ alert('A vector field needs four columns: X, Y, U (x-component) and V (y-component).'); return; }
+    if(!PS||!PS.dialog) return; if(cols.length<4){ (window._pkUi?window._pkUi.notify:console.warn)('Vector Field','A vector field needs four columns: X, Y, U (x-component) and V (y-component).'); return; }
     const opts=sel=>cols.map((c,i)=>'<option value="'+i+'"'+(i===sel?' selected':'')+'>'+esc(c.name||('Col '+(i+1)))+'</option>').join('');
     PS.dialog('Vector Field (Quiver)',
       '<div style="display:flex;gap:8px"><label style="flex:1">X position<br><select id="qv76x" style="width:100%">'+opts(0)+'</select></label><label style="flex:1">Y position<br><select id="qv76y" style="width:100%">'+opts(1)+'</select></label></div><br>'+
@@ -325,11 +335,11 @@
         const num=(c,i)=>{ const t=String(c.values[i]==null?'':c.values[i]).trim(); return t===''?NaN:Number(t.replace(/,/g,'')); };
         for(let i=0;i<n;i++) rows.push({x:num(cols[ix],i),y:num(cols[iy],i),u:num(cols[iu],i),v:num(cols[iv],i)});
         let sc=parseFloat(q('#qv76s').value); if(!(sc>0)) sc=1;
-        const L=layout(rows,{scale:sc}); if(!L.arrows.length){ alert('No valid rows. Each row needs numeric X, Y, U and V.'); return false; }
+        const L=layout(rows,{scale:sc}); if(!L.arrows.length){ window._pkUi&&window._pkUi.err(b,'No valid rows. Each row needs numeric X, Y, U and V.'); return false; }
         const S=svg(L,{title:q('#qv76T').value,xl:cols[ix].name||'x',yl:cols[iy].name||'y',color:q('#qv76c').checked});
         PS.dialog('Vector field — '+L.arrows.length+' arrows','<div style="overflow:auto;max-height:60vh;background:#fff;border:1px solid #ccc">'+S+'</div>',
           [['Download SVG',()=>{ download('vector-field.svg',new Blob([S],{type:'image/svg+xml'})); return false; }],
-           ['Download PNG',()=>{ try{ const img=new Image(), k=2; img.onload=()=>{ const c=document.createElement('canvas'); c.width=L.w*k; c.height=L.h*k; const g=c.getContext('2d'); g.fillStyle='#fff'; g.fillRect(0,0,c.width,c.height); g.drawImage(img,0,0,c.width,c.height); c.toBlob(bl=>download('vector-field.png',bl)); }; img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(S); }catch(e){ alert('PNG export failed — use Download SVG.'); } return false; }],
+           ['Download PNG',()=>{ try{ const img=new Image(), k=2; img.onload=()=>{ const c=document.createElement('canvas'); c.width=L.w*k; c.height=L.h*k; const g=c.getContext('2d'); g.fillStyle='#fff'; g.fillRect(0,0,c.width,c.height); g.drawImage(img,0,0,c.width,c.height); c.toBlob(bl=>download('vector-field.png',bl)); }; img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(S); }catch(e){ window._pkUi&&window._pkUi.notify('PNG Export','PNG export failed — use Download SVG.'); } return false; }],
            ['Close',null]]);
         return false; }],['Cancel',null]]);
   }
@@ -388,7 +398,7 @@
   function download(name,blob){ const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },500); }
   function open(){
     const PS=window.PS80, cols=window.columns||[];
-    if(!PS||!PS.dialog) return; if(cols.length<3){ alert('A Bode plot needs three columns: Frequency plus Magnitude/Phase (or Real/Imaginary).'); return; }
+    if(!PS||!PS.dialog) return; if(cols.length<3){ (window._pkUi?window._pkUi.notify:console.warn)('Bode Plot','A Bode plot needs three columns: Frequency plus Magnitude/Phase (or Real/Imaginary).'); return; }
     const opts=sel=>cols.map((c,i)=>'<option value="'+i+'"'+(i===sel?' selected':'')+'>'+esc(c.name||('Col '+(i+1)))+'</option>').join('');
     PS.dialog('Bode Plot',
       '<label>Frequency column (must be > 0)<br><select id="bd77f" style="width:100%">'+opts(0)+'</select></label><br><br>'+
@@ -403,11 +413,11 @@
         const num=(c,i)=>{ const t=String(c.values[i]==null?'':c.values[i]).trim(); return t===''?NaN:Number(t.replace(/,/g,'')); };
         for(let i=0;i<n;i++) rows.push({f:num(cols[fi],i),a:num(cols[ai],i),b:num(cols[bi],i)});
         const L=layout(rows,{mode:q('#bd77m').value,unit:q('#bd77u').value,unwrap:q('#bd77w').checked});
-        if(!(L.n>=2)){ alert('Need at least 2 valid rows with frequency > 0 and numeric values.'); return false; }
+        if(!(L.n>=2)){ window._pkUi&&window._pkUi.err(b,'Need at least 2 valid rows with frequency > 0 and numeric values.'); return false; }
         const S=svg(L,{title:q('#bd77T').value});
         PS.dialog('Bode plot — '+L.n+' points','<div style="overflow:auto;max-height:60vh;background:#fff;border:1px solid #ccc">'+S+'</div>',
           [['Download SVG',()=>{ download('bode-plot.svg',new Blob([S],{type:'image/svg+xml'})); return false; }],
-           ['Download PNG',()=>{ try{ const img=new Image(), k=2; img.onload=()=>{ const c=document.createElement('canvas'); c.width=L.w*k; c.height=L.h*k; const g=c.getContext('2d'); g.fillStyle='#fff'; g.fillRect(0,0,c.width,c.height); g.drawImage(img,0,0,c.width,c.height); c.toBlob(bl=>download('bode-plot.png',bl)); }; img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(S); }catch(e){ alert('PNG export failed — use Download SVG.'); } return false; }],
+           ['Download PNG',()=>{ try{ const img=new Image(), k=2; img.onload=()=>{ const c=document.createElement('canvas'); c.width=L.w*k; c.height=L.h*k; const g=c.getContext('2d'); g.fillStyle='#fff'; g.fillRect(0,0,c.width,c.height); g.drawImage(img,0,0,c.width,c.height); c.toBlob(bl=>download('bode-plot.png',bl)); }; img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(S); }catch(e){ window._pkUi&&window._pkUi.notify('PNG Export','PNG export failed — use Download SVG.'); } return false; }],
            ['Close',null]]);
         return false; }],['Cancel',null]]);
   }
@@ -465,7 +475,7 @@
   function download(name,blob){ const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },500); }
   function open(){
     const PS=window.PS80, cols=window.columns||[];
-    if(!PS||!PS.dialog) return; if(cols.length<2){ alert('A Smith chart needs at least two columns, for example R and X, or Real and Imaginary.'); return; }
+    if(!PS||!PS.dialog) return; if(cols.length<2){ (window._pkUi?window._pkUi.notify:console.warn)('Smith Chart','A Smith chart needs at least two columns, for example R and X, or Real and Imaginary.'); return; }
     const opts=(sel,none)=>(none?'<option value="-1">(none)</option>':'')+cols.map((c,i)=>'<option value="'+i+'"'+(i===sel?' selected':'')+'>'+esc(c.name||('Col '+(i+1)))+'</option>').join('');
     PS.dialog('Smith Chart',
       '<label>Data format<br><select id="sm78m" style="width:100%"><option value="z">Impedance: R + jX (Ω)</option><option value="ri">Reflection coefficient: Real + Imaginary</option><option value="ma">Reflection coefficient: Magnitude + Angle (°)</option><option value="db">S11: Magnitude (dB) + Angle (°)</option></select></label><br><br>'+
@@ -477,12 +487,12 @@
         const q=s=>b.querySelector(s), ai=+q('#sm78a').value, bi=+q('#sm78b').value, fi=+q('#sm78f').value, mode=q('#sm78m').value, z0=parseFloat(q('#sm78z').value), n=window.numRows||0, rows=[];
         const num=(c,i)=>{ const t=String(c.values[i]==null?'':c.values[i]).trim(); return t===''?NaN:Number(t.replace(/,/g,'')); };
         for(let i=0;i<n;i++) rows.push({f:fi>=0?num(cols[fi],i):NaN,a:num(cols[ai],i),b:num(cols[bi],i)});
-        if(mode==='z'&&!(z0>0)){ alert('Reference Z0 must be a positive number (for example 50).'); return false; }
-        const L=layout(rows,{mode,z0}); if(!L.n){ alert('No valid rows. Each row needs two numeric values.'); return false; }
+        if(mode==='z'&&!(z0>0)){ window._pkUi&&window._pkUi.err(b,'Reference Z0 must be a positive number (for example 50).'); return false; }
+        const L=layout(rows,{mode,z0}); if(!L.n){ window._pkUi&&window._pkUi.err(b,'No valid rows. Each row needs two numeric values.'); return false; }
         const S=svg(L,{title:q('#sm78T').value,freqLabel:fi>=0?(cols[fi].name||'f'):'f'});
         PS.dialog('Smith chart — '+L.n+' points','<div style="overflow:auto;max-height:62vh;background:#fff;border:1px solid #ccc">'+S+'</div>',
           [['Download SVG',()=>{ download('smith-chart.svg',new Blob([S],{type:'image/svg+xml'})); return false; }],
-           ['Download PNG',()=>{ try{ const img=new Image(), k=2; img.onload=()=>{ const c=document.createElement('canvas'); c.width=L.size*k; c.height=L.size*k; const g=c.getContext('2d'); g.fillStyle='#fff'; g.fillRect(0,0,c.width,c.height); g.drawImage(img,0,0,c.width,c.height); c.toBlob(bl=>download('smith-chart.png',bl)); }; img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(S); }catch(e){ alert('PNG export failed — use Download SVG.'); } return false; }],
+           ['Download PNG',()=>{ try{ const img=new Image(), k=2; img.onload=()=>{ const c=document.createElement('canvas'); c.width=L.size*k; c.height=L.size*k; const g=c.getContext('2d'); g.fillStyle='#fff'; g.fillRect(0,0,c.width,c.height); g.drawImage(img,0,0,c.width,c.height); c.toBlob(bl=>download('smith-chart.png',bl)); }; img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(S); }catch(e){ window._pkUi&&window._pkUi.notify('PNG Export','PNG export failed — use Download SVG.'); } return false; }],
            ['Close',null]]);
         return false; }],['Cancel',null]]);
   }

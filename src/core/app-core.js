@@ -9706,13 +9706,63 @@ setStatus('Loaded sample dataset. Tip: paste tab-separated data straight into th
 // Offer to restore a prior autosaved session, if one exists.
 // Autosave is held back (window.__psRestorePending) until the person answers, so the freshly
 // loaded sample dataset can never overwrite the saved project while the dialog is open.
+function psHasProjectContent(obj){
+  if(!obj || typeof obj !== 'object') return false;
+  if(obj.notes && String(obj.notes).trim()) return true;
+  if(Array.isArray(obj.reports) && obj.reports.length > 0) return true;
+  if(obj.namedRanges && typeof obj.namedRanges === 'object' && Object.keys(obj.namedRanges).length > 0) return true;
+  if(Array.isArray(obj.graphs) && (obj.graphs.length > 1 || (obj.graphs[0] && Array.isArray(obj.graphs[0].annotations) && obj.graphs[0].annotations.length > 0))) return true;
+  const shs = Array.isArray(obj.sheets) ? obj.sheets : [];
+  if(shs.length > 1) return true;
+  for(const sh of shs){
+    if(!sh) continue;
+    if(sh.isMatrix) return true;
+    const cols = Array.isArray(sh.columns) ? sh.columns : [];
+    for(const c of cols){
+      if(!c) continue;
+      if(c.fx && String(c.fx).trim()) return true;
+      if(c.units && String(c.units).trim()) return true;
+      if(c.comments && String(c.comments).trim()) return true;
+      if(Array.isArray(c.values) && c.values.some(v => v !== '' && v !== null && v !== undefined && String(v).trim() !== '')) return true;
+    }
+  }
+  return false;
+}
+function psLoadSampleDataset(){
+  snapshotState();
+  window._psUserLoadedSample = true;
+  sampleData();
+  if(sheets[activeSheetIdx]){
+    sheets[activeSheetIdx].columns = columns;
+    sheets[activeSheetIdx].numRows = numRows;
+    delete sheets[activeSheetIdx].isMatrix;
+  }
+  const g = graphs[activeGraphIdx];
+  if(g){
+    g.title = 'Gaussian Peak & Time Series Sample';
+    const ct = document.getElementById('chartTitle');
+    if(ct) ct.value = g.title;
+  }
+  try{ if(typeof renderSheet==='function') renderSheet(); }catch(_){}
+  try{ if(typeof refreshColumnSelectors==='function') refreshColumnSelectors(); }catch(_){}
+  try{ if(window.PSX && typeof PSX.stats71==='function') PSX.stats71(); }catch(_){}
+  try{ if(typeof plotGraph==='function') plotGraph(); }catch(_){}
+  try{ if(typeof scheduleAutosave==='function') scheduleAutosave(); }catch(_){}
+  setStatus('Loaded built-in sample dataset (Time, Signal 1, Signal 2, Category).');
+}
+window.psHasProjectContent = psHasProjectContent;
+window.psLoadSampleDataset = psLoadSampleDataset;
+
 (async ()=>{
   const release = ()=>{ window.__psRestorePending = false; };
   try{
     const saved = await storeGet('autosave:project', false);
     if(!saved){ release(); return; }
-    // Nothing worth restoring if the saved project is identical to what is already on screen.
-    try{ if(saved === JSON.stringify(serializeProject())){ release(); return; } }catch(e){}
+    // Nothing worth restoring if the saved project has no real user content or matches current state.
+    try{
+      const parsedSaved = JSON.parse(saved);
+      if(!psHasProjectContent(parsedSaved) || saved === JSON.stringify(serializeProject())){ release(); return; }
+    }catch(e){ release(); return; }
     let when='a previous session', metaT=Date.now();
     try{ const m=JSON.parse(await storeGet('autosave:meta', false)); if(m&&m.t){ metaT=m.t; when=new Date(m.t).toLocaleString()+' ('+m.sheets+' sheet'+(m.sheets===1?'':'s')+', '+(m.bytes/1024).toFixed(0)+' KB)'; } }catch(e){}
     const cm = document.getElementById('confirmModal');
@@ -11997,23 +12047,35 @@ window.__psIcons=(function(){
     };
     if(s=by('0.5')){ s.innerHTML=''; for(let i=1;i<=30;i++){ const v=(i/10).toString(); s.add(new Option(v,v)); } s.add(new Option('Custom…','Custom…')); s.value='1'; s.dataset.cur='1'; }
     if(s) s.onchange=function(){ const s=this;
+      const applyLW=val=>{
+        s.dataset.cur=String(val);
+        const w=Math.min(3,Math.max(0.1,parseFloat(val)||1)); window._psLW=w;
+        const inp=document.getElementById('lineSizeSelect'); if(inp){ inp.min='0.1'; inp.step='0.1'; inp.max='20'; inp.value=String(w); }
+        if(!window._psLWreg){ window._psLWreg=true; Chart.register({id:'psLineWidth',beforeUpdate(c){
+          const lw=window._psLW; if(!lw||c.canvas.id!=='mainChart') return;
+          c.data.datasets.forEach(d=>{ if(/^(Trend|Fit|Custom fit)/.test(d.label||'')) return;
+            if(d.type==='bar'||(!d.type&&c.config.type==='bar')||c.config.type==='pie'||c.config.type==='doughnut') return;
+            d.borderWidth=lw; });
+        }}); }
+        if(!chart) return setStatus('Line width '+s.value+' (applies on next Plot).');
+        quick(); setStatus('Line width set to '+s.value+'.');
+      };
       if(s.value==='Custom…'){
-        const v=parseFloat(prompt('Line width (0.1 to 3):', s.dataset.cur||'1'));
-        if(!(v>=0.1)){ s.value=s.dataset.cur||'1'; return; }
-        const c=Math.min(3,Math.round(v*100)/100); let o=[...s.options].find(x=>parseFloat(x.value)===c);
-        if(!o){ o=new Option(String(c),String(c)); s.add(o,s.options[s.options.length-1]); } s.value=o.value;
+        const curVal=s.dataset.cur||'1';
+        s.value=curVal;
+        showPrompt('Custom Line Width','<label>Line width (0.1 to 3 px):<br><input class="num" id="psLwCustomInp" type="number" min="0.1" max="3" step="0.1" value="'+curVal+'" style="width:100%"></label>',()=>{
+          const el=document.getElementById('psLwCustomInp');
+          const v=parseFloat(el?el.value:'');
+          if(!(v>=0.1)) return setStatus('Line width must be >= 0.1.');
+          const c=Math.min(3,Math.round(v*100)/100);
+          let o=[...s.options].find(x=>parseFloat(x.value)===c);
+          if(!o){ o=new Option(String(c),String(c)); s.add(o,s.options[s.options.length-1]); }
+          s.value=o.value;
+          applyLW(s.value);
+        });
+        return;
       }
-      s.dataset.cur=s.value;
-      const w=Math.min(3,Math.max(0.1,parseFloat(s.value)||1)); window._psLW=w;
-      const inp=document.getElementById('lineSizeSelect'); if(inp){ inp.min='0.1'; inp.step='0.1'; inp.max='20'; inp.value=String(w); }
-      if(!window._psLWreg){ window._psLWreg=true; Chart.register({id:'psLineWidth',beforeUpdate(c){
-        const lw=window._psLW; if(!lw||c.canvas.id!=='mainChart') return;
-        c.data.datasets.forEach(d=>{ if(/^(Trend|Fit|Custom fit)/.test(d.label||'')) return;
-          if(d.type==='bar'||(!d.type&&c.config.type==='bar')||c.config.type==='pie'||c.config.type==='doughnut') return;
-          d.borderWidth=lw; });
-      }}); }
-      if(!chart) return setStatus('Line width '+s.value+' (applies on next Plot).');
-      quick(); setStatus('Line width set to '+s.value+'.');
+      applyLW(s.value);
     };
     const fontSel=by('Arial'), sizeSel=by('9');
     if(fontSel){ ['Verdana','Tahoma','Georgia','Trebuchet MS','Segoe UI','Roboto','Helvetica','Consolas','Comic Sans MS','Impact','Palatino Linotype','Cambria','Garamond','Lucida Console','Courier','monospace','serif','sans-serif'].forEach(f=>{ if(![...fontSel.options].some(o=>o.value===f)) fontSel.add(new Option(f,f)); }); }

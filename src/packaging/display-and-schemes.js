@@ -38,7 +38,10 @@
   q('pdBk').onclick=async()=>{const o={app:'PlotStudio',v:1,t:Date.now(),items:{}};for(const k of await storeList('',false)){const v=await storeGet(k);if(v!=null)o.items[k]=v;}
    const u=URL.createObjectURL(new Blob([JSON.stringify(o)],{type:'application/json'}));triggerDownload(u,'PlotStudio-backup-'+new Date().toISOString().slice(0,10)+'.json');setTimeout(()=>URL.revokeObjectURL(u),4000);render('Backup saved to your Downloads ('+Object.keys(o.items).length+' items).');};
   q('pdRs').onclick=()=>{const i=document.createElement('input');i.type='file';i.accept='.json,application/json';i.onchange=async()=>{const f=i.files[0];if(!f)return;try{const o=JSON.parse(await f.text());if(o.app!=='PlotStudio'||!o.items)throw new Error('not a PlotStudio backup');const ks=Object.keys(o.items);
-    if(!confirm('Restore '+ks.length+' items? Items with the same name on this device will be overwritten.'))return;for(const k of ks)await storeSet(k,o.items[k],false);render('Restored '+ks.length+' items — reloading…');say('Backup restored — reloading');setTimeout(()=>location.reload(),900);}catch(e){render('Could not restore: '+e.message);}};i.click();};
+    const applyRestore=async()=>{for(const k of ks)await storeSet(k,o.items[k],false);render('Restored '+ks.length+' items — reloading…');say('Backup restored — reloading');setTimeout(()=>location.reload(),900);};
+    if(typeof window.showConfirm==='function') window.showConfirm('Restore Backup','Restore '+ks.length+' items? Items with the same name on this device will be overwritten.',applyRestore);
+    else if(window.PS80&&PS80.dialog) PS80.dialog('Restore Backup','<p>Restore '+ks.length+' items? Items with the same name on this device will be overwritten.</p>',[['Restore',()=>{applyRestore();}],['Cancel',null]]);
+    else await applyRestore();}catch(e){render('Could not restore: '+e.message);}};i.click();};
  }
  const open=()=>{dlg.classList.add('on');render();};
  dlg.addEventListener('mousedown',e=>{if(e.target===dlg)dlg.classList.remove('on');});

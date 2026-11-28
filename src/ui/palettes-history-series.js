@@ -236,7 +236,7 @@
    }
    const l=longs().map(e=>e.textContent.trim());return l.length===4&&l[0]==='Time (s)'&&l[1]==='Signal 1'&&l[2]==='Signal 2'&&l[3]==='Category'&&document.querySelectorAll('#sheet td input[data-ci]').length>0&&[...document.querySelectorAll('#sheet td input[data-ci="0"]')].some(i=>i.value!=='');
  };
- function clearExample(){
+ function clearExample(userTriggered){
   if(Array.isArray(window.columns)&&columns.length){
     let yn=0;
     columns.forEach(c=>{
@@ -247,7 +247,7 @@
     try{ if(typeof psUpdateSheetStatsFooter==='function') psUpdateSheetStatsFooter(); }catch(_){}
     try{ if(typeof refreshColumnSelectors==='function') refreshColumnSelectors(); }catch(_){}
     try{ if(window.PSX&&typeof PSX.stats71==='function') PSX.stats71(); }catch(_){}
-    try{ if(typeof scheduleAutosave==='function') scheduleAutosave(); }catch(_){}
+    if(userTriggered){ try{ if(typeof scheduleAutosave==='function') scheduleAutosave(); }catch(_){} }
   } else {
     document.querySelectorAll('#sheet td input[data-ci]').forEach(i=>{if(i.value!==''){i.value='';i.dispatchEvent(new Event('change',{bubbles:true}));}});
     let yn=0;longs().forEach((e)=>{const th=e.closest('th');const nm=th&&th.querySelector('.oc-name');const t=nm?nm.textContent:'';const L=/\(X\)/i.test(t)?'X':/\(Y\)/i.test(t)?('Y'+(++yn)):'Label';e.textContent=L;});
@@ -259,10 +259,10 @@
     if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
     const sel=window.getSelection&&window.getSelection();if(sel)sel.removeAllRanges();
   }catch(x){}
-  const m=document.getElementById('statMsg'); if(m)m.textContent='Empty worksheet ready — paste, type or import your data.';
+  const m=document.getElementById('statMsg'); if(m)m.textContent='Empty worksheet ready — paste, type, import CSV, or click Load Sample Dataset.';
   const g=document.getElementById('psExBar'); if(g)g.remove();
  }
- function bar(){ if(isSample()) clearExample(); }
+ function bar(){ if(isSample() && !window._psUserLoadedSample) clearExample(false); }
  const tryBar=()=>{try{bar();}catch(e){}};
  setTimeout(tryBar,80);
  const host=document.getElementById('sheetWrap');

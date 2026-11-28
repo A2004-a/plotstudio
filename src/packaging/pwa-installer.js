@@ -958,9 +958,12 @@ self.addEventListener('fetch',e=>{const r=e.request;if(r.method!=='GET'||new URL
  if(!card) return;
  if(getComputedStyle(card).position==='static') card.style.position='relative';
  const ov=document.createElement('div'); ov.id='psNoData';
- ov.style.cssText='position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:6px;background:#fff;color:#444;z-index:30;text-align:center;font:14px var(--sans,sans-serif);padding:16px';
- ov.innerHTML='<div style="font-size:34px;opacity:.5">📈</div><b>No data to plot</b><div style="font-size:12px;opacity:.8;max-width:260px">The worksheet is empty. Type, paste or import data (File ▸ Import) and the graph will appear here.</div>';
+ ov.style.cssText='position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:8px;background:var(--panel,#fff);color:var(--ink,#222);z-index:30;text-align:center;font:14px var(--sans,sans-serif);padding:16px';
+ ov.innerHTML='<div style="font-size:34px;opacity:.55">📈</div><b>No data to plot</b><div style="font-size:12px;opacity:.8;max-width:290px">The worksheet is empty. Type, paste, import data, or load the built-in sample dataset.</div><div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:4px"><button type="button" class="btn primary" id="psNoDataSampleBtn">📊 Load Sample Dataset</button><button type="button" class="btn" id="psNoDataImportBtn">📄 Import CSV / .xlsx</button></div>';
  card.appendChild(ov);
+ const smpBtn=document.getElementById('psNoDataSampleBtn'), impBtn=document.getElementById('psNoDataImportBtn');
+ if(smpBtn) smpBtn.onclick=()=>{ if(typeof window.psLoadSampleDataset==='function') window.psLoadSampleDataset(); };
+ if(impBtn) impBtn.onclick=()=>{ const tb=document.getElementById('tbImport'); if(tb) tb.click(); };
  const hasData=()=>{ try{ return columns.some(c=>(c.values||[]).some(v=>v!==''&&v!=null&&String(v).trim()!=='')); }catch(e){ return true; } };
  let empty=null;
  function sync(){

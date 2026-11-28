@@ -89,10 +89,25 @@ try{(window.PSX||{}).bump&&PSX.bump('v125',203,'Install & update: version-aware 
  }
  function exportPdf(){
   try{
+   const ti=$('chartTitle'),title=((ti&&ti.value)||'').trim();
+   const name=((title||'graph').replace(/[\\/:*?"<>|]+/g,'_').trim()||'graph')+'.pdf';
+   const d=new Date(),ds=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+   if(window.PSExport && typeof window.PSExport.hasGraph==='function'){
+    if(!window.PSExport.hasGraph()){say('Plot a graph first, then export it as PDF.');return;}
+    const c2=window.PSExport.renderToCanvas({preset:'0',scale:'3',bg:'#ffffff',title:false},true);
+    const b64=c2.toDataURL('image/jpeg',0.95).split(',')[1];
+    const bin=atob(b64),jpeg=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)jpeg[i]=bin.charCodeAt(i);
+    const land=c2.width>=c2.height*0.9, pw=land?841.89:595.28, ph=land?595.28:841.89;
+    const pdf=buildPdf(jpeg,c2.width,c2.height,title,'PlotStudio - exported '+ds,pw,ph);
+    const blob=new Blob([pdf],{type:'application/pdf'});
+    if(typeof psSave==='function') psSave(blob,name);
+    else{ const u=URL.createObjectURL(blob); if(typeof triggerDownload==='function')triggerDownload(u,name); }
+    say('Exported graph as PDF ('+name+')');
+    return;
+   }
    const cv=$('mainChart');
    let ch=null; try{ch=window.Chart&&Chart.getChart?Chart.getChart(cv):null}catch(e){}
    if(!cv||!cv.width||!cv.height||(window.Chart&&Chart.getChart&&!ch)){say('Plot a graph first, then export it as PDF.');return;}
-   /* redraw at ~3x pixel density for a sharp page, then restore the on-screen size */
    let oldDpr=null,hi=false;
    if(ch&&ch.options){try{oldDpr=ch.options.devicePixelRatio;const cur=ch.currentDevicePixelRatio||window.devicePixelRatio||1;if(cur<3){ch.options.devicePixelRatio=3;ch.resize();ch.update('none');hi=true;}}catch(e){hi=false}}
    const c2=document.createElement('canvas');
@@ -105,11 +120,8 @@ try{(window.PSX||{}).bump&&PSX.bump('v125',203,'Install & update: version-aware 
    const b64=c2.toDataURL('image/jpeg',0.95).split(',')[1];
    const bin=atob(b64),jpeg=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)jpeg[i]=bin.charCodeAt(i);
    const land=c2.width>=c2.height*0.9, pw=land?841.89:595.28, ph=land?595.28:841.89;
-   const ti=$('chartTitle'),title=(ti&&ti.value)||'';
-   const d=new Date(),ds=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
    const pdf=buildPdf(jpeg,c2.width,c2.height,title,'PlotStudio - exported '+ds,pw,ph);
    const url=URL.createObjectURL(new Blob([pdf],{type:'application/pdf'}));
-   const name=((title||'graph').replace(/[\\/:*?"<>|]+/g,'_').trim()||'graph')+'.pdf';
    if(typeof triggerDownload==='function')triggerDownload(url,name);
    else{const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();}
    say('Exported graph as PDF ('+name+')');
