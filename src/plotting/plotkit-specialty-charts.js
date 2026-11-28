@@ -5,7 +5,7 @@
  K.ramp=(name,t)=>{const r=RAMPS[name]||RAMPS.viridis,x=Math.max(0,Math.min(.9999,t))*(r.length-1),i=Math.floor(x),f=x-i,h=c=>[1,3,5].map(k=>parseInt(c.slice(k,k+2),16)),a=h(r[i]),b=h(r[i+1]);return'rgb('+a.map((v,k)=>Math.round(v+(b[k]-v)*f)).join(',')+')'};
  K.rampNames=Object.keys(RAMPS);
  K.reg('hexbin','Hexbin Density (X vs Y)',function(){
-  const g=K.begin('hexbin'),S=K.S.hexbin,{xi,yis}=K.sel();if(!yis.length)return K.empty(g,'Hexbin needs an X column and one ticked Y column.');
+  const g=K.begin('hexbin'),S=K.S.hexbin,{xi,yis}=K.sel();if(!g.ctx)return;if(xi<0||!columns[xi]||!yis.length)return K.empty(g,'Hexbin needs an X column and one ticked Y column.');
   const xv=K.num(xi),yv=K.num(yis[0]),pts=[];for(let r=0;r<numRows;r++)if(isFinite(xv[r])&&isFinite(yv[r]))pts.push([xv[r],yv[r]]);if(pts.length<3)return K.empty(g,'Hexbin needs at least 3 numeric (X, Y) pairs.');
   const ex=K.ext(pts.map(p=>p[0]),.03),ey=K.ext(pts.map(p=>p[1]),.03),fr=K.frame(g,{xr:ex,yr:ey,xl:K.lab('xAxisLabelInput',K.name(xi)),yl:K.lab('yAxisLabelInput',K.name(yis[0])),title:'Hexbin density',mg:{right:70},noGrid:true});if(!fr)return;
   const nb=Math.max(4,Math.min(80,S.bins|0)),sz=fr.pw/(nb*1.7320508),cells=new Map();
@@ -24,7 +24,7 @@
 (function(){
  const K=window.PSK;if(!K||!K.ramp)return;const $=id=>document.getElementById(id);
  K.reg('parallel','Parallel Coordinates (multivariate rows)',function(){
-  const g=K.begin('parallel'),S=K.S.parallel,{xi,yis}=K.sel();let axes=(S.incx?[xi]:[]).concat(yis).filter((v,i,a)=>a.indexOf(v)===i);
+  const g=K.begin('parallel'),S=K.S.parallel,{xi,yis}=K.sel();if(!g.ctx)return;let axes=(S.incx&&xi>=0&&columns[xi]?[xi]:[]).concat(yis).filter((v,i,a)=>a.indexOf(v)===i);
   const nums=axes.map(K.num);axes=axes.filter((c,i)=>nums[i].filter(isFinite).length>1);const cols=axes.map(K.num);if(axes.length<2)return K.empty(g,'Parallel coordinates needs ≥2 numeric columns (tick Y columns; X is included by default).');
   const mm=cols.map(a=>{const e=K.ext(a,0);return e||[0,1]}),n=axes.length,labels=axes.map(K.name),fr=K.frame(g,{xr:[-.35,n-.65],yr:[0,1],xcats:labels,title:'Parallel coordinates',mg:{left:30,bottom:46},noGrid:true,yl:''});if(!fr)return;
   const ctx=g.ctx,cat=S.cat>=0&&columns[S.cat]?columns[S.cat].values.map(v=>String(v??'').trim()):null,keys=cat?[...new Set(cat.filter(Boolean))]:[],rows=[];
@@ -47,8 +47,9 @@
   while(rest.length){const side=Math.min(w,h);let row=[rest[0]],k=1;while(k<rest.length&&worst(row.concat(rest[k]),side)<=worst(row,side)){row.push(rest[k]);k++}
    const s=row.reduce((t,i)=>t+i.a,0);if(w>=h){const rw=s/h;let yy=y;row.forEach(i=>{const hh=i.a/rw;out.push({...i,x,y:yy,w:rw,h:hh});yy+=hh});x+=rw;w-=rw}else{const rh=s/w;let xx=x;row.forEach(i=>{const ww=i.a/rh;out.push({...i,x:xx,y,w:ww,h:rh});xx+=ww});y+=rh;h-=rh}rest=rest.slice(row.length)}return out}
  K.reg('treemap','Treemap (area = value)',function(){
-  const g=K.begin('treemap'),S=K.S.treemap,{xi,yis}=K.sel();if(!yis.length)return K.empty(g,'Treemap needs labels in the X column and one ticked Y column of positive sizes.');
-  const v=K.num(yis[0]),m=new Map();let bad=0;for(let r=0;r<numRows;r++){const l=String(columns[xi].values[r]??'').trim()||String(r+1);if(!(v[r]>0)){if(isFinite(v[r]))bad++;continue}m.set(l,(m.get(l)||0)+v[r])}
+  const g=K.begin('treemap'),S=K.S.treemap,{xi,yis}=K.sel();if(!g.ctx)return;if(!yis.length)return K.empty(g,'Treemap needs labels in the X column and one ticked Y column of positive sizes.');
+  const xVals=(xi>=0&&columns[xi]&&Array.isArray(columns[xi].values))?columns[xi].values:null;
+  const v=K.num(yis[0]),m=new Map();let bad=0;for(let r=0;r<numRows;r++){const l=(xVals?String(xVals[r]??'').trim():'')||String(r+1);if(!(v[r]>0)){if(isFinite(v[r]))bad++;continue}m.set(l,(m.get(l)||0)+v[r])}
   let items=[...m.entries()].map(([l,v])=>({l,v})).sort((a,b)=>b.v-a.v).slice(0,Math.max(3,S.max|0));if(items.length<2)return K.empty(g,'Treemap needs at least 2 positive values.');
   const total=items.reduce((s,i)=>s+i.v,0),mg=14,top=34,tiles=squarify(items,mg,top,g.W-2*mg,g.H-top-mg),ctx=g.ctx,mx=items[0].v,mn=items[items.length-1].v;
   ctx.fillStyle=g.ink;ctx.font='bold 13px sans-serif';ctx.textAlign='center';ctx.fillText('Treemap of '+K.name(yis[0])+' by '+K.name(xi),g.W/2,20);
