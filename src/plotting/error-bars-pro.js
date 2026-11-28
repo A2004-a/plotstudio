@@ -26,10 +26,11 @@
                                 if(p.ex2>0){ const b=X.getPixelForValue(p.x+p.ex2); if(isFinite(b)){ ctx.moveTo(x0,y0); ctx.lineTo(b,y0); capAt(b,y0,false); } } } });
       ctx.stroke(); ctx.setLineDash([]); dots.forEach(d=>{ ctx.beginPath(); ctx.arc(d[0],d[1],Math.max(2,(o.lw||1.5)+1),0,6.2832); ctx.fill(); }); });
     ctx.restore();
-    const lg=all.filter(o=>o.legend&&o.name); if(lg.length){ ctx.save(); ctx.font='12px Arial,sans-serif'; ctx.textBaseline='middle';
-      const w=__psMax(lg.map(o=>ctx.measureText('\u00b1 '+o.name).width))+40, x0=ca.left+8, y0=ca.top+8;
-      ctx.fillStyle='rgba(255,255,255,.88)'; ctx.fillRect(x0,y0,w,lg.length*18+8); ctx.strokeStyle='#bbb'; ctx.lineWidth=1; ctx.strokeRect(x0+.5,y0+.5,w,lg.length*18+8);
-      lg.forEach((o,i)=>{ const yy=y0+13+i*18; ctx.strokeStyle=o.color; ctx.lineWidth=o.lw||1.5; ctx.beginPath(); ctx.moveTo(x0+16,yy-6); ctx.lineTo(x0+16,yy+6); ctx.moveTo(x0+11,yy-6); ctx.lineTo(x0+21,yy-6); ctx.moveTo(x0+11,yy+6); ctx.lineTo(x0+21,yy+6); ctx.stroke(); ctx.fillStyle='#111'; ctx.fillText('\u00b1 '+o.name,x0+30,yy); }); ctx.restore(); }
+    const lg=all.filter(o=>o.legend&&o.name); if(lg.length){ const dark=document.body.getAttribute('data-theme')==='dark'; ctx.save(); ctx.font='12px Arial,sans-serif'; ctx.textBaseline='middle';
+      const w=__psMax(lg.map(o=>ctx.measureText('\u00b1 '+o.name).width))+40, x0=ca.left+8;
+      let y0=ca.top+8; const lr=c._psLegendBoxRect; if(lr && lr.x < x0 + w && lr.x + lr.w > x0 && lr.y < y0 + lg.length*18+8 && lr.y + lr.h > y0) y0 = Math.max(y0, lr.y + lr.h + 6);
+      ctx.fillStyle=dark?'rgba(26,32,42,.90)':'rgba(255,255,255,.90)'; ctx.fillRect(x0,y0,w,lg.length*18+8); ctx.strokeStyle=dark?'#475569':'#94a3b8'; ctx.lineWidth=1; ctx.strokeRect(x0+.5,y0+.5,w,lg.length*18+8);
+      lg.forEach((o,i)=>{ const yy=y0+13+i*18; ctx.strokeStyle=o.color; ctx.lineWidth=o.lw||1.5; ctx.beginPath(); ctx.moveTo(x0+16,yy-6); ctx.lineTo(x0+16,yy+6); ctx.moveTo(x0+11,yy-6); ctx.lineTo(x0+21,yy-6); ctx.moveTo(x0+11,yy+6); ctx.lineTo(x0+21,yy+6); ctx.stroke(); ctx.fillStyle=dark?'#e2e8f0':'#111827'; ctx.fillText('\u00b1 '+o.name,x0+30,yy); }); ctx.restore(); }
   }
   function install(){
     if(!window.Chart||install.done) return; install.done=true;
@@ -42,7 +43,7 @@
   if(window.Chart) install(); else if(window.__libsReady) window.__libsReady.then(install);
   /* ---- dialog ---- */
   function block(ax,label,on,colSel){
-    return '<fieldset style="border:1px solid #9fc4d6;padding:6px 8px;margin:0 0 8px"><legend style="font-weight:700">'+label+'</legend>'+
+    return '<fieldset style="border:1px solid var(--border,#64748b);padding:6px 8px;margin:0 0 8px"><legend style="font-weight:700">'+label+'</legend>'+
       '<label>Error = <select class="num" id="ep'+ax+'S"><option value="sd">Standard deviation (SD)</option><option value="sem">Standard error (SEM)</option><option value="ci">95% confidence interval</option><option value="const">Fixed value</option><option value="pct">Percent of value</option><option value="col"'+(on?' selected':'')+'>Column (± per row)</option></select></label><br>'+
       '<label>Show <select class="num" id="ep'+ax+'D"><option value="both">both sides (±)</option><option value="plus">plus (+) only</option><option value="minus">minus (−) only</option></select></label><br>'+
       '<label>Plus column <select class="num" id="ep'+ax+'C">'+colSel+'</select></label><br>'+
@@ -67,7 +68,7 @@
       '<label>X column<br><select class="num" style="width:100%" id="epX">'+H2.opts(xi,true).replace('value="'+xi+'"','value="'+xi+'" selected')+'</select></label><br><br>'+
       '<label>Draw <select class="num" id="epDir"><option value="y">Y error bars only</option><option value="x">X error bars only</option><option value="xy">Both X and Y</option></select></label><br><br>'+
       block('Y','Y errors (vertical)',false,n1)+block('X','X errors (horizontal)',false,n2)+
-      '<fieldset style="border:1px solid #9fc4d6;padding:6px 8px;margin:0 0 8px"><legend style="font-weight:700">Style</legend>'+
+      '<fieldset style="border:1px solid var(--border,#64748b);padding:6px 8px;margin:0 0 8px"><legend style="font-weight:700">Style</legend>'+
       '<label>Name <input class="num" id="epN" value="Error bars '+(sets().length+1)+'" style="width:140px"></label> <label><input type="checkbox" id="epL" checked> legend</label><br>'+
       '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:4px"><label>Color <input type="color" id="epK" value="'+PAL[sets().length%PAL.length]+'"></label>'+
       '<label>Cap <input type="number" class="num" id="epP" value="5" min="0" max="30" style="width:55px"></label><label>Width <input type="number" class="num" id="epW" value="1.5" min="0.5" max="8" step="0.5" style="width:55px"></label>'+
@@ -111,7 +112,7 @@
           if(s==='square') ctx.rect(q[0]-r,q[1]-r,2*r,2*r); else if(s==='triangle'){ ctx.moveTo(q[0],q[1]-r*1.2); ctx.lineTo(q[0]+r*1.1,q[1]+r*.9); ctx.lineTo(q[0]-r*1.1,q[1]+r*.9); ctx.closePath(); }
           else if(s==='diamond'){ ctx.moveTo(q[0],q[1]-r*1.3); ctx.lineTo(q[0]+r*1.3,q[1]); ctx.lineTo(q[0],q[1]+r*1.3); ctx.lineTo(q[0]-r*1.3,q[1]); ctx.closePath(); }
           else ctx.arc(q[0],q[1],r,0,6.2832);
-          ctx.fillStyle=o.mFill===false?'#fff':o.color; ctx.fill(); ctx.strokeStyle=o.color; ctx.lineWidth=1.2; ctx.stroke(); }); });
+          ctx.fillStyle=o.mFill===false?(document.body.getAttribute('data-theme')==='dark'?'#1e242c':'#fff'):o.color; ctx.fill(); ctx.strokeStyle=o.color; ctx.lineWidth=1.2; ctx.stroke(); }); });
       ctx.restore(); }}); }
   if(window.Chart) install(); else if(window.__libsReady) window.__libsReady.then(install);
   R.add('Replicate Error Bars (mean ± SD/SEM/CI)…',()=>{
@@ -120,7 +121,7 @@
     const checks=columns.map((c,i)=>i===xi?'':'<label style="display:block"><input type="checkbox" class="rpC" value="'+i+'"'+(c.type!=='X'?' checked':'')+'> '+esc(c.name+' — '+cname(c))+'</label>').join('');
     showPrompt('Replicate Error Bars',
       '<label>X column<br><select class="num" style="width:100%" id="rpX">'+H2.opts(xi,true).replace('value="'+xi+'"','value="'+xi+'" selected')+'</select></label><br><br>'+
-      '<b>Replicate (Y) columns</b> — each row is averaged across the ticked columns<div style="max-height:130px;overflow:auto;border:1px solid #9fc4d6;padding:4px 6px;margin:4px 0 8px">'+checks+'</div>'+
+      '<b>Replicate (Y) columns</b> — each row is averaged across the ticked columns<div style="max-height:130px;overflow:auto;border:1px solid var(--border,#64748b);padding:4px 6px;margin:4px 0 8px">'+checks+'</div>'+
       '<label>Error = <select class="num" id="rpE"><option value="sd">Standard deviation (SD)</option><option value="sem">Standard error (SEM)</option><option value="ci">95% confidence interval</option><option value="range">Range (min to max)</option></select></label> '+
       '<label>Show <select class="num" id="rpD"><option value="both">both sides</option><option value="plus">plus only</option><option value="minus">minus only</option></select></label><br><br>'+
       '<label><input type="checkbox" id="rpW" checked> Write Mean, Error and n columns to the worksheet</label><br>'+
@@ -169,7 +170,7 @@
     o.side=side; o.k=k; }
   function card(o,i){
     const pro=!!o.pro, mean=!!o.showMean;
-    return '<fieldset data-i="'+i+'" style="border:1px solid #9fc4d6;padding:6px 8px;margin:0 0 8px"><legend style="font-weight:700">'+(i+1)+'. '+kind(o)+' · '+o.pts.length+' pts</legend>'+
+    return '<fieldset data-i="'+i+'" style="border:1px solid var(--border,#64748b);padding:6px 8px;margin:0 0 8px"><legend style="font-weight:700">'+(i+1)+'. '+kind(o)+' · '+o.pts.length+' pts</legend>'+
       '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><label><input type="checkbox" data-f="show"'+(o.hidden?'':' checked')+'> show</label>'+
       '<input class="num" data-f="name" value="'+esc(o.name||'')+'" style="width:120px"><label><input type="checkbox" data-f="legend"'+(o.legend?' checked':'')+'> legend</label>'+
       '<input type="color" data-f="color" value="'+o.color+'"></div>'+
@@ -180,7 +181,7 @@
       '<label>Line <select class="num" data-f="dash"><option>solid</option><option>dashed</option><option>dotted</option></select></label></div>'+
       (pro?'<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:5px"><label>Side <select class="num" data-f="side"><option value="both">both (±)</option><option value="plus">plus only</option><option value="minus">minus only</option></select></label>'+
       '<label>Error × <input type="number" class="num" data-f="k" value="'+(o.k||1)+'" min="0.1" max="20" step="0.1" style="width:60px"></label>'+
-      '<label><input type="checkbox" data-f="band"'+(o.band?' checked':'')+'> band</label><label>opacity <input type="range" data-f="ba" min="5" max="60" value="'+Math.round((o.bandAlpha||0.2)*100)+'" style="width:70px"></label></div>':'<div style="font-size:11px;color:#666;margin-top:4px">Older set: side / scale / band need a set made with Error Bars Pro.</div>')+
+      '<label><input type="checkbox" data-f="band"'+(o.band?' checked':'')+'> band</label><label>opacity <input type="range" data-f="ba" min="5" max="60" value="'+Math.round((o.bandAlpha||0.2)*100)+'" style="width:70px"></label></div>':'<div style="font-size:11px;color:var(--ink-dim,#94a3b8);margin-top:4px">Older set: side / scale / band need a set made with Error Bars Pro.</div>')+
       (mean?'<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:5px"><label>Marker <select class="num" data-f="ms"><option>circle</option><option>square</option><option>triangle</option><option>diamond</option></select></label>'+
       '<label>Size <input type="number" class="num" data-f="mz" value="'+(o.mSize||4)+'" min="1" max="14" style="width:52px"></label><label><input type="checkbox" data-f="mf"'+(o.mFill===false?'':' checked')+'> filled</label><label><input type="checkbox" data-f="mj"'+(o.joinLine?' checked':'')+'> line</label></div>':'')+
       '<div style="display:flex;gap:6px;margin-top:6px"><button type="button" class="btn" data-a="up">↑</button><button type="button" class="btn" data-a="dn">↓</button><button type="button" class="btn" data-a="dup">Duplicate</button><button type="button" class="btn" data-a="del">Delete</button></div></fieldset>';
@@ -226,7 +227,7 @@
   function install(){ if(!window.Chart||install.done) return; install.done=true;
     Chart.register({id:'psBarErr',afterDatasetsDraw(c){
       const B=window._psBarErr; if(!B||!B.on||c.canvas.id!=='mainChart'||!isBar(c)) return; const ctx=c.ctx, horiz=c.options.indexAxis==='y';
-      ctx.save(); ctx.strokeStyle=B.color||'#222'; ctx.lineWidth=B.lw||1.5; ctx.setLineDash(B.dash==='dashed'?[6,4]:B.dash==='dotted'?[2,3]:[]); ctx.beginPath();
+      const _dk=document.body.getAttribute('data-theme')==='dark'; ctx.save(); ctx.strokeStyle=(B.color&&B.color!=='#222222')?B.color:(_dk?'#e2e8f0':'#222'); ctx.lineWidth=B.lw||1.5; ctx.setLineDash(B.dash==='dashed'?[6,4]:B.dash==='dotted'?[2,3]:[]); ctx.beginPath();
       c.data.datasets.forEach((ds,di)=>{ const cfg=B.series&&B.series[di]; if(!cfg||cfg.mode==='none') return; const meta=c.getDatasetMeta(di); if(meta.hidden||!meta.data) return;
         const V=meta.vScale, cache={}; if(!V) return;
         meta.data.forEach((el,j)=>{ const v=parseFloat(ds.data[j]); if(!isFinite(v)) return; const e=errAt(cfg,ds.data,j,cache); if(!(e>=0)||!isFinite(e)) return;
@@ -240,7 +241,7 @@
   function open(){
     if(!chart||!isBar(chart)) return setStatus('Plot a Column / Bar, Stacked Bar or Horizontal Bar graph first, then open Bar Error Bars.');
     const B=window._psBarErr||{series:{}}, colOpts='<option value="-1">(choose column)</option>'+columns.map((c,i)=>'<option value="'+i+'">'+esc(c.name+' — '+(c.longName||c.name))+'</option>').join('');
-    const rows=chart.data.datasets.map((ds,i)=>'<fieldset style="border:1px solid #9fc4d6;padding:5px 8px;margin:0 0 6px"><legend style="font-weight:700">'+esc(ds.label||('Series '+(i+1)))+'</legend>'+
+    const rows=chart.data.datasets.map((ds,i)=>'<fieldset style="border:1px solid var(--border,#64748b);padding:5px 8px;margin:0 0 6px"><legend style="font-weight:700">'+esc(ds.label||('Series '+(i+1)))+'</legend>'+
       '<select class="num" id="beM'+i+'"><option value="none">no error bars</option><option value="col">Column (± per bar)</option><option value="sd">SD of series</option><option value="sem">SEM of series</option><option value="ci">95% CI of series</option><option value="const">Fixed value</option><option value="pct">Percent of bar</option></select> '+
       '<select class="num" id="beC'+i+'">'+colOpts+'</select> <input class="num" id="beV'+i+'" placeholder="value / %" style="width:80px"></fieldset>').join('');
     showPrompt('Bar Error Bars (grouped / stacked)','<div style="max-height:50vh;overflow:auto">'+rows+'</div>'+

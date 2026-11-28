@@ -938,14 +938,15 @@
     ctx.font='12px sans-serif'; ctx.fillStyle=dim; ctx.fillText(xl,mg.left+pw/2,H-6);
     ctx.save(); ctx.translate(12,mg.top+ph/2); ctx.rotate(-Math.PI/2); ctx.fillText(yl,0,0); ctx.restore();
     /* colour bar */
-    const bx=W-mg.right+22, bw=16, grad=ctx.createLinearGradient(0,mg.top+ph,0,mg.top);
-    st.forEach((c,i)=>grad.addColorStop(i/(st.length-1),c));
-    ctx.fillStyle=grad; ctx.fillRect(bx,mg.top,bw,ph); ctx.strokeStyle=ink; ctx.strokeRect(bx+0.5,mg.top+0.5,bw,ph);
-    ctx.fillStyle=ink; ctx.font='11px sans-serif'; ctx.textAlign='left'; ctx.textBaseline='middle';
-    const ticks=Math.max(2,Math.min(8,Math.floor(ph/36)));
-    for(let k=0;k<=ticks;k++){ const v=zmin+(zmax-zmin)*k/ticks, y=mg.top+ph-ph*k/ticks; ctx.beginPath(); ctx.moveTo(bx+bw,y); ctx.lineTo(bx+bw+4,y); ctx.stroke(); ctx.fillText(fmt(v,Math.max(S.dec,2)),bx+bw+7,y); }
+    const bx=W-mg.right+18, bw=15;
     const zl=S.zlabel||(S.norm==='none'?'Value':(S.norm==='colminmax'?'Scaled 0–1':'z-score'));
-    ctx.save(); ctx.translate(W-10,mg.top+ph/2); ctx.rotate(Math.PI/2); ctx.textAlign='center'; ctx.fillStyle=dim; ctx.fillText(zl,0,0); ctx.restore();
+    if(typeof window.psDrawColorbar==='function'){
+      window.psDrawColorbar(ctx,{x:bx,y:mg.top,w:bw,h:ph,lo:zmin,hi:zmax,stops:st,ink,dim,title:zl,fmtFn:v=>fmt(v,Math.max(S.dec,2))});
+    } else {
+      const grad=ctx.createLinearGradient(0,mg.top+ph,0,mg.top);
+      st.forEach((c,i)=>grad.addColorStop(i/(st.length-1),c));
+      ctx.fillStyle=grad; ctx.fillRect(bx,mg.top,bw,ph); ctx.strokeStyle=ink; ctx.strokeRect(bx+0.5,mg.top+0.5,bw,ph);
+    }
     canvas._heat={mg,pw,ph,nr,nc,M,d,cw,ch};
     setStatus('Heatmap: '+nr+' rows × '+nc+' columns, scale '+fmt(zmin,3)+' to '+fmt(zmax,3)+' ('+S.map+'). Hover for values; Graph Format ▸ Heatmap Settings… to restyle.');
   }

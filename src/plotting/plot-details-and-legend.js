@@ -45,6 +45,106 @@
     return '#' + [r,g,b].map(v=>v.toString(16).padStart(2,'0')).join('');
   }
 
+  function niceColorbarTicks(lo, hi, maxTicks){
+    if(!Number.isFinite(lo) || !Number.isFinite(hi)) return { major:[0,1], minor:[] };
+    if(Math.abs(hi - lo) <= 1e-12) return { major:[lo], minor:[] };
+    const span = Math.abs(hi - lo), target = Math.max(2, maxTicks || 5);
+    const raw = span / target, mag = Math.pow(10, Math.floor(Math.log10(raw)));
+    const f = raw / mag;
+    const step = (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * mag;
+    const major = [];
+    const s0 = Math.ceil((lo - step * 1e-6) / step) * step;
+    for(let v = s0; v <= hi + step * 1e-6; v += step) major.push(+Number(v).toPrecision(10));
+    if(major.length < 2){ major.length = 0; major.push(lo, (lo+hi)/2, hi); }
+    const minor = [], mStep = step / 2;
+    const m0 = Math.ceil((lo - mStep * 1e-6) / mStep) * mStep;
+    for(let v = m0; v <= hi + mStep * 1e-6; v += mStep){
+      const nv = +Number(v).toPrecision(10);
+      if(!major.some(m => Math.abs(m - nv) < step * 0.05)) minor.push(nv);
+    }
+    return { major, minor };
+  }
+  function defaultFmtCb(v){
+    if(!Number.isFinite(v)) return '';
+    if(v === 0) return '0';
+    const a = Math.abs(v);
+    if(a >= 1e5 || a < 1e-3) return v.toExponential(1);
+    return String(+Number(v).toPrecision(4));
+  }
+  window.psDrawColorbar = function(ctx, opts){
+    if(!ctx || !opts) return;
+    const x = opts.x, y = opts.y, w = opts.w || 13, h = Math.max(36, opts.h || 120);
+    const lo = Number(opts.lo), hi = Number(opts.hi);
+    const span = (hi > lo) ? (hi - lo) : 1;
+    const ink = opts.ink || (isDark() ? '#e2e8f0' : '#1e293b');
+    const dim = opts.dim || (isDark() ? '#94a3b8' : '#475569');
+    const fmtFn = opts.fmtFn || defaultFmtCb;
+    ctx.save();
+    // Smooth gradient bar (compatible with both Canvas 2D and SvgCtx2D)
+    if(typeof ctx.createLinearGradient === 'function'){
+      const grad = ctx.createLinearGradient(0, y + h, 0, y);
+      const stops = Array.isArray(opts.stops) && opts.stops.length >= 2 ? opts.stops : null;
+      if(stops){
+        stops.forEach((c, idx) => grad.addColorStop(idx / (stops.length - 1), c));
+      } else if(typeof opts.sampleFn === 'function'){
+        for(let i = 0; i <= 10; i++) grad.addColorStop(i / 10, opts.sampleFn(i / 10));
+      }
+      ctx.fillStyle = grad;
+      ctx.fillRect(x, y, w, h);
+    } else if(typeof opts.sampleFn === 'function'){
+      const nSt = 32;
+      for(let s = 0; s < nSt; s++){
+        ctx.fillStyle = opts.sampleFn(1 - (s + 0.5) / nSt);
+        ctx.fillRect(x, y + s * (h / nSt), w, h / nSt + 0.8);
+      }
+    }
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x + 0.5, y + 0.5, w, h);
+
+    const maxTicks = Math.max(3, Math.min(7, Math.floor(h / 34)));
+    const ticks = niceColorbarTicks(lo, hi, maxTicks);
+    const yFor = v => y + h - Math.max(0, Math.min(1, (v - lo) / span)) * h;
+    ctx.font = '10.5px sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    let maxLblW = 0;
+
+    // Minor ticks
+    ctx.beginPath();
+    ticks.minor.forEach(v => {
+      const yy = Math.round(yFor(v)) + 0.5;
+      if(yy >= y && yy <= y + h){ ctx.moveTo(x + w, yy); ctx.lineTo(x + w + 2.5, yy); }
+    });
+    // Major ticks
+    ticks.major.forEach(v => {
+      const yy = Math.round(yFor(v)) + 0.5;
+      if(yy >= y - 1 && yy <= y + h + 1){
+        ctx.moveTo(x + w, yy); ctx.lineTo(x + w + 4.5, yy);
+        const lbl = fmtFn(v);
+        if(ctx.measureText) maxLblW = Math.max(maxLblW, ctx.measureText(lbl).width);
+        const clampedY = Math.max(y + 5, Math.min(y + h - 5, yy));
+        ctx.fillStyle = ink;
+        ctx.fillText(lbl, x + w + 7, clampedY);
+      }
+    });
+    ctx.stroke();
+
+    if(opts.title){
+      const ttlX = Math.min((ctx.canvas ? ctx.canvas.width - 8 : x + w + maxLblW + 22), x + w + Math.max(24, maxLblW + 18));
+      ctx.save();
+      ctx.translate(ttlX, y + h / 2);
+      ctx.rotate(-Math.PI / 2);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = dim;
+      ctx.font = '11px sans-serif';
+      ctx.fillText(String(opts.title), 0, 0);
+      ctx.restore();
+    }
+    ctx.restore();
+  };
+
   /* ---- Hatch CanvasPattern Generator for PlotStudio Bar/Area Patterns ---- */
   function makeHatchPattern(ctx, colorHex, patternType, alpha){
     if(!ctx || typeof ctx.createPattern !== 'function' || !patternType || patternType==='solid') return null;
@@ -212,25 +312,6 @@
   /* ---- Main Chart.js Plugin: Plot Details Pro + Waterfall Offset + Bar Patterns + Colorbar + Data Labels ---- */
   Chart.register({
     id: 'psPlotDetailsPro',
-    beforeInit(c){
-      try{
-        if(!c.canvas || c.canvas.id !== 'mainChart') return;
-        const cfgOpts = c.config && c.config.options;
-        if(!cfgOpts) return;
-        let needBarPad = false;
-        (c.data.datasets || []).forEach(d=>{
-          const key = d._psKey !== undefined ? d._psKey : d.label;
-          const o = window._psDetails && window._psDetails[key];
-          if(o && o.colorMap && o.colorMap !== 'none' && o.showColorbar !== false) needBarPad = true;
-        });
-        if(needBarPad){
-          cfgOpts.layout = cfgOpts.layout || {};
-          const curPad = (cfgOpts.layout.padding && typeof cfgOpts.layout.padding === 'object') ? cfgOpts.layout.padding : { top:6, right:6, bottom:6, left:6 };
-          cfgOpts.layout.padding = Object.assign({ top:6, right:54, bottom:6, left:6 }, curPad);
-          cfgOpts.layout.padding.right = Math.max(cfgOpts.layout.padding.right || 0, 54);
-        }
-      }catch(_){}
-    },
     beforeUpdate(c){
       if(!c.canvas || c.canvas.id !== 'mainChart') return;
       const dss = c.data.datasets || [];
@@ -395,30 +476,19 @@
         ctx.restore();
       });
 
-      /* Draw Right-Side Colorbar when any dataset uses Colormapping */
+      /* Draw Right-Side Publication Colorbar when any dataset uses Colormapping */
       const cbs = c._psActiveColorbars || [];
-      if(cbs.length){
+      if(cbs.length && typeof window.psDrawColorbar === 'function'){
         const cb = cbs[0];
-        const barX = ca.right + 14, barW = 11, barY = ca.top + 12, barH = Math.max(40, (ca.bottom - ca.top) - 24);
-        ctx.save();
-        const nSteps = 24;
-        for(let s=0; s<nSteps; s++){
-          const t = 1 - (s + 0.5)/nSteps;
-          ctx.fillStyle = sampleColormap(cb.scheme, t);
-          ctx.fillRect(barX, barY + s*(barH/nSteps), barW, barH/nSteps + 0.8);
-        }
-        ctx.strokeStyle = dark ? '#94a3b8' : '#334155';
-        ctx.lineWidth = 1;
-        ctx.strokeRect(barX, barY, barW, barH);
-        ctx.fillStyle = dark ? '#e2e8f0' : '#1e293b';
-        ctx.font = '10px sans-serif';
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'middle';
-        [cb.hi, (cb.lo+cb.hi)/2, cb.lo].forEach((val, idx)=>{
-          const yPos = barY + (idx * 0.5) * barH;
-          ctx.fillText(String(+Number(val).toPrecision(4)), barX + barW + 4, yPos);
+        const barX = ca.right + 12, barW = 12, barY = ca.top + 6, barH = Math.max(44, (ca.bottom - ca.top) - 12);
+        window.psDrawColorbar(ctx, {
+          x: barX, y: barY, w: barW, h: barH,
+          lo: cb.lo, hi: cb.hi,
+          sampleFn: t => sampleColormap(cb.scheme, t),
+          ink: dark ? '#e2e8f0' : '#1e293b',
+          dim: dark ? '#94a3b8' : '#475569',
+          title: cb.label || ''
         });
-        ctx.restore();
       }
     }
   });
@@ -445,7 +515,7 @@
       nameonly:   { name:'Short Name Only (Y1, Y2)',  data:{ position:'top', direction:'row', symbol:'linesym', labelMode:'long', itemBox:false, frame:false, hideEmpty:true, size:11.5, box:22 } },
       colorpills: { name:'Color Pill Badges (Framed)',data:{ position:'top', direction:'row', symbol:'pill', labelMode:'long', itemBox:true, frame:false, boxRadius:8, size:11.5, box:14, gap:8 } },
       outlinebox: { name:'Outlined Color Boxes □',    data:{ position:'in-tr', direction:'col', symbol:'outline', labelMode:'full', itemBox:false, frame:true, cols:1, size:11.5, box:18, boxH:10, boxRadius:2 } },
-      pubinside:  { name:'Publication Inside Box',    data:{ position:'in-tr', direction:'col', symbol:'linesym', labelMode:'long', itemBox:false, frame:true, cols:1, size:11, box:20, bg:'#ffffff', bgAlpha:0.94, borderCol:'#334155', radius:4 } }
+      pubinside:  { name:'Publication Inside Box',    data:{ position:'in-tr', direction:'col', symbol:'linesym', labelMode:'long', itemBox:false, frame:true, cols:1, size:11, box:20, bg:'', bgAlpha:0.94, borderCol:'', radius:4 } }
     };
     const PRESET_LS = 'ps_legend_presets_v1';
     const loadUserPresets = ()=>{ try{ return JSON.parse(localStorage.getItem(PRESET_LS)||'{}')||{}; }catch(_){ return {}; } };
@@ -623,11 +693,11 @@
       } else if(pos === 'top'){
         const al = S.align || 'center';
         x0 = al === 'start' ? a.left : (al === 'end' ? Math.max(4, a.right - boxW) : Math.max(4, (a.left + a.right - boxW)/2));
-        y0 = 6;
+        y0 = 7;
       } else if(pos === 'bottom'){
         const al = S.align || 'center';
         x0 = al === 'start' ? a.left : (al === 'end' ? Math.max(4, a.right - boxW) : Math.max(4, (a.left + a.right - boxW)/2));
-        y0 = Math.max(6, ch - boxH - 5);
+        y0 = Math.max(6, ch - boxH - 6);
       } else if(pos === 'left'){
         x0 = 6; y0 = Math.max(6, (a.top + a.bottom - boxH)/2);
       } else if(pos === 'right'){
@@ -666,12 +736,19 @@
       if(isLegendVisibleNow()){
         const m = resolveLegendModel(c);
         if(m && !m.isDragged && !m.isInside){
-          if(m.pos === 'top') addPad.top = m.boxH + 8;
-          else if(m.pos === 'bottom') addPad.bottom = m.boxH + 8;
-          else if(m.pos === 'left') addPad.left = m.boxW + 10;
-          else if(m.pos === 'right') addPad.right = m.boxW + 10;
+          if(m.pos === 'top') addPad.top = m.boxH + 16;
+          else if(m.pos === 'bottom') addPad.bottom = m.boxH + 14;
+          else if(m.pos === 'left') addPad.left = m.boxW + 12;
+          else if(m.pos === 'right') addPad.right = m.boxW + 12;
         }
       }
+      const needBarPad = (c.data && c.data.datasets || []).some((d, di) => {
+        if(!d || (c.isDatasetVisible && !c.isDatasetVisible(di))) return false;
+        const key = d._psKey !== undefined ? d._psKey : d.label;
+        const o = window._psDetails && window._psDetails[key];
+        return !!(o && o.colorMap && o.colorMap !== 'none' && o.showColorbar !== false);
+      });
+      if(needBarPad) addPad.right += 74;
       c._psLastLegPad = addPad;
       cfgOpts.layout.padding = {
         top: base.top + addPad.top,
@@ -720,7 +797,13 @@
             }
           }
 
-          const inkCol = S.textColor || (dark ? '#e2e8f0' : '#1e293b');
+          let effBgDark = dark;
+          if(showFrame && S.bg){
+            const bh = toHex(S.bg).slice(1);
+            const br = parseInt(bh.slice(0,2),16)||0, bgG = parseInt(bh.slice(2,4),16)||0, bb = parseInt(bh.slice(4,6),16)||0;
+            effBgDark = (0.299*br + 0.587*bgG + 0.114*bb) < 138;
+          }
+          const inkCol = S.textColor || (effBgDark ? '#e2e8f0' : '#1e293b');
           ctx.textBaseline = 'middle';
           if(S.title){
             ctx.fillStyle = inkCol;

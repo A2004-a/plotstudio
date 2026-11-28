@@ -4536,9 +4536,10 @@ function renderContour(){
           placedLabels.push({x:lx, y:ly, w:tw, h:th});
           ctx.save();
           ctx.translate(lx, ly); ctx.rotate(ang);
-          ctx.fillStyle = 'rgba(255,255,255,0.78)';
+          const _dkC = document.body.getAttribute('data-theme')==='dark';
+          ctx.fillStyle = _dkC ? 'rgba(22,28,36,0.86)' : 'rgba(255,255,255,0.84)';
           ctx.fillRect(-tw/2, -th/2, tw, th);
-          ctx.fillStyle = '#111'; ctx.textAlign='center'; ctx.textBaseline='middle';
+          ctx.fillStyle = _dkC ? '#e2e8f0' : '#111'; ctx.textAlign='center'; ctx.textBaseline='middle';
           ctx.fillText(txt, 0, 0.5);
           ctx.restore();
         }
@@ -4567,20 +4568,15 @@ function renderContour(){
   ctx.save(); ctx.translate(14, margin.top+plotH/2); ctx.rotate(-Math.PI/2); ctx.fillText(axisLabel('yAxisLabelInput', yLabel || 'Y'), 0, 0); ctx.restore();
 
   // Scientific Colorbar
-  const legX = margin.left+plotW+18, legY = margin.top, legW=15, legH=plotH;
-  for(let i=0; i<legH; i++){
-    const t = 1 - i / Math.max(1, legH - 1);
-    ctx.fillStyle = psColorCss(opt.colormap, t, opt.reverse);
-    ctx.fillRect(legX, legY+i, legW, 1.5);
+  const legX = margin.left+plotW+16, legY = margin.top, legW=14, legH=plotH;
+  const zTit = axisLabel('zAxisLabelInput', zLabel || 'Z');
+  if(typeof window.psDrawColorbar === 'function'){
+    window.psDrawColorbar(ctx, {
+      x: legX, y: legY, w: legW, h: legH, lo: zmin, hi: zmax,
+      sampleFn: t => psColorCss(opt.colormap, t, opt.reverse),
+      ink, dim: inkDim, title: zTit, fmtFn: fmtNum
+    });
   }
-  ctx.strokeStyle = inkDim; ctx.strokeRect(legX+0.5, legY+0.5, legW, legH);
-  ctx.textAlign='left'; ctx.fillStyle = ink;
-  for(let t=0; t<=4; t++){
-    const zv = zmin + (zmax-zmin)*(1-t/4), ly = legY + legH*t/4;
-    ctx.fillText(fmtNum(zv), legX+legW+5, Math.min(legY+legH, Math.max(legY+9, ly+3)));
-  }
-  ctx.save(); ctx.translate(canvas.width-10, legY+legH/2); ctx.rotate(-Math.PI/2); ctx.textAlign='center'; ctx.fillStyle=inkDim;
-  ctx.fillText(axisLabel('zAxisLabelInput', zLabel || 'Z'), 0, 0); ctx.restore();
 
   canvas._contourMeta = {source, levels, segs: totalSegs, labels: placedLabels.length, colormap: opt.colormap};
   const srcName = source==='matrix' ? `Matrix (${ny}×${nx})` : (source==='xyz' ? `XYZ IDW (${ny}×${nx})` : (s.fitted ? 'fitted 3D equation' : '3D equation'));
