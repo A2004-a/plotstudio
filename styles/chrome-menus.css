@@ -1,0 +1,17 @@
+/* [ps-step137-hide] */
+#ps72Badge,#langBtn{display:none !important;}
+
+/* [ps-fxbar-css] */
+.psFxBadge{display:inline-block;font:italic 700 11px/1 serif;color:#fff;background:#8a94a6;border-radius:3px;padding:1px 4px;margin-left:3px;vertical-align:middle}
+.psFxBadge.live{background:#1e8e5a}
+#psFxBar{display:flex;gap:6px;align-items:center;padding:3px 6px;border-bottom:1px solid var(--o-line,#b9c3cf);background:var(--panel);font-size:12px;flex:0 0 auto}
+#psFxBar .nm{min-width:30px;text-align:center;font-weight:700;border:1px solid var(--o-line,#b9c3cf);border-radius:3px;padding:2px 6px}
+#psFxBar .fxl{font:italic 700 14px serif;color:#1e8e5a}
+#psFxBar input.fxin{flex:1;min-width:80px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;padding:3px 6px;border:1px solid var(--o-line,#b9c3cf);border-radius:3px}
+#psFxBar input.fxin.bad{border-color:#c0392b;background:#fdecea}
+#psFxBar label{white-space:nowrap}
+
+/* [ps6css] */
+/* step 6 perf: menu panels use CSS hover (no per-item JS), touch taps fire at once */
+.psPI{cursor:pointer}.psPI:hover{background:#dcecfa}.psPS{height:1px;background:#ccc;margin:3px 0}.psPop{contain:layout style}
+#menubar,#menubar .m-btn,#menubar .m-stub,.m-drop button,.psPop,.psPI{touch-action:manipulation;-webkit-tap-highlight-color:transparent}

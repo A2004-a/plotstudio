@@ -1,0 +1,31 @@
+name: Verify PlotStudio Repository
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  verify-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Verify modular source, syntax, and standalone bundle
+        run: npm test
+
+      - name: Build standalone single-file HTML
+        run: npm run build
+
+      - name: Upload standalone bundle artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PlotStudio-standalone
+          path: dist/PlotStudio.html

@@ -1,0 +1,140 @@
+/* [ps-ui-polish-css] */
+/* ===== Final UI Polish: Brand-only Left, Multi-Line Main Menus (No Desktop More▾), Unified Icon Strip Right ===== */
+#titlebar h1::after {
+  content: none !important;
+  display: none !important;
+}
+#titlebar > .sub {
+  display: none !important;
+}
+#themeAutoBtn {
+  display: none !important;
+}
+@media (min-width: 721px) {
+  #titlebar {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    gap: 4px !important;
+    padding: 1px 6px !important;
+    height: auto !important;
+    min-height: 25px !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+  #titlebar > .logo {
+    width: 18px !important;
+    height: 18px !important;
+    font-size: 10.5px !important;
+  }
+  #titlebar > h1 {
+    font-size: 12px !important;
+  }
+  #titlebar > .logo,
+  #titlebar > h1,
+  #titlebar > button.icon,
+  #titlebar > .icon {
+    flex: 0 0 auto !important;
+    align-self: center !important;
+  }
+  #titlebar > #menubar {
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    height: auto !important;
+    min-height: 21px !important;
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    align-content: center !important;
+    row-gap: 1px !important;
+    column-gap: 0px !important;
+    padding: 0px 3px !important;
+    margin: 0 1px !important;
+    overflow: visible !important;
+  }
+  #titlebar > #menubar .m-btn,
+  #titlebar > #menubar .m-stub:not(#psMoreBtn):not(#psUniMoreBtn):not([data-ps-superseded="1"]) {
+    height: 20px !important;
+    min-height: 20px !important;
+    padding: 0px 4px !important;
+    font-size: 11px !important;
+    line-height: 19px !important;
+    border-radius: 2px !important;
+    gap: 2px !important;
+  }
+  #titlebar > #menubar #psUniMoreBtn,
+  #titlebar > #menubar #psMoreBtn {
+    display: none !important;
+    visibility: hidden !important;
+    pointer-events: none !important;
+    width: 0 !important;
+    min-width: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    border: 0 !important;
+  }
+  #titlebar > #menubar .ps-menu-ovf {
+    position: relative !important;
+    left: auto !important;
+    top: auto !important;
+    visibility: visible !important;
+    pointer-events: auto !important;
+  }
+  #titlebar > #menubar #omSearch {
+    margin-left: auto !important;
+    flex: 0 1 68px !important;
+    width: 68px !important;
+    min-width: 46px !important;
+    height: 19px !important;
+    padding: 0 4px 0 17px !important;
+    font-size: 10.5px !important;
+  }
+  #titlebar button.icon:not(#langBtn):not(#psInstBtn):not(.mobile-only),
+  #titlebar .icon:not(#langBtn):not(#psInstBtn):not(.mobile-only) {
+    width: 22px !important;
+    min-width: 22px !important;
+    max-width: 24px !important;
+    height: 21px !important;
+    min-height: 21px !important;
+    padding: 0 !important;
+    justify-content: center !important;
+    align-items: center !important;
+    font-size: 12px !important;
+    line-height: 1 !important;
+    overflow: hidden !important;
+    text-overflow: clip !important;
+    white-space: nowrap !important;
+  }
+  #titlebar #darkBtn,
+  #titlebar #helpBtn,
+  #titlebar #aboutBtn {
+    display: inline-flex !important;
+  }
+  #titlebar #langBtn {
+    display: none !important;
+  }
+}
+#titlebar button#psInstBtn.icon,
+#titlebar #psInstBtn,
+#titlebar #psInstBtn.on,
+#mInstallApp,
+#psInstDlg,
+#psInstDlg.on {
+  display: none !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+@media (min-width: 721px) and (max-width: 1365px) {
+  #titlebar > #menubar .m-btn,
+  #titlebar > #menubar .m-stub:not(#psMoreBtn):not(#psUniMoreBtn):not([data-ps-superseded="1"]) {
+    padding: 0px 2.5px !important;
+    font-size: 10.5px !important;
+  }
+  #titlebar > #menubar #omSearch {
+    flex: 0 1 54px !important;
+    width: 54px !important;
+    min-width: 24px !important;
+  }
+}

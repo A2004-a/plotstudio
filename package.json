@@ -1,0 +1,25 @@
+{
+  "name": "plotstudio",
+  "version": "2026.1.0",
+  "description": "Browser-based scientific graphing, worksheet analysis, curve-fitting, and publication charting workbench.",
+  "main": "index.html",
+  "scripts": {
+    "start": "node scripts/serve.js",
+    "serve": "node scripts/serve.js",
+    "test": "node tests/verify-repo.js",
+    "verify": "node tests/verify-repo.js",
+    "build": "node scripts/build-standalone.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "keywords": [
+    "scientific-graphing",
+    "plotting",
+    "curve-fitting",
+    "statistics",
+    "signal-processing",
+    "spectroscopy",
+    "worksheet"
+  ]
+}

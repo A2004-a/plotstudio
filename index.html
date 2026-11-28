@@ -1,0 +1,909 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="google-site-verification" content="8aU_rh0HIQoz-2gogfrvfhEWLj5wh_clzTCpCUlMk-0" />
+<meta name="google-site-verification" content="-L_FM7-7PpeRdK8YoUKQQSmsGjJnPjtSF41jMHYMpL4" />
+<title>PlotStudio — Scientific Graphing Workbench</title>
+<meta name="ps-build" content="146;256;2026-11-27">
+
+<!-- Early Boot Shims & Bundled Libraries -->
+<script src="src/core/boot-shims.js"></script>
+<script src="vendor/chart.umd.min.js"></script>
+<script src="vendor/papaparse.min.js"></script>
+<script src="vendor/xlsx.full.min.js"></script>
+<script src="src/core/lib-loader.js"></script>
+
+<!-- Stylesheets (exact cascade order) -->
+<link rel="stylesheet" href="styles/tokens.css">
+<link rel="stylesheet" href="styles/themes-classic.css">
+<link rel="stylesheet" href="styles/chrome-menus.css">
+<link rel="stylesheet" href="styles/workspace-mdi.css">
+<link rel="stylesheet" href="styles/dialogs-panels.css">
+<link rel="stylesheet" href="styles/workbench-pro.css">
+<link rel="stylesheet" href="styles/singleline-bars.css">
+<link rel="stylesheet" href="styles/analysis-suites.css">
+<link rel="stylesheet" href="styles/scientific-suites.css">
+<link rel="stylesheet" href="styles/domain-suites.css">
+<link rel="stylesheet" href="styles/ui-polish.css">
+</head>
+<body data-theme="light">
+
+<div id="titlebar">
+  <button class="icon mobile-only" id="leftDrawerBtn" title="Project explorer">☰</button>
+  <div class="logo">P</div>
+  <h1>PlotStudio</h1>
+  <span class="sub" aria-hidden="true" style="display:none">Scientific Graphing &amp; Data Analysis Workbench</span>
+  <div class="spacer"></div>
+  <button class="icon" id="langBtn">EN</button>
+  <button class="icon" id="darkBtn" title="Theme: Auto (following system). Click to switch to Light" aria-label="Theme: Auto (following system)">◐</button>
+  <button class="icon desktop-only" id="helpBtn" title="Shortcuts &amp; Help" aria-label="Shortcuts &amp; Help">⌨</button>
+  <button class="icon desktop-only" id="aboutBtn" title="Scope &amp; Limits" aria-label="Scope &amp; Limits">ℹ</button>
+  <button class="icon mobile-only" id="mobileMoreBtn" title="More">⋯</button>
+  <button class="icon mobile-only" id="rightDrawerBtn" title="Stats &amp; tools">⚙</button>
+</div>
+<div class="mobile-backdrop" id="mobileBackdrop"></div>
+
+<div id="menubar">
+  <div class="m-item" data-menu="file">
+    <button class="m-btn">File</button>
+    <div class="m-drop">
+      <button id="mNewProject">🗋 New Project</button>
+      <button id="mNewSheet">🗋 New Worksheet</button>
+      <hr>
+      <button id="mImportCsv">📄 Import CSV / ASCII / Text…</button>
+      <button id="mImportXlsx">📊 Import Spreadsheet (.xlsx/.xls)…</button>
+      <button id="mImportCloud">☁ Import from URL / Cloud CSV…</button>
+      <button id="mImportOdbc">🗄 Database / SQL / JSON Import…</button>
+      <button id="mImportSci">🧪 Matrix .mat / NumPy .npy Import…</button>
+      <hr>
+      <button id="mSaveProject">💾 Save Project (.json)</button>
+      <button id="mLoadProject">📂 Load Project (.json)…</button>
+      <button id="mVersionHistory">🕘 Recover / Version History…</button>
+      <hr>
+      <button id="mExportPng">📷 Export Graph as PNG</button>
+      <button id="mExportSquare">🟩 Export Graph as Square PNG</button>
+      <button id="mExportA4">📄 Export Graph as A4 PNG</button>
+      <button id="mExportSvg">🖼 Export Graph as SVG</button>
+      <button id="mExportCsv">📄 Export Worksheet as CSV</button>
+      <button id="mExportReport">📝 Generate Report (Document / HTML / PDF)…</button>
+      <hr>
+      <button id="mSaveTemplate">🎨 Save Graph Style as Template…</button>
+      <button id="mApplyTemplate">🎨 Apply Template…</button>
+    </div>
+  </div>
+  <div class="m-item" data-menu="edit">
+    <button class="m-btn">Worksheet</button>
+    <div class="m-drop">
+      <button id="mUndo">↶ Undo <span class="tag" id="undoTag"></span></button>
+      <button id="mRedo">↷ Redo <span class="tag" id="redoTag"></span></button>
+      <hr>
+      <button id="mAddCol">＋ Add Column</button>
+      <button id="mAddRow">＋ Add 10 Rows</button>
+      <button id="mDelCol">－ Delete Last Column</button>
+      <button id="mDelRow">－ Delete Last Row</button>
+      <hr>
+      <button id="mSetFormula">ƒx Set Column Formula…</button>
+      <button id="mApplyFunction">ƒ(x) Apply Function to Column… <span class="tag">20+ fns</span></button>
+      <button id="mMatrixSheet">▦ New Matrix Sheet (3D / Contour / Image)…</button>
+      <button id="mXYZToMatrix">🌐 XYZ Gridding → Matrix Sheet (IDW)…</button>
+      <button id="mNamedRange">🏷 Define Named Range…</button>
+      <hr>
+      <button id="mFillCol">🔢 Fill Column With… (1..N, Grid, Random)</button>
+      <button id="mStackCols">📚 Stack Columns (Wide → Long)…</button>
+      <button id="mUnstackCol">🔀 Unstack / Split by Group…</button>
+      <button id="mMaskCond">⊘ Mask / Filter Rows by Condition…</button>
+      <button id="mSheetStatsRow">☑ Summary Row (Mean ± SD / N)</button>
+      <hr>
+      <button id="mSortCol">⇅ Sort by Column…</button>
+      <button id="mFindReplace">🔍 Find &amp; Replace…</button>
+      <button id="mInsertCol">＋ Insert Column at Position…</button>
+      <button id="mDelColPos">－ Delete Column at Position…</button>
+      <button id="mDupCol">⧉ Duplicate Column…</button>
+      <button id="mInsertRow">＋ Insert Row at Position…</button>
+      <button id="mDelRowPos">－ Delete Row at Position…</button>
+    </div>
+  </div>
+  <div class="m-item" data-menu="graph">
+    <button class="m-btn">Graph</button>
+    <div class="m-drop" id="graphTypeMenu"></div>
+  </div>
+  <div class="m-item" data-menu="analysis">
+    <button class="m-btn">Analysis</button>
+    <div class="m-drop">
+      <button id="aStats">Σ Descriptive Statistics</button>
+      <button id="aLinFit">📈 Linear Fit</button>
+      <button id="aPolyFit">📈 Polynomial Fit (deg 2)</button>
+      <button id="aSmooth">〜 Smooth (Moving Average)</button>
+      <button id="aFFT">🌊 FFT (magnitude spectrum)</button>
+      <button id="aPeaks">⛰ Peak Find</button>
+      <button id="aPeakTable">⛰ Peak Table (height, FWHM, area)…</button>
+      <button id="aBaseline">📉 Baseline Subtraction…</button>
+      <hr>
+      <button id="aCorr">⛭ Correlation Matrix</button>
+      <button id="aOutliers">⚠ Outlier Detection (IQR)</button>
+      <hr>
+      <button id="aTtest">t-Test (2 columns) <span class="tag">Welch p-value</span></button>
+      <button id="aAnova">Σ² One-Way ANOVA</button>
+      <button id="aAnova2">Σ² Two-Way ANOVA</button>
+      <button id="aSurvival">🧬 Survival Analysis (Kaplan–Meier)…</button>
+      <button id="aImage">🖼 Image Processing Suite…</button>
+    </div>
+  </div>
+  <div class="m-item" data-menu="tools">
+    <button class="m-btn">Automation</button>
+    <div class="m-drop">
+      <button id="mScriptConsole">💻 Script Console (JS, sandboxed)</button>
+      <button id="mPythonConsole">🐍 Python Console (Pyodide)</button>
+      <button id="mMacroConsole">⌨ Macro Console (scripted column math)…</button>
+      <button id="mUserFunctions">ƒ User Functions (custom formulas)…</button>
+      <button id="mBatch">📦 Batch Plot All Columns vs X (overlay)</button>
+      <button id="mBatchGrid">▦ Batch Plot Grid (small multiples)</button>
+      <button id="mAutoBuilder">⚡ Auto Builder (one-click chains)…</button>
+      <button id="mAutoRun">▶ Run a saved automation…</button>
+    </div>
+  </div>
+  <div class="m-item" data-menu="apps">
+    <button class="m-btn">Apps</button>
+    <div class="m-drop">
+      <button id="appBootstrap">Bootstrap Sampling</button>
+      <button id="appGardner">Gardner–Altman Plot</button>
+      <button id="appSteel">Steel–Dwass Test…</button>
+      <button id="appPulse">Pulse Fit…</button>
+    </div>
+  </div>
+</div>
+
+<div id="toolbar">
+  <div class="grp">
+    <button class="btn" id="tbUndo" title="Undo (Ctrl+Z)">↶</button>
+    <button class="btn" id="tbRedo" title="Redo (Ctrl+Y)">↷</button>
+  </div>
+  <div class="grp">
+    <button class="btn" id="tbImport">📄 Import Data</button>
+    <button class="btn" id="tbAddCol">＋ Col</button>
+    <button class="btn" id="tbAddRow">＋ 10 Rows</button>
+  </div>
+  <div class="grp">
+    <label class="mini" for="chartTypeSelect">Graph type</label>
+    <select id="chartTypeSelect"></select>
+    <button class="btn primary" id="tbPlot">▶ Plot</button>
+  </div>
+  <div class="grp">
+    <label class="mini" for="paletteSelect">Theme</label>
+    <select id="paletteSelect">
+      <option value="classic">Classic</option>
+      <option value="cool">Cool Blue</option>
+      <option value="warm">Warm Earth</option>
+      <option value="mono">Mono Ink</option>
+      <option value="vivid">Vivid Lab</option>
+      <option value="black">Black</option>
+    </select>
+    <label class="mini" for="psJournalSelect" style="margin-left:3px;">Preset</label>
+    <select id="psJournalSelect" title="Apply PlotStudio Publication Journal Preset (fonts, frame, inward ticks, palette, markers)">
+      <option value="">Journal…</option>
+      <option value="nature">Nature / NPG</option>
+      <option value="science">Science / AAAS</option>
+      <option value="ieee">IEEE / APS Print</option>
+      <option value="acs">ACS Chemistry</option>
+      <option value="cell">Cell Press</option>
+      <option value="classic">Scientific Classic</option>
+      <option value="presentation">Presentation</option>
+    </select>
+    <button type="button" class="btn" id="psPlotDetailsQuickBtn" title="Unified Plot Details (markers, open/hollow symbols, drop lines, fills, layers)">🎛 Details</button>
+    <button type="button" class="btn" id="psAxisMasterQuickBtn" title="PlotStudio Axis Master Pro — Scales, Breaks, Special Ticks, Ref Lines (double-click any axis)">📐 Axes</button>
+  </div>
+  <div class="grp">
+    <label class="mini"><input type="checkbox" id="showLegend" checked> Legend</label><button type="button" class="btn" id="legendCustBtn" style="padding:1px 6px;height:18px;font-size:11px;line-height:15px;" title="Customize Legend, Color Boxes, Swatches, Labels &amp; Saved Styles (or double-click legend on graph)">🎨 Customize</button>
+    <label class="mini">Gridlines <select id="showGrid" style="font-size:11px; padding:1px 3px;"><option value="none">None</option><option value="solid" selected>Solid</option><option value="dashed">Dashed</option></select></label>
+    <label class="mini" style="display:flex; align-items:center; gap:2px;">Line Size 
+      <button class="btn" id="btnLineDec" style="padding:0 5px; height:18px; line-height:16px;">-</button>
+      <input class="num" type="number" id="lineSizeSelect" value="2" min="0.5" step="0.5" max="20" style="width:35px; text-align:center; padding:1px; height:18px;" inputmode="decimal">
+      <button class="btn" id="btnLineInc" style="padding:0 5px; height:18px; line-height:16px;">+</button>
+    </label>
+    <label class="mini" style="display:flex; align-items:center; gap:2px;" title="Size (radius, in pixels) of the circles in Scatter and Line + Symbol graphs. Empty = Auto (follows Line Size).">Point Size
+      <button class="btn" id="btnPtDec" type="button" style="padding:0 5px; height:18px; line-height:16px;">-</button>
+      <input class="num" type="number" id="pointSizeSelect" name="pointSizeSelect" value="" placeholder="auto" min="0.5" step="0.5" max="40" style="width:46px; text-align:center; padding:1px; height:18px;" inputmode="decimal">
+      <button class="btn" id="btnPtInc" type="button" style="padding:0 5px; height:18px; line-height:16px;">+</button>
+      <button class="btn" id="btnPtAuto" type="button" title="Back to automatic point size" style="padding:0 5px; height:18px; line-height:16px;">Auto</button>
+    </label>
+    <label class="mini"><input type="checkbox" id="logY"> Log Y</label>
+  </div>
+  <div class="grp">
+    <span class="mini" title="Scroll to zoom, drag to pan (line/bar/scatter charts)">🔍 Scroll=zoom · Drag=pan</span>
+    <button class="btn" id="boxZoomBtn" title="PlotStudio Box Zoom: drag a rectangle on the graph to zoom in (or Shift+Drag anytime)">⬚ Box Zoom</button>
+    <button class="btn" id="zoomBackBtn" title="Undo last zoom step" disabled>↶ Zoom Back</button>
+    <button class="btn" id="resetZoomBtn">Reset Zoom</button>
+  </div>
+  <div class="grp">
+    <button class="btn" id="tbExportPng">Export PNG</button>
+    <button class="btn" id="tbExportSquare">Export Square</button>
+    <button class="btn" id="tbExportA4">Export A4 PNG</button>
+    <button class="btn" id="tbExportCsv">Export CSV</button>
+  </div>
+</div>
+
+<div id="body">
+  <div id="leftpane">
+    <div id="projectTree">
+      <div class="tree-title">Project Explorer</div>
+      <div class="tree-title" style="margin-top:0; display:flex; align-items:center; justify-content:space-between;">
+        <span>Graphs</span>
+        <button class="btn" id="addGraphBtn" title="New graph" style="padding:1px 7px; font-size:12px;">＋</button>
+      </div>
+      <div id="graphTabList"></div>
+      <div class="tree-title" style="margin-top:14px; display:flex; align-items:center; justify-content:space-between;">
+        <span>Book1 / Sheets <span id="psSheetCountBadge" class="small" style="opacity:.75;">(1)</span></span>
+        <span style="display:flex;gap:3px;">
+          <button class="btn" id="addMatrixLeftBtn" title="New Matrix sheet" style="padding:1px 5px; font-size:11px;">⊞</button>
+          <button class="btn" id="addSheetBtn" title="New worksheet" style="padding:1px 7px; font-size:12px;">＋</button>
+        </span>
+      </div>
+      <div id="sheetTabList"></div>
+      <div class="tree-title" style="margin-top:14px; display:flex; align-items:center; justify-content:space-between;">
+        <span>Analysis Reports <span id="psReportCountBadge" class="small" style="opacity:.75;">(0)</span></span>
+        <button class="btn" id="psAddNoteReportBtn" title="New Publication Report Sheet" style="padding:1px 7px; font-size:12px;">＋</button>
+      </div>
+      <div id="reportTabList"></div>
+      <div class="tree-title" style="margin-top:14px;">Named Ranges</div>
+      <div id="namedRangeList" class="small" style="padding:4px 6px;">— none defined —</div>
+      <div class="tree-title" style="margin-top:14px;">Notes</div>
+      <textarea class="notes" id="folderNotes" placeholder="Folder notes (rich-text lite: supports plain text)…"></textarea>
+    </div>
+  </div>
+
+  <div id="center">
+    <div id="tabbar">
+      <div class="tab active" data-view="sheet" id="sheetViewTab">📋 Sheet1</div>
+      <div class="tab" data-view="graph" id="graphViewTab">📈 Graph1</div>
+      <div class="tab" data-view="report" id="reportViewTab">📄 Reports <span id="psTabRepCount">(0)</span></div>
+    </div>
+    <div id="workarea">
+      <div class="view active" id="view-sheet">
+        <div id="psMatrixBanner"></div>
+        <div id="sheetWrap">
+          <table id="sheet"></table>
+          <div id="fillHandle" title="Drag down to fill/extend"></div>
+        </div>
+        <div id="psSheetTabsBar" role="tablist" aria-label="Workbook sheets">
+          <div class="ps-wb-navgrp">
+            <button type="button" class="ps-wb-nav" id="psWbPrevBtn" title="Previous sheet">‹</button>
+            <button type="button" class="ps-wb-nav" id="psWbNextBtn" title="Next sheet">›</button>
+          </div>
+          <div id="psWbTabs"></div>
+          <div class="ps-wb-actions">
+            <button type="button" class="ps-wb-btn" id="psWbAddSheetBtn" title="Add new Worksheet">＋ Sheet</button>
+            <button type="button" class="ps-wb-btn" id="psWbAddMatrixBtn" title="Add new Matrix Sheet">⊞ Matrix</button>
+            <button type="button" class="ps-wb-btn" id="psWbDupSheetBtn" title="Duplicate active sheet">⧉ Dup</button>
+            <span id="psWbCountBadge">1 / 1</span>
+          </div>
+        </div>
+      </div>
+      <div class="view" id="view-graph">
+        <div id="graphToolbar">
+          <div class="field-row">
+            <label class="mini" for="xColSelect">X column</label>
+            <select id="xColSelect"></select>
+            <label class="mini" style="display:inline-flex;align-items:center;gap:4px;margin-left:4px;cursor:pointer;" title="PlotStudio Multi-X pairing: each Y plots against its nearest preceding X column (X1↔Y1, X2↔Y2)"><input type="checkbox" id="multiXPairCheck"> Multi-X (X1↔Y1, X2↔Y2)</label>
+          </div>
+          <div class="field-row">
+            <span class="mini" style="display:block; margin-bottom:4px;">Y column(s)</span>
+            <div class="checklist" id="yColChecklist"></div>
+          </div>
+          <div class="field-row" id="annotateRow">
+            <span class="mini" style="display:block; margin-bottom:4px;">Annotate</span>
+            <button class="btn" id="addHLineBtn">＋ H-Line</button>
+            <button class="btn" id="addVLineBtn">＋ V-Line</button>
+            <button class="btn" id="addTextBtn">＋ Text</button>
+          </div>
+          <div class="field-row" id="ebRow">
+            <label class="mini" for="ebModeSelect">Error bars</label>
+            <select id="ebModeSelect"><option value="none">None</option><option value="auto">Auto (linked yEr± / xEr±)</option><option value="y">Y error bars</option><option value="x">X error bars</option><option value="xy">Both X and Y</option></select>
+          </div>
+          <div class="field-row" id="ebYRow" style="display:none;">
+            <label class="mini" for="ebYSrc">Y error (±)</label>
+            <select id="ebYSrc"></select>
+            <input type="number" id="ebYVal" min="0" step="any" value="5" style="width:70px;display:none;" title="Fixed ± value, or percent of the value">
+          </div>
+          <div class="field-row" id="ebXRow" style="display:none;">
+            <label class="mini" for="ebXSrc">X error (±)</label>
+            <select id="ebXSrc"></select>
+            <input type="number" id="ebXVal" min="0" step="any" value="5" style="width:70px;display:none;" title="Fixed ± value, or percent of the value">
+          </div>
+          <div class="field-row" id="errColRow" style="display:none;">
+            <label class="mini" for="errColSelect">Error column (±)</label>
+            <select id="errColSelect"></select>
+          </div>
+          <div class="field-row" id="zColRow" style="display:none;">
+            <label class="mini" for="zColSelect">Z column</label>
+            <select id="zColSelect"></select>
+          </div>
+          <div class="field-row">
+            <label class="mini" for="xAxisLabelInput">X axis name</label>
+            <input class="num" id="xAxisLabelInput" style="width:120px;" placeholder="(auto)" inputmode="decimal">
+          </div>
+          <div class="field-row">
+            <label class="mini" for="yAxisLabelInput">Y axis name</label>
+            <input class="num" id="yAxisLabelInput" style="width:120px;" placeholder="(auto)" inputmode="decimal">
+          </div>
+          <div class="field-row" id="zAxisLabelRow" style="display:none;">
+            <label class="mini" for="zAxisLabelInput">Z axis name</label>
+            <input class="num" id="zAxisLabelInput" style="width:120px;" placeholder="(auto)" inputmode="decimal">
+          </div>
+          <div class="field-row">
+            <label class="mini" for="colorByColSelect">Color by</label>
+            <select id="colorByColSelect"><option value="">(none — one color per series)</option></select>
+          </div>
+          <button class="btn primary" id="plotBtn2">▶ Plot / Refresh</button>
+          <button class="btn" id="addTrendBtn">＋ Add Trendline</button>
+        </div>
+        <div id="graphStage">
+          <div id="chartCard">
+            <div id="chartTitleRow"><input id="chartTitle" value="Graph1 — Untitled Plot"><button class="btn" id="psTitleModeBtn" type="button" title="Toggle title inside plot canvas (draggable on graph)">📌</button></div>
+            <div id="chartCanvasWrap">
+              <canvas id="mainChart"></canvas>
+              <div id="canvas3dWrap">
+                <canvas id="canvas3d"></canvas>
+                <div id="canvas3dHint">Drag to rotate · Scroll / buttons to zoom</div>
+                <div id="canvas3dZoom">
+                  <button class="btn" id="zoom3dIn">＋</button>
+                  <button class="btn" id="zoom3dOut">－</button>
+                  <button class="btn" id="reset3dView">Reset view</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="view" id="view-report">
+        <div id="psReportTopBar">
+          <div class="ps-rep-left">
+            <span class="ps-rep-badge" id="psRepCatBadge">REPORT</span>
+            <select id="psReportSelect" class="num" title="Switch persistent Report Sheet"></select>
+            <button type="button" class="btn" id="psRepNewBtn" title="Create blank Report Sheet">＋ New</button>
+            <button type="button" class="btn" id="psRepRenameBtn" title="Rename current Report Sheet">✎ Rename</button>
+            <button type="button" class="btn" id="psRepDupBtn" title="Duplicate Report Sheet">⧉</button>
+          </div>
+          <div class="ps-rep-right">
+            <button type="button" class="btn" id="psRepSrcSheetBtn" title="Jump to source worksheet" style="display:none;">🗂 Sheet</button>
+            <button type="button" class="btn" id="psRepSrcGraphBtn" title="Jump to source graph" style="display:none;">📈 Graph</button>
+            <button type="button" class="btn" id="psRepToSheetBtn" title="Send report tables into a new worksheet">🗂 To Worksheet</button>
+            <button type="button" class="btn" id="psRepCopyMdBtn" title="Copy report as Markdown">📋 Copy MD</button>
+            <button type="button" class="btn" id="psRepExportHtmlBtn" title="Download standalone HTML report">⬇ Export HTML</button>
+            <button type="button" class="btn" id="psRepBackSplitBtn" title="Return to Sheet / Graph workspace" style="display:none;">⫼ Workspace</button>
+            <button type="button" class="btn" id="psRepDelBtn" title="Delete current Report Sheet" style="color:#b71c1c;">🗑</button>
+          </div>
+        </div>
+        <div id="psReportBody"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="rightpane">
+    <div class="panel-sec" id="statsPanelSec">
+      <div class="head" role="button" tabindex="0" aria-expanded="true">Descriptive Statistics</div>
+      <div class="body">
+        <label class="mini" for="statColSelect">Column</label>
+        <select id="statColSelect"></select>
+        <div class="statgrid" id="statOutput"></div>
+        <div class="field-row ps-stats-acts" id="psStatsActionRow">
+          <button type="button" class="btn" id="psSaveStatsReportBtn" title="Generate persistent Publication Descriptive Statistics Report Sheet">📄 Stats Report Sheet</button>
+          <button type="button" class="btn" id="psProJumpBtn" title="Open categorized Pro Analysis &amp; Science Suites (25 tools)">🚀 Suites <span class="ps-ann-badge" id="psProJumpCount">25</span></button>
+        </div>
+      </div>
+    </div>
+    <div class="panel-sec collapsed" id="proSuitesPanelSec">
+      <div class="head" role="button" tabindex="0" aria-expanded="false"><span>Pro Suites &amp; Tools<span class="ps-ann-badge" id="psProCountBadge">25</span></span></div>
+      <div class="body">
+        <div class="ps-pro-top">
+          <input type="search" id="psProSearch" placeholder="Filter 25 tools (e.g. ANOVA, Chem, ROC)…" autocomplete="off" spellcheck="false">
+        </div>
+        <div class="ps-pro-cats" id="psProCats" role="tablist" aria-label="Pro Suite Categories">
+          <button type="button" class="ps-pro-cat active" data-cat="all">All</button>
+          <button type="button" class="ps-pro-cat" data-cat="stats">Stats</button>
+          <button type="button" class="ps-pro-cat" data-cat="chem">Lab</button>
+          <button type="button" class="ps-pro-cat" data-cat="plot">Plot</button>
+          <button type="button" class="ps-pro-cat" data-cat="eng">Eng</button>
+        </div>
+        <div id="psProGroupsWrap" class="ps-pro-groups">
+          <div class="ps-pro-grp" data-grp="stats">
+            <div class="ps-pro-ghead">Statistics &amp; Modeling</div>
+            <div class="ps-pro-grid" id="psProGrid_stats"></div>
+          </div>
+          <div class="ps-pro-grp" data-grp="chem">
+            <div class="ps-pro-ghead">Chemistry, Bio &amp; Spectroscopy</div>
+            <div class="ps-pro-grid" id="psProGrid_chem"></div>
+          </div>
+          <div class="ps-pro-grp" data-grp="plot">
+            <div class="ps-pro-ghead">Plot, Layout &amp; Canvas</div>
+            <div class="ps-pro-grid" id="psProGrid_plot"></div>
+          </div>
+          <div class="ps-pro-grp" data-grp="eng">
+            <div class="ps-pro-ghead">QC, DOE, Workflow &amp; Code</div>
+            <div class="ps-pro-grid" id="psProGrid_eng"></div>
+          </div>
+        </div>
+        <div class="small" id="psProEmptyMsg" style="display:none;text-align:center;padding:8px 4px;opacity:.72;">No matching tools.</div>
+      </div>
+    </div>
+    <div class="panel-sec" id="curveFitPanelSec">
+      <div class="head" role="button" tabindex="0" aria-expanded="true">Curve Fit</div>
+      <div class="body">
+        <div class="field-row">
+          <select id="fitType">
+            <option value="linear">Linear (y = a·x + b)</option>
+            <option value="poly2">Polynomial deg 2</option>
+            <option value="exp">Exponential (y = a·e^(bx))</option>
+            <option value="power">Power (y = a·x^b)</option>
+            <option value="logistic">Logistic (y = L/(1+e^(-k(x-x0))))</option>
+            <option value="gaussian">Gaussian Peak (y = a·e^(-(x-b)²/(2c²)))</option>
+            <option value="lorentz">Lorentzian Peak (a/(1+((x-b)/c)²))</option>
+            <option value="pvoigt">Pseudo-Voigt Peak</option>
+            <option value="expdecay">Exp Decay + offset (a·e^(-x/b)+c)</option>
+            <option value="boltzmann">Boltzmann Sigmoid</option>
+            <option value="hill">Hill (a·xⁿ/(kⁿ+xⁿ))</option>
+            <option value="mm">Michaelis–Menten (Vmax·x/(Km+x))</option>
+            <option value="sine">Sine (a·sin(2πx/T+φ)+d)</option>
+            <option value="logfit">Logarithmic (a·ln x + b)</option>
+            <option value="custom">Custom equation…</option>
+          </select>
+          <button class="btn" id="doFitBtn">Fit</button>
+          <button type="button" class="btn" id="psNlfitProBtn" title="PlotStudio NLFit Pro (Global Multi-Curve, Orthogonal Weighting, Diagnostics &amp; Peak Deconv)">NLFit Pro...</button>
+        </div>
+        <label class="mini" title="Lock parameters at fixed values, e.g.  c=0, n=2  (use the parameter names shown in the fit result)">Fix params <input type="text" id="fitFixed" placeholder="e.g. c=0, n=2" style="width:60%;margin-left:4px" autocomplete="off" spellcheck="false"></label>
+        <label class="mini"><input type="checkbox" id="useWeightsCheck"> Weight by 1/err² (uses the Error column selected on the Graph tab)</label>
+        <label class="mini"><input type="checkbox" id="showConfBandCheck"> Show 95% confidence band</label>
+        <details id="psFitAdvDetails" style="border:1px solid var(--o-line,#c5ced8);border-radius:3px;padding:4px 6px;margin-top:2px;">
+          <summary style="cursor:pointer;font-size:11px;font-weight:600;user-select:none;display:flex;align-items:center;justify-content:space-between;gap:6px;">
+            <span>Parameter Bounds &amp; LM Solver</span>
+            <span id="psFitSolverBadge" style="font-size:10px;padding:1px 5px;border-radius:9px;background:#2c6e9e22;color:#2c6e9e;">LM</span>
+          </summary>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0 5px;">
+            <label class="mini" style="display:flex;align-items:center;gap:4px;">Max iter <input type="number" class="num" id="fitMaxIter" value="400" min="20" max="5000" step="50" style="width:58px"></label>
+            <button type="button" class="btn" id="psAutoGuessBtn" title="Estimate starting values from active X/Y columns">Auto-guess</button>
+            <button type="button" class="btn" id="psClearParamEditsBtn" title="Clear Start/Min/Max overrides">Reset</button>
+          </div>
+          <div id="psParamTableWrap" style="max-height:175px;overflow:auto;">
+            <table id="psParamTable" style="width:100%;border-collapse:collapse;font-size:10.5px;">
+              <thead><tr><th style="text-align:left;padding:2px 3px;">Param</th><th style="padding:2px 2px;">Start</th><th style="padding:2px 2px;">Min</th><th style="padding:2px 2px;">Max</th><th style="padding:2px 2px;">Fix</th></tr></thead>
+              <tbody><tr><td colspan="5" class="small" style="padding:4px;opacity:.75;">Linear closed-form / select a model</td></tr></tbody>
+            </table>
+          </div>
+        </details>
+        <div id="customFitControls" style="display:none; flex-direction:column; gap:6px;">
+          <div class="field-row">
+            <label class="mini" for="customDim">Dimension</label>
+            <select id="customDim" class="num">
+              <option value="2d">2D — y = f(x)</option>
+              <option value="3d">3D — z = f(x, y)</option>
+            </select>
+          </div>
+          <label class="mini" for="customEqInput">Equation (use x, y as variables; a, b, c… as fit parameters)</label>
+          <textarea class="eqinput" id="customEqInput" placeholder="2D e.g.  a*sin(b*x)+c
+3D e.g.  a*x^2 + b*y^2 + c*x*y + d"></textarea>
+          <div class="small" id="customEqParams">Parameters detected: —</div>
+          <div class="field-row">
+            <label class="mini" for="stdEquationSelect">Standard equations</label>
+            <select id="stdEquationSelect" style="flex:1;">
+              <option value="">(pick to fill &amp; plot instantly — no fit needed)</option>
+              <option value="mod(x,3)">y = mod(x, 3)</option>
+              <option value="abs(x)">y = |x|  (absolute value)</option>
+              <option value="1/x">y = 1/x  (reciprocal)</option>
+              <option value="x^2">y = x²</option>
+              <option value="sqrt(x)">y = √x</option>
+              <option value="sin(x)">y = sin(x)</option>
+              <option value="cos(x)">y = cos(x)</option>
+              <option value="tan(x)">y = tan(x)</option>
+              <option value="asin(x)">y = asin(x)  (inverse sine)</option>
+              <option value="acos(x)">y = acos(x)  (inverse cosine)</option>
+              <option value="atan(x)">y = atan(x)  (inverse tangent)</option>
+              <option value="exp(x)">y = eˣ</option>
+              <option value="log(x)">y = ln(x)</option>
+              <option value="x*sin(1/x)">y = x·sin(1/x)</option>
+            </select>
+          </div>
+          <div class="field-row">
+            <button class="btn" id="plotEqOnlyBtn">▶ Plot equation only (no fit)</button>
+          </div>
+        </div>
+        <div id="fitEq">— run a fit to see the equation —</div>
+        <div class="field-row" id="fit3dPlotRow" style="display:none;">
+          <button class="btn primary" id="plotFit3dBtn">Show fitted surface in 3D</button>
+        </div>
+        <div class="field-row" id="psFitActionRow" style="display:flex;flex-wrap:wrap;gap:4px;">
+          <button type="button" class="btn" id="psAnchorFitBoxBtn" title="Anchor Publication parameter summary table directly onto the graph">📌 Anchor Result Table</button>
+          <button type="button" class="btn" id="psCreateFitReportBtn" title="Create persistent PlotStudio NLFit Report Sheet in Project Explorer">📄 Report Sheet</button>
+          <button type="button" class="btn" id="showResidualsBtn">📉 Show Residuals Plot</button>
+        </div>
+        <div id="psFitResidWrap" style="display:none;border:1px solid var(--o-line,#c5ced8);border-radius:3px;padding:5px 6px;margin-top:4px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:4px;margin-bottom:3px;">
+            <span class="mini" style="font-weight:600;">Residuals (y − ŷ)</span>
+            <span id="psFitResidMeta" class="small" style="font-size:10px;opacity:.8;">—</span>
+          </div>
+          <canvas id="fitResidualsCanvas" width="260" height="122" style="width:100%;height:122px;display:block;border-radius:2px;"></canvas>
+        </div>
+      </div>
+    </div>
+    <div class="panel-sec" id="signalPanelSec">
+      <div class="head" role="button" tabindex="0" aria-expanded="true">Signal Processing</div>
+      <div class="body">
+        <div class="ps-four-row">
+          <select id="sigSmoothMethod" class="num" style="flex:1;min-width:96px;" title="Smoothing filter algorithm">
+            <option value="savgol" selected>Savitzky-Golay</option>
+            <option value="movavg">Moving Avg</option>
+            <option value="gaussian">Gaussian</option>
+            <option value="median">Median</option>
+            <option value="hampel">Hampel Despike</option>
+          </select>
+          <label class="mini" for="smoothWindow" style="margin:0;">Win</label>
+          <input class="num" type="number" id="smoothWindow" value="5" min="2" max="99" style="width:46px;" inputmode="decimal" title="Smoothing window size">
+          <button type="button" class="btn" id="doSmoothBtn" title="Add smoothed Y column">Smooth</button>
+        </div>
+        <div class="ps-four-row">
+          <select id="sigFftWin" class="num" style="flex:1;min-width:78px;" title="Spectral taper window">
+            <option value="hann" selected>Hann Win</option>
+            <option value="hamming">Hamming</option>
+            <option value="blackman">Blackman</option>
+            <option value="rect">Rectangular</option>
+          </select>
+          <label class="mini" style="display:flex;align-items:center;gap:3px;cursor:pointer;margin:0;" title="Subtract DC mean before FFT"><input type="checkbox" id="sigFftDc" checked> DC0</label>
+          <button type="button" class="btn" id="doFFTBtn" title="Compute calibrated Radix-2 FFT magnitude">FFT</button>
+          <button type="button" class="btn" id="doPlotFFTBtn" disabled title="Plot latest FFT magnitude spectrum vs Frequency">📈 Plot</button>
+        </div>
+        <div class="ps-four-row">
+          <label class="mini" for="peakPromPct" style="margin:0;" title="Minimum prominence (% of Y span)">Prom%</label>
+          <input class="num" type="number" id="peakPromPct" value="5" min="0" max="95" step="1" style="width:46px;" inputmode="decimal">
+          <label class="mini" style="display:flex;align-items:center;gap:3px;cursor:pointer;margin:0;" title="Place peak markers on active graph"><input type="checkbox" id="sigMarkPeaks" checked> Mark</label>
+          <button type="button" class="btn" id="doPeaksBtn" style="flex:1;">Find Peaks</button>
+        </div>
+        <div class="ps-four-row ps-sig-tools">
+          <button type="button" class="btn" id="sigBaselineBtn" title="Baseline subtraction dialog">Baseline…</button>
+          <button type="button" class="btn" id="sigPeakTableBtn" title="Detailed peak table (FWHM, area, prominence)">Peak Table…</button>
+          <button type="button" class="btn" id="psSigProBtn" title="Open PlotStudio Signal, FFT/IIR Filter & Baseline Studio">⚡ Studio</button>
+        </div>
+        <div class="small ps-sig-out" id="sigOut"></div>
+      </div>
+    </div>
+    <div class="panel-sec collapsed" id="annotationsPanelSec">
+      <div class="head" role="button" tabindex="0" aria-expanded="false"><span>Annotations<span class="ps-ann-badge" id="annCountBadge">0</span></span></div>
+      <div class="body">
+        <div class="ps-four-row">
+          <button type="button" class="btn" id="annPanHLine" title="Add horizontal reference line">＋ H-Line</button>
+          <button type="button" class="btn" id="annPanVLine" title="Add vertical reference line">＋ V-Line</button>
+          <button type="button" class="btn" id="annPanText" title="Add text annotation">＋ Text</button>
+          <button type="button" class="btn" id="annPanBox" title="Add boxed stat note">＋ Box</button>
+        </div>
+        <div class="ps-four-row">
+          <button type="button" class="btn" id="annPanArrow" title="Add pointer arrow callout">＋ Arrow</button>
+          <button type="button" class="btn" id="annPanBand" title="Add shaded X or Y reference band">＋ Band</button>
+          <button type="button" class="btn" id="annPanMeanSd" title="Add Mean line + ±1 SD shaded tolerance band">＋ Mean±SD</button>
+          <button type="button" class="btn" id="annPanVisBtn" title="Toggle all annotations on canvas">👁 Hide</button>
+          <button type="button" class="btn" id="annPanClear" title="Clear all annotations on active graph">🗑 Clear</button>
+        </div>
+        <div class="ps-ann-sel-bar" id="annSelBar" title="Selected annotation quick inspector">
+          <span class="small" id="annSelLabel" style="flex:1;min-width:34px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;">Selected</span>
+          <input type="color" id="annSelColor" value="#a4372f" title="Annotation color">
+          <select id="annSelDash" class="num" title="Line style">
+            <option value="solid">Solid</option>
+            <option value="dash">Dashed</option>
+            <option value="dot">Dotted</option>
+          </select>
+          <button type="button" class="btn" id="annSelDupBtn" title="Duplicate selected annotation">⧉</button>
+          <button type="button" class="btn" id="annSelEditBtn" title="Edit properties">✎</button>
+          <button type="button" class="btn" id="annSelDelBtn" title="Delete selected">✕</button>
+        </div>
+        <div class="annList" id="annListBody"><span class="small">— none on this graph —</span></div>
+      </div>
+    </div>
+    <div class="panel-sec collapsed" id="scriptPanelSec">
+      <div class="head" role="button" tabindex="0" aria-expanded="false">Script Console <span class="small">(sandboxed JS)</span></div>
+      <div class="body">
+        <div class="ps-con-toolbar">
+          <select id="scriptPresetSel" class="num" style="flex:1;min-width:92px;" title="Insert Script Console example">
+            <option value="">Examples…</option>
+            <option value="scale">Double column B → C</option>
+            <option value="stats">Log mean &amp; SD of B</option>
+            <option value="sin">Generate sin wave</option>
+            <option value="norm">Normalize B (z-score)</option>
+            <option value="polyfit">Polyfit deg 2 + residuals</option>
+            <option value="trapz">Trapz integral &amp; cumsum</option>
+            <option value="smoothDiff">Smooth &amp; numerical diff</option>
+          </select>
+          <select id="scriptHistSel" class="num" style="width:76px;" title="Recent executed scripts">
+            <option value="">History…</option>
+          </select>
+          <button type="button" class="btn" id="clearScriptBtn" title="Clear script &amp; output">Clear</button>
+        </div>
+        <div class="ps-chip-bar" id="scriptQuickBar" title="Click a chip to insert at cursor"></div>
+        <textarea class="notes" id="scriptIn" rows="5" placeholder="// data.B / data.ColName writes back cleanly to sheet
+// Helpers: polyfit(x,y,d), polyval(c,x), trapz(y,x), diff(a), cumsum(a), zscore(a), smooth(a,w), corr(x,y), stats('B')
+// Ctrl+Enter runs · Tab indents"></textarea>
+        <div class="ps-four-row">
+          <button type="button" class="btn primary" id="runScriptBtn">▶ Run</button>
+          <button type="button" class="btn" id="scriptUndoBtn" title="Undo last worksheet change">↶ Undo</button>
+          <button type="button" class="btn" id="copyScriptOutBtn" title="Copy script output">📋</button>
+          <button type="button" class="btn" id="openScriptProBtn" style="margin-left:auto;" title="Open Vector Script & Formula IDE">⚡ IDE</button>
+        </div>
+        <div class="ps-con-meta"><span id="scriptMeta">Ready (Ctrl+Enter)</span></div>
+        <div class="pyOut" id="scriptOut"></div>
+      </div>
+    </div>
+    <div class="panel-sec collapsed" id="pythonPanelSec">
+      <div class="head" role="button" tabindex="0" aria-expanded="false">Python Console <span class="small">(Offline+np / Pyodide)</span></div>
+      <div class="body">
+        <div class="ps-four-row" style="justify-content:space-between;">
+          <span class="ps-eng-pill" id="pyEngineBadge">⚡ Offline + np</span>
+          <span class="small" id="pyStatus" style="flex:1;min-width:120px;">Ready (built-in NumPy/statistics &amp; f-strings).</span>
+        </div>
+        <div class="ps-con-toolbar">
+          <button type="button" class="btn" id="pyLoadBtn" title="Download full Pyodide WASM runtime when online">⬇ Pyodide</button>
+          <button type="button" class="btn" id="pyLoadPandasBtn" disabled title="Load pandas DataFrame (requires Pyodide)">🐼 pandas</button>
+          <select id="pyPresetSel" class="num" style="flex:1;min-width:86px;" title="Insert Python snippet">
+            <option value="">Examples…</option>
+            <option value="npfit">NumPy polyfit + R²</option>
+            <option value="npzscore">NumPy z-score → sheet</option>
+            <option value="npdiff">NumPy gradient &amp; trapz</option>
+            <option value="mean">Mean &amp; Stdev (statistics)</option>
+            <option value="scale">Double B → new_columns</option>
+            <option value="mutate">Modify data['B'] in place</option>
+            <option value="corr">Pearson r (A vs B)</option>
+          </select>
+          <select id="pyHistSel" class="num" style="width:72px;" title="Recent executed Python snippets">
+            <option value="">History…</option>
+          </select>
+        </div>
+        <div class="ps-chip-bar" id="pyQuickBar" title="Click a chip to insert at cursor"></div>
+        <textarea class="notes" id="pyIn" rows="5" placeholder="# Offline engine supports import numpy as np, statistics, math &amp; f-strings:
+# import numpy as np
+# y = np.array(data['B'])
+# print(f'Mean={np.mean(y):.3f}, SD={np.std(y):.3f}')
+# new_columns = {'Z': [(v - np.mean(y))/np.std(y) for v in y]}"></textarea>
+        <div class="ps-four-row">
+          <button type="button" class="btn primary" id="pyRunBtn">▶ Run Python</button>
+          <button type="button" class="btn" id="pyUndoBtn" title="Undo last worksheet change">↶ Undo</button>
+          <button type="button" class="btn" id="pyClearBtn">Clear</button>
+          <button type="button" class="btn" id="pyCopyOutBtn" title="Copy Python output">📋</button>
+        </div>
+        <div class="ps-con-meta"><span id="pyMeta">Ctrl+Enter runs · Tab indents</span></div>
+        <div class="pyOut" id="pyOut"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="statusbar">
+  <span><span class="dot"></span>Ready</span>
+  <span id="statRows">Rows: 0</span>
+  <span id="statCols">Columns: 0</span>
+  <span id="statSel">Selection: —</span>
+  <div class="spacer"></div>
+  <span id="statMsg">Welcome to PlotStudio</span>
+</div>
+
+<nav id="bottomNav" class="mobile-only">
+  <button class="bn-item active" data-bn="sheet" id="bnSheet"><span class="bn-ic">📋</span><span class="bn-label">Sheet</span></button>
+  <button class="bn-item" data-bn="graph" id="bnGraph"><span class="bn-ic">📈</span><span class="bn-label">Graph</span></button>
+  <button class="bn-item" data-bn="explorer" id="bnExplorer"><span class="bn-ic">🗂</span><span class="bn-label">Explorer</span></button>
+  <button class="bn-item" data-bn="tools" id="bnTools"><span class="bn-ic">⚙</span><span class="bn-label">Tools</span></button>
+</nav>
+
+<input type="file" id="fileInputCsv" accept=".csv,.txt,.tsv,.asc,.dat">
+<input type="file" id="fileInputXlsx" accept=".xlsx,.xls">
+<input type="file" id="fileInputProject" accept=".json">
+
+<div class="modal-overlay" id="helpModal">
+  <div class="modal">
+    <div class="mhead">Shortcuts &amp; Help <button class="btn" id="closeHelp">✕</button></div>
+    <div class="mbody">
+      <p><b>Worksheet</b></p>
+      <ul>
+        <li>Arrow keys / Enter — move between cells</li>
+        <li>Shift+click — select a cell range</li>
+        <li>Ctrl/Cmd+C — copy selected range</li>
+        <li>Drag the small square at the corner of a selection — fill down (repeats values, or continues an arithmetic sequence if 2+ numeric cells are selected)</li>
+        <li>Click the ⇅ arrow in a column header — sort ascending/descending</li>
+        <li>Double-click a column header — rename it / change its role (X, Y, or text)</li>
+        <li>Paste tab-separated data (e.g. from spreadsheet apps) directly into the grid</li>
+        <li>Worksheet menu — Insert/Delete Column or Row at any position (not just the end), Duplicate Column, Find &amp; Replace</li>
+      </ul>
+      <p><b>Undo / Redo / Save</b></p>
+      <ul>
+        <li>Ctrl/Cmd+Z — undo (covers worksheet edits, formulas, imports, annotations, and graph changes)</li>
+        <li>Ctrl/Cmd+Y or Ctrl/Cmd+Shift+Z — redo</li>
+        <li>Ctrl/Cmd+S — save the project (.json) without opening the File menu</li>
+      </ul>
+      <p><b>Graphs</b></p>
+      <ul>
+        <li>Use the ＋ next to "Graphs" in the left panel to add another graph; click a graph's name to switch to it</li>
+        <li>"2nd axis" chip next to a Y column — plot that series on a secondary Y axis</li>
+        <li>Scroll to zoom, drag to pan — Line/Bar/Scatter/Bubble charts; "Reset Zoom" button clears it</li>
+        <li>Drag to rotate / scroll or pinch to zoom — 3D Scatter and Surface plots</li>
+      </ul>
+      <p><b>Python &amp; Script Consoles</b> (Automation menu)</p>
+      <ul>
+        <li>Script Console — plain JS. Edit <code>data.ColumnName</code> and run to write changes back to the worksheet; <code>console.log(...)</code> or <code>return value;</code> to see output.</li>
+        <li>Python Console — loads Pyodide on demand (needs internet the first time per session). <code>data</code> holds your columns; load pandas for a <code>df</code> DataFrame; set <code>new_columns = {...}</code> to add worksheet columns.</li>
+      </ul>
+      <p class="small">Both consoles run entirely in your browser — nothing is uploaded anywhere, and the Script Console needs no internet connection at all.</p>
+    </div>
+    <div class="mfoot"><button class="btn primary" id="closeHelp2">Got it</button></div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="aboutModal">
+  <div class="modal">
+    <div class="mhead">What this app really is <button class="btn" id="closeAbout">✕</button></div>
+    <div class="mbody">
+      <p>PlotStudio implements the parts of a full desktop-style scientific graphing suite that can genuinely run
+      inside one HTML file in a browser: CSV/.xlsx import, multiple worksheets <b>and multiple graphs</b>
+      per project (each with its own type, columns, and style — switch between them like tabs), an editable
+      worksheet with column formulas, keyboard navigation, copy, drag-fill (touch-friendly), sort, find &amp;
+      replace, insert-column-at-position, and full undo/redo covering both worksheet and chart edits. A wide
+      range of 2D chart types (including real per-point ± error bars, a secondary Y axis, and color-by-category
+      grouping), a dependency-free interactive <b>3D scatter/surface view</b> and a flat <b>contour plot</b>
+      (drag or touch to rotate, scroll or pinch to zoom — no external 3D library needed), curve fitting
+      including 1/err² weighted least squares, row masking &amp; outlier exclusion, 40+ presets
+      plus arbitrary 2D/3D <b>custom equation fits</b> powered by a bounded damped <b>Levenberg–Marquardt</b> solver
+      with exact <code>(JᵀWJ)⁻¹</code> standard errors, 95% Student-t CIs, reduced χ², AICc, anchored parameter table boxes,
+      and inline residuals; publication <b>Journal Presets</b>, unified <b>Plot Details</b> (marker shapes, hollow symbols, drop lines, dual layers),
+      persistent <b>Report Sheets</b> &amp; multi-sheet Matrix/Workbook tabs, marquee Box Zoom, interactive draggable annotations &amp; zoom inset, small-multiples
+      batch plotting, smoothing/FFT/peak-finding, real one-way and two-way ANOVA, a Welch's t-test, and a
+      Pearson correlation matrix — all with actual p-values from a proper F/t-distribution engine. Chart
+      annotations (reference lines, text labels), reusable graph-style templates, session autosave, dark
+      mode, and full project Save/Load (.json) plus real vector <b>SVG export</b> (for line/bar/scatter/area/step)
+      and PNG/CSV export round it out. There's also a sandboxed JS Script Console and a full <b>Python
+      Console</b> (Pyodide/WASM, loaded on demand, with on-demand <b>pandas</b> support) with your worksheet
+      columns available as <code>data</code> (and <code>df</code> once pandas is loaded).</p>
+      <p><b>Also built-in via pure client-side modules</b> (no external server required):</p>
+      <ul>
+        <li><b>Survival Analysis</b> (Kaplan–Meier step curves, Greenwood 95% CIs, censoring ticks, at-risk table, log-rank test) &amp; <b>Pulse Fit</b> (Gaussian, Lorentzian, Sech², Double-Exponential).</li>
+        <li><b>Statistical &amp; Post-hoc Apps</b> (Bootstrap BCa CI, Gardner–Altman estimation plot, Steel–Dwass all-pairs, PCA Biplot, K-Means, ROC/AUC, Shapiro–Wilk/Anderson–Darling).</li>
+        <li><b>Matrix Sheet &amp; Image Processing</b> (2D grid math, heatmaps/contours, convolution filters, edge/threshold/histogram analysis), <b>Binary v5 .mat / NumPy .npy import</b>, <b>URL/SQL/JSON import</b>, and <b>Document (.doc) / HTML / PDF reports</b>.</li>
+        <li><b>Macro Console &amp; User Functions</b> alongside the sandboxed JS Script Console and on-demand Pyodide Python Console.</li>
+      </ul>
+      <p><b>Genuine browser-sandbox boundaries</b>: live native ODBC sockets and direct OAuth drive logins require a server proxy (import exported SQL/JSON/CSV or share URLs instead); HDF5-based .mat v7.3 / proprietary DAQ binary files and native C compilers are desktop-only; and vector SVG, hi-res raster, PDF, Print, and Page Layout exports now cover all 39+ graph types (2D Chart.js, radial/pie, PlotKit, heatmap, contour, violin, waterfall, Pareto, stacked panels, and 3D).</p>
+    </div>
+    <div class="mfoot"><button class="btn primary" id="closeAbout2">Got it</button></div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="stubModal">
+  <div class="modal">
+    <div class="mhead"><span id="stubTitle">Feature note</span><button class="btn" id="closeStub">✕</button></div>
+    <div class="mbody" id="stubBody"></div>
+    <div class="mfoot"><button type="button" class="btn" id="psStubSaveReportBtn">📄 Save as Report Sheet</button><button class="btn primary" id="closeStub2">Close</button></div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="confirmModal">
+  <div class="modal">
+    <div class="mhead"><span id="confirmTitle">Confirm</span><button class="btn" id="closeConfirm">✕</button></div>
+    <div class="mbody" id="confirmBody"></div>
+    <div class="mfoot">
+      <button class="btn" id="confirmNo">Cancel</button>
+      <button class="btn primary" id="confirmYes">OK</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="promptModal">
+  <div class="modal">
+    <div class="mhead"><span id="promptTitle">Input</span><button class="btn" id="closePrompt">✕</button></div>
+    <div class="mbody" id="promptBody"></div>
+    <div class="mfoot">
+      <button class="btn" id="promptCancel">Cancel</button>
+      <button class="btn primary" id="promptOk">OK</button>
+    </div>
+  </div>
+</div>
+
+<!-- Application Modules (strict execution order) -->
+<!-- Core Workbench Runtime -->
+<script id="ps-step184-core" src="src/core/math-helpers.js"></script>
+<script src="src/core/app-core.js"></script>
+
+<!-- MDI Windows, Menus & Palette -->
+<script src="src/ui/mdi-windows.js"></script>
+<script src="src/ui/menus-and-search.js"></script>
+
+<!-- Core Tool Dialogs -->
+<script src="src/dialogs/peak-and-export-dialogs.js"></script>
+<script src="src/dialogs/plot-and-axes-dialogs.js"></script>
+<script src="src/dialogs/graph-context-and-calc.js"></script>
+<script src="src/dialogs/error-bars-dialog.js"></script>
+
+<!-- MDI Windows, Menus & Palette -->
+<script src="src/ui/command-palette.js"></script>
+
+<!-- Worksheet, Stats & Data Import -->
+<script src="src/data/matrix-imaging-reports.js"></script>
+<script src="src/stats/multipeak-pca-bland.js"></script>
+<script src="src/stats/normality-anova-kmeans.js"></script>
+<script src="src/stats/roc-logistic-clustering.js"></script>
+<script src="src/stats/pareto-spc-macro-power.js"></script>
+<script src="src/ui/panel-reports.js"></script>
+<script src="src/data/folder-validation-format.js"></script>
+<script src="src/stats/ks-break-global-fit.js"></script>
+
+<!-- Plotting & Statistical Charts -->
+<script src="src/plotting/error-bars-pro.js"></script>
+<script src="src/plotting/distribution-charts.js"></script>
+<script src="src/plotting/polar-candlestick-stars.js"></script>
+<script src="src/stats/correlation-pca-nlfit.js"></script>
+<script src="src/plotting/multiaxis-area-layout.js"></script>
+
+<!-- UI Chrome, Menus & Packaging -->
+<script src="src/ui/grid-and-context-menus.js"></script>
+<script src="src/ui/toolbar-and-export-menu.js"></script>
+<script src="src/ui/palettes-history-series.js"></script>
+<script src="src/packaging/win-stub-payloads.js"></script>
+<script id="ps-step156" src="src/packaging/pwa-installer.js"></script>
+<script src="src/packaging/display-and-schemes.js"></script>
+
+<!-- Signal Processing, Statistics & Export -->
+<script src="src/signal/spectral-and-wavelet.js"></script>
+<script src="src/stats/regression-glm-montecarlo.js"></script>
+<script src="src/data/dedup-contingency-units.js"></script>
+<script src="src/stats/transforms-changepoint-deming.js"></script>
+<script src="src/stats/calibration-agreement-forecast.js"></script>
+<script src="src/ui/export-center.js"></script>
+
+<!-- Calculus & Symbolic Math Engine -->
+<script src="src/calculus/calc-engine-core.js"></script>
+<script src="src/calculus/interp-symbolic-formula.js"></script>
+<script src="src/calculus/multivar-ode-baseline.js"></script>
+<script src="src/calculus/conv-spectrum-fit-roots.js"></script>
+<script src="src/calculus/transforms-stats-selftest.js"></script>
+
+<!-- Importers, PlotKit & UI Polish -->
+<script src="src/data/format-importers.js"></script>
+<script src="src/plotting/plotkit-distributions.js"></script>
+<script src="src/plotting/plotkit-specialty-charts.js"></script>
+<script src="src/ui/chrome-views-and-search.js"></script>
+<script src="src/workbench/auto-nl-bar.js"></script>
+
+<!-- Publication Workbench & Single-Line Bars -->
+<script src="src/plotting/pro-wiring-and-export.js"></script>
+<script src="src/plotting/worksheet-pro-tools.js"></script>
+<script src="src/plotting/axis-master-pro.js"></script>
+<script src="src/ui/menu-optimizer.js"></script>
+<script src="src/plotting/plot-details-and-legend.js"></script>
+<script src="src/stats/nlfit-pro.js"></script>
+<script src="src/ui/toolbar-singleline.js"></script>
+<script src="src/ui/bottom-dock.js"></script>
+<script src="src/ui/top-bar.js"></script>
+
+<!-- Specialized Scientific & Analytical Suites -->
+<script src="src/signal/signal-filter-pro.js"></script>
+<script src="src/stats/statistics-pro.js"></script>
+<script src="src/stats/multivariate-pro.js"></script>
+<script src="src/stats/biostat-pro.js"></script>
+<script src="src/plotting/surface-kriging-pro.js"></script>
+<script src="src/workbench/batch-workflow-pro.js"></script>
+<script src="src/plotting/canvas-gadgets-pro.js"></script>
+<script src="src/plotting/typography-brackets-pro.js"></script>
+<script src="src/data/pivot-reshape-pro.js"></script>
+<script src="src/plotting/inset-doubley-pro.js"></script>
+<script src="src/science/analytical-chem-pro.js"></script>
+<script src="src/science/domain-science-fit-pro.js"></script>
+<script src="src/stats/spc-quality-pro.js"></script>
+<script src="src/stats/timeseries-pro.js"></script>
+<script src="src/science/ode-kinetics-pro.js"></script>
+<script src="src/science/codata-journal-pro.js"></script>
+<script src="src/science/doe-rsm-pro.js"></script>
+<script src="src/science/chromatography-pro.js"></script>
+<script src="src/science/thermal-dsc-tga-pro.js"></script>
+<script src="src/plotting/layout-composer-pro.js"></script>
+<script src="src/plotting/specialized-plots-pro.js"></script>
+<script src="src/stats/optimization-lp-pareto.js"></script>
+<script src="src/stats/bayesian-mcmc-pro.js"></script>
+<script src="src/data/script-formula-dag.js"></script>
+<script src="src/plotting/themes-clone-pro.js"></script>
+<script src="src/signal/spectroscopy-2dcos.js"></script>
+<script src="src/ui/ui-polish-sync.js"></script>
+<script src="src/ui/pro-suites-dock.js"></script>
+</body>
+</html>

@@ -1,0 +1,173 @@
+'use strict';
+
+/**
+ * Repository verification suite (zero third-party test dependencies; safe for CI):
+ * 1. Validates index.html stylesheet and script references exist and match disk cleanly.
+ * 2. Detects orphaned CSS/JS files in styles/, src/, and vendor/.
+ * 3. Compiles every vendored and modular JS file with vm.Script.
+ * 4. Checks static HTML uniqueness of DOM id attributes and script tags.
+ * 5. Audits first-party source and docs for prohibited third-party trademark leaks.
+ * 6. Builds the standalone single-file distribution in os.tmpdir() and verifies all inlined scripts compile.
+ */
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const vm = require('vm');
+const { buildStandalone } = require('../scripts/build-standalone');
+
+const REPO_ROOT = path.resolve(__dirname, '..');
+const assert = (cond, msg) => {
+  if (!cond) throw new Error('Verification failed: ' + msg);
+};
+
+function walkFiles(dirRel, exts, out = []) {
+  const fullDir = path.join(REPO_ROOT, dirRel);
+  if (!fs.existsSync(fullDir)) return out;
+  for (const entry of fs.readdirSync(fullDir, { withFileTypes: true })) {
+    const rel = path.posix.join(dirRel, entry.name);
+    if (entry.isDirectory()) walkFiles(rel, exts, out);
+    else if (exts.some((ext) => entry.name.endsWith(ext))) out.push(rel);
+  }
+  return out;
+}
+
+const indexHtml = fs.readFileSync(path.join(REPO_ROOT, 'index.html'), 'utf8');
+
+// 1. Collect ordered stylesheet & script references
+const cssRefs = [];
+indexHtml.replace(/<link\s+rel=["']stylesheet["']\s+href=["']([^"']+)["']\s*>/gi, (_, href) => {
+  cssRefs.push(href);
+  return '';
+});
+
+const jsRefs = [];
+indexHtml.replace(/<script[^>]*\ssrc=["']([^"']+)["'][^>]*><\/script>/gi, (_, src) => {
+  jsRefs.push(src);
+  return '';
+});
+
+assert(cssRefs.length === 11, 'Expected 11 stylesheets, found ' + cssRefs.length);
+assert(jsRefs.length === 86, 'Expected 86 scripts (3 vendor + 83 modular), found ' + jsRefs.length);
+assert(new Set(cssRefs).size === cssRefs.length, 'Duplicate stylesheet links in index.html');
+assert(new Set(jsRefs).size === jsRefs.length, 'Duplicate script tags in index.html');
+
+// 2. Ensure no orphaned asset files exist on disk unreferenced by index.html
+const diskCss = walkFiles('styles', ['.css']).sort();
+const diskJs = [...walkFiles('vendor', ['.js']), ...walkFiles('src', ['.js'])].sort();
+assert(
+  JSON.stringify(diskCss) === JSON.stringify([...cssRefs].sort()),
+  'Mismatch between styles/ on disk and <link> tags in index.html'
+);
+assert(
+  JSON.stringify(diskJs) === JSON.stringify([...jsRefs].sort()),
+  'Mismatch between vendor/+src/ on disk and <script> tags in index.html'
+);
+
+// 3. Validate CSS contents and compile every JS file
+for (const href of cssRefs) {
+  const css = fs.readFileSync(path.join(REPO_ROOT, href), 'utf8');
+  assert(css.trim().length > 0, 'Empty CSS file: ' + href);
+  assert(!/<\/style/i.test(css), 'Unexpected </style in CSS file: ' + href);
+}
+
+for (const src of jsRefs) {
+  const js = fs.readFileSync(path.join(REPO_ROOT, src), 'utf8');
+  assert(js.trim().length > 0, 'Empty JS file: ' + src);
+  assert(!/<\/script/i.test(js), 'Unexpected </script in JS file: ' + src);
+  for (let i = 0; i < js.length; i++) {
+    const c = js.charCodeAt(i);
+    if ((c < 0x20 && c !== 9 && c !== 10 && c !== 13) || (c >= 0x7f && c <= 0x9f)) {
+      throw new Error(`Unsafe control character U+${c.toString(16)} in ${src}`);
+    }
+  }
+  new vm.Script(js, { filename: src });
+}
+
+// 4. Verify preserved critical script IDs & duplicate DOM IDs
+assert(
+  /<script\s+id=["']ps-step184-core["']\s+src=["']src\/core\/math-helpers\.js["']/i.test(indexHtml),
+  'Missing id="ps-step184-core" script tag'
+);
+assert(
+  /<script\s+id=["']ps-step156["']\s+src=["']src\/packaging\/pwa-installer\.js["']/i.test(indexHtml),
+  'Missing id="ps-step156" script tag'
+);
+
+const idCounts = new Map();
+const idRe = /\bid\s*=\s*["']([^"']+)["']/gi;
+let idMatch;
+while ((idMatch = idRe.exec(indexHtml)) !== null) {
+  const id = idMatch[1];
+  idCounts.set(id, (idCounts.get(id) || 0) + 1);
+}
+const dupIds = [...idCounts.entries()].filter(([, n]) => n > 1).map(([id, n]) => `${id} (${n}x)`);
+assert(dupIds.length === 0, 'Duplicate static DOM IDs: ' + dupIds.join(', '));
+
+// 5. Verify zero third-party commercial brand leaks across first-party files
+const forbidRe =
+  /\b(originpro|originlab|labtalk|originc|graphpad|sigmaplot|igor\s*pro|labview|tdms?|matlab|mathworks|tableau|prism|excel|google\s*drive|powerpoint)\b|\borigin\b/gi;
+const safeOriginCtx =
+  /location\.origin|\.origin\b|transform-origin|perspective-origin|cross-?origin|crossOrigin|allow-same-origin|(?:fill\s*[:=]\s*|fillMode\s*===\s*|fillArea\s*\?\s*|['"]FM['"].*?)['"]origin['"]|fill:\s*o\.fill\s*\?\s*'origin'|ds\.fill=o\.fill\?'origin'|origin:\s*cb198O\.checked|Linear through origin|through-origin|force through origin|Zero-crossing origin spines|Fill modes: To Baseline \('origin'\)|REVISED\/TABLEAU SIMPLEX|Build tableau columns|return\s*"origin"/i;
+
+const firstPartyFiles = [
+  'index.html',
+  'package.json',
+  'README.md',
+  'CONTRIBUTING.md',
+  'docs/ARCHITECTURE.md',
+  'scripts/build-standalone.js',
+  'scripts/serve.js',
+  ...diskCss,
+  ...walkFiles('src', ['.js']),
+];
+const brandHits = [];
+for (const rel of firstPartyFiles) {
+  const lines = fs.readFileSync(path.join(REPO_ROOT, rel), 'utf8').split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    forbidRe.lastIndex = 0;
+    let m;
+    while ((m = forbidRe.exec(lines[i])) !== null) {
+      const ctx = lines[i].slice(Math.max(0, m.index - 35), Math.min(lines[i].length, m.index + m[0].length + 35));
+      if (!safeOriginCtx.test(ctx)) {
+        brandHits.push(`${rel}:${i + 1} (${m[0]}): ${ctx.trim()}`);
+      }
+    }
+  }
+}
+assert(brandHits.length === 0, 'Trademark / brand hits found:\n' + brandHits.slice(0, 10).join('\n'));
+
+// 6. Test standalone single-file assembly in os.tmpdir()
+const tmpOut = path.join(os.tmpdir(), `plotstudio-verify-${Date.now()}.html`);
+try {
+  const built = buildStandalone(tmpOut);
+  assert(built.cssInlined === cssRefs.length, 'Standalone CSS count mismatch');
+  assert(built.jsInlined === jsRefs.length, 'Standalone JS count mismatch');
+  assert(built.sizeBytes > 5000000, 'Unexpectedly small standalone bundle: ' + built.sizeBytes);
+
+  const inlineScriptRe = /<script\b[^>]*>([\s\S]*?)<\/script\s*>/gi;
+  let inlineCount = 0;
+  let sm;
+  while ((sm = inlineScriptRe.exec(built.html)) !== null) {
+    new vm.Script(sm[1], { filename: `standalone-script-${inlineCount + 1}.js` });
+    inlineCount++;
+  }
+  assert(inlineCount === jsRefs.length, 'Standalone inline script count mismatch: ' + inlineCount);
+} finally {
+  if (fs.existsSync(tmpOut)) fs.unlinkSync(tmpOut);
+}
+
+console.log(
+  JSON.stringify(
+    {
+      repoVerified: true,
+      stylesheets: cssRefs.length,
+      scripts: jsRefs.length,
+      uniqueStaticIds: idCounts.size,
+      duplicateStaticIds: 0,
+      brandCleanVerified: true,
+      standaloneBundleCheck: 'passed',
+    },
+    null,
+    2
+  )
+);

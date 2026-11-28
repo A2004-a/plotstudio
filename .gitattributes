@@ -1,0 +1,8 @@
+# Normalize line endings across Windows, macOS, and Linux contributors
+* text=auto eol=lf
+
+*.bat text eol=crlf
+
+# Skip noisy diffs on vendored minified bundles and encoded payload stubs
+vendor/*.min.js -diff linguist-vendored
+src/packaging/win-stub-payloads.js -diff linguist-generated

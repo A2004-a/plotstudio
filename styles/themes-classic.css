@@ -1,0 +1,391 @@
+/* [ps-classic-theme] */
+/* ---------- Palette (Publication: light-grey chrome, white sheets, grey workspace) ---------- */
+:root{
+  --bg:#8c949e;            /* grey MDI workspace behind graph pages */
+  --panel:#ffffff;
+  --panel-2:#f0f2f5;       /* toolbar / menu chrome */
+  --border:#b9c1ca;
+  --ink:#1b2430;
+  --ink-dim:#58667a;
+  --accent:#1f6fb5;
+  --accent-2:#1f6fb5;
+  --grid-head:#e5e9ee;     /* worksheet header cells */
+  --row-alt:#ffffff;       /* PlotStudio worksheets are not zebra-striped */
+  --sel:#cfe4f7;
+  --shadow:0 1px 2px rgba(0,0,0,.18);
+  --sans:'Segoe UI','Segoe UI Variable',Tahoma,Arial,sans-serif;
+  --mono:'Consolas','Cascadia Mono',ui-monospace,monospace;
+}
+[data-theme="dark"]{
+  --bg:#1d2127; --panel:#242a32; --panel-2:#2b323b; --border:#3b4552;
+  --ink:#e1e7ee; --ink-dim:#97a5b6; --accent:#5aaeea; --accent-2:#5aaeea;
+  --grid-head:#303944; --row-alt:#242a32; --sel:#29465f;
+}
+
+/* ---------- Scrollbars: classic flat Windows style ---------- */
+::-webkit-scrollbar{width:14px;height:14px;}
+::-webkit-scrollbar-track{background:var(--panel-2);border-left:1px solid var(--border);}
+::-webkit-scrollbar-thumb{background:#c3c9d1;border-radius:0;border:3px solid var(--panel-2);}
+::-webkit-scrollbar-thumb:hover{background:#9aa3ae;}
+[data-theme="dark"] ::-webkit-scrollbar-thumb{background:#4a5563;}
+
+/* ---------- Title bar: light, flat, application-style ---------- */
+#titlebar{
+  background:linear-gradient(#fbfcfd,#eef1f5);
+  color:var(--ink); border-bottom:1px solid var(--border); box-shadow:none; padding:3px 8px;
+}
+[data-theme="dark"] #titlebar{background:linear-gradient(#2e3640,#262d36);}
+#titlebar .logo{
+  width:20px;height:20px;border-radius:50%;color:#fff;
+  background:radial-gradient(circle at 35% 30%,#4fb3e8,#1f6fb5 60%,#17497c);
+  box-shadow:0 0 0 1px #17497c55;
+}
+#titlebar h1{font-weight:700;letter-spacing:0;}
+#titlebar .sub{color:var(--ink-dim);opacity:1;}
+#titlebar button.icon{
+  background:transparent;border:1px solid transparent;color:var(--ink);border-radius:2px;
+}
+#titlebar button.icon:hover{background:var(--sel);border-color:#8bbbe6;}
+
+/* ---------- Menu bar ---------- */
+#menubar{background:var(--panel-2);border-bottom:1px solid var(--border);padding:1px 4px;}
+#menubar .m-btn{border:1px solid transparent;border-radius:2px;}
+#menubar .m-btn:hover,#menubar .m-item.open .m-btn{background:var(--sel);border-color:#8bbbe6;}
+.m-drop{
+  border-radius:0;border:1px solid #9aa5b1;box-shadow:2px 3px 8px rgba(0,0,0,.28);padding:2px;
+  background:var(--panel);
+}
+.m-drop button{border-radius:0;padding-left:26px;position:relative;}
+.m-drop button:hover{background:var(--sel);outline:1px solid #8bbbe6;outline-offset:-1px;}
+.m-drop hr{margin:3px 0 3px 24px;}
+.m-drop .tag{border-radius:2px;background:var(--panel-2);}
+
+/* ---------- Toolbar: flat icon-button strip ---------- */
+#toolbar{background:var(--panel-2);border-bottom:1px solid var(--border);gap:2px;padding:3px 6px;}
+#toolbar .grp{padding:0 6px;gap:3px;border-right:1px solid #c7ced6;position:relative;}
+#toolbar .grp::before{ /* Publication toolbar grip */
+  content:"";width:3px;align-self:stretch;margin:2px 3px 2px 0;
+  background:repeating-linear-gradient(#aab3be 0 2px,transparent 2px 4px);
+}
+.btn{
+  background:linear-gradient(#ffffff,#eceff3);border:1px solid #b4bdc7;border-radius:2px;color:var(--ink);
+}
+[data-theme="dark"] .btn{background:linear-gradient(#323b46,#2a323c);border-color:#4a5563;}
+.btn:hover{background:linear-gradient(#e6f2fc,#cfe4f7);border-color:#6fa8dc;}
+.btn:disabled{opacity:.45;pointer-events:none;}
+.btn.primary{background:linear-gradient(#3a86cc,#1f6fb5);border-color:#17497c;color:#fff;}
+.btn.primary:hover{filter:brightness(1.1);}
+#toolbar .btn{background:transparent;border-color:transparent;}
+#toolbar .btn:hover{background:linear-gradient(#e6f2fc,#cfe4f7);border-color:#6fa8dc;}
+#toolbar .btn.primary{background:linear-gradient(#3a86cc,#1f6fb5);border-color:#17497c;}
+select,.num{border-radius:2px;border:1px solid #aeb8c3;background:var(--panel);}
+select:focus,.num:focus,textarea:focus{outline:1px solid var(--accent);outline-offset:-1px;border-color:var(--accent);}
+
+/* ---------- Side panes: Project Explorer / Object-Manager look ---------- */
+#leftpane,#rightpane{background:var(--panel);}
+#leftpane{border-right:1px solid var(--border);}
+#rightpane{border-left:1px solid var(--border);}
+.tree-title{
+  background:var(--grid-head);color:var(--ink);font-size:11.5px;text-transform:none;letter-spacing:0;
+  margin:6px -8px 3px;padding:3px 8px;border-top:1px solid var(--border);border-bottom:1px solid var(--border);
+}
+#projectTree{padding:0 8px 8px;}
+.tree-node{border-radius:0;border:1px solid transparent;padding:3px 6px;}
+.tree-node:hover{background:#e8f2fb;border-color:#c4dcf2;}
+.tree-node.active{background:var(--sel);border-color:#8bbbe6;font-weight:600;}
+.panel-sec{border-bottom:1px solid var(--border);}
+.panel-sec > .head{
+  justify-content:flex-start;gap:6px;background:linear-gradient(#f6f8fa,#e4e8ed);color:var(--ink);
+  text-transform:none;letter-spacing:0;font-size:12px;padding:5px 8px;border-bottom:1px solid var(--border);
+}
+[data-theme="dark"] .panel-sec > .head{background:linear-gradient(#323b46,#2a323c);}
+.panel-sec > .head::before{content:"▾";font-size:10px;color:var(--ink-dim);width:10px;}
+.panel-sec.collapsed > .head::before{content:"▸";}
+.panel-sec > .head:hover{background:var(--sel);}
+.panel-sec > .body{padding:8px;gap:6px;}
+#fitEq,.pyOut,textarea.notes,textarea.eqinput,.checklist,.annList .annRow{border-radius:2px;}
+.statgrid .k{color:var(--ink-dim);}
+.statgrid{border:1px solid var(--border);background:var(--panel);padding:4px 6px;}
+
+/* ---------- Window tabs: moved to the bottom like PlotStudio's sheet tabs ---------- */
+#tabbar{
+  order:2;background:var(--panel-2);border-top:1px solid var(--border);border-bottom:none;
+  padding:0 6px 0;gap:0;
+}
+.tab{
+  border:1px solid transparent;border-top:none;border-radius:0 0 3px 3px;padding:4px 16px;
+  font-size:12px;margin-right:1px;
+}
+.tab:hover{background:#e3edf7;color:var(--ink);}
+.tab.active{
+  background:var(--panel);border-color:var(--border);border-top:none;
+  box-shadow:inset 0 -2px 0 var(--accent);color:var(--ink);font-weight:600;
+}
+#workarea{background:var(--panel);}
+
+/* ---------- Worksheet (the "workbook" grid) ---------- */
+#sheetWrap{background:var(--panel);}
+table#sheet{font-size:12px;width:auto;min-width:100%;}
+table#sheet th,table#sheet td{border:1px solid #ccd3db;}
+table#sheet th{
+  background:linear-gradient(#f1f4f7,#e0e5eb);color:var(--ink);font-weight:600;
+  text-align:left;padding:4px 8px;min-width:96px;line-height:1.25;
+}
+[data-theme="dark"] table#sheet th{background:linear-gradient(#323b46,#2a323c);}
+table#sheet th.colhead:hover{background:linear-gradient(#e6f2fc,#cfe4f7);}
+table#sheet th.xcol{color:#a6372c;}
+table#sheet th.ycol{color:#1a5f9e;}
+.coltype{font-size:10px;font-weight:400;font-style:italic;color:var(--ink-dim);}
+table#sheet td.rownum{
+  background:linear-gradient(90deg,#f1f4f7,#e0e5eb);color:var(--ink-dim);font-size:11px;
+  min-width:34px;border-right:1px solid #aeb8c3;
+}
+table#sheet td input{padding:3px 7px;font-size:12px;}
+table#sheet td input:hover{background:#eef6fd;}
+table#sheet td input:focus{outline:2px solid var(--accent);outline-offset:-2px;background:var(--panel) !important;}
+table#sheet tbody tr:nth-child(even) td{background:var(--panel);}
+table#sheet tbody tr td.rownum{background:linear-gradient(90deg,#f1f4f7,#e0e5eb);}
+table#sheet tbody tr td.cell-selected,
+table#sheet tbody tr td.cell-range{background:var(--sel) !important;}
+table#sheet td.cell-selected{outline:2px solid var(--accent);}
+
+/* ---------- Graph window: white page on grey workspace ---------- */
+#graphToolbar{
+  background:var(--panel-2);border-bottom:1px solid var(--border);padding:5px 8px;gap:6px 12px;
+}
+#graphStage{background:var(--bg);padding:14px;}
+#chartCard{
+  border:1px solid #6d757f;border-radius:0;background:#ffffff;
+  box-shadow:3px 3px 8px rgba(0,0,0,.35);padding:10px 14px 8px;
+}
+#chartTitle{color:#111;font-size:15px;font-weight:600;background:transparent;}
+#chartTitle:hover,#chartTitle:focus{outline:1px dashed #8bbbe6;}
+.checklist{background:var(--panel);}
+.axisToggle{border-radius:2px;}
+
+/* ---------- Status bar: light, Publication ---------- */
+#statusbar{
+  background:var(--panel-2);color:var(--ink);border-top:1px solid var(--border);
+  padding:2px 10px;font-size:11px;gap:0;
+}
+#statusbar > span{padding:0 10px;border-right:1px solid #c7ced6;}
+#statusbar > span:first-child{padding-left:0;}
+#statusbar #statMsg{border-right:none;color:var(--ink-dim);}
+
+/* ---------- Dialogs: classic window look ---------- */
+.modal-overlay{background:rgba(15,22,30,.38);}
+.modal{border-radius:3px;border:1px solid #6d7a89;box-shadow:0 10px 32px rgba(0,0,0,.4);}
+.modal .mhead{background:linear-gradient(#fbfcfd,#e6eaef);border-bottom:1px solid var(--border);padding:7px 12px;font-size:13px;}
+[data-theme="dark"] .modal .mhead{background:linear-gradient(#323b46,#2a323c);}
+.modal .mfoot{background:var(--panel-2);}
+.badge{border-radius:2px;}
+
+/* ---------- Desktop-only compaction (mobile layout is untouched) ---------- */
+@media (min-width:861px){
+  body{font-size:12px;}
+  #leftpane{width:230px;}
+  #rightpane{width:270px;}
+  #menubar .m-btn{padding:3px 10px;font-size:12px;}
+  .m-drop button{padding-top:4px;padding-bottom:4px;font-size:12px;}
+  .btn{padding:3px 9px;font-size:12px;}
+  select,.num{padding:3px 5px;font-size:12px;}
+  #toolbar label.mini{font-size:11px;}
+}
+/* Mobile: keep large touch targets but use the same flat colours */
+@media (max-width:860px){
+  #bottomNav{background:var(--panel-2);}
+  .bn-item.active{box-shadow:inset 0 2px 0 var(--accent);}
+  .tab{border-radius:0;}
+}
+
+/* [ps-classic-theme-2] */
+:root{
+  --o-chrome-top:#f9fafb; --o-chrome-bot:#e8ecf1;
+  --o-line:#b3bcc7; --o-line-soft:#d3d9e0;
+  --o-hot:#dcecfa; --o-hot-line:#7fb3e3;
+  --o-press:#c3dcf3;
+  --o-title:#1a3c63;
+  --o-chrome-head:#e9edf2;
+}
+[data-theme="dark"]{
+  --o-chrome-top:#313a45; --o-chrome-bot:#272e37;
+  --o-line:#47525f; --o-line-soft:#38424d;
+  --o-hot:#2b4560; --o-hot-line:#4f86b8; --o-press:#355878; --o-title:#cfe3f7;
+  --o-chrome-head:#2c343e;
+}
+body{font-family:'Segoe UI','Segoe UI Variable',Tahoma,Arial,sans-serif;}
+
+/* ---------- Title bar: compact app caption ---------- */
+#titlebar{
+  background:linear-gradient(var(--o-chrome-top),var(--o-chrome-bot));
+  border-bottom:1px solid var(--o-line); padding:2px 8px; gap:7px; min-height:26px;
+}
+#titlebar h1{font-size:12.5px;font-weight:600;color:var(--o-title);}
+/* [Book1] titlebar suffix removed */
+#titlebar .sub{font-size:10.5px;}
+#titlebar button.icon{font-size:11px;padding:2px 8px;border-radius:0;}
+
+/* ---------- Menu bar ---------- */
+#menubar{background:linear-gradient(var(--o-chrome-top),var(--o-chrome-bot));border-bottom:1px solid var(--o-line);padding:0 4px;}
+#menubar .m-btn{padding:3px 11px;font-size:12px;border-radius:0;}
+#menubar .m-btn:hover,#menubar .m-item.open .m-btn{background:var(--o-hot);border-color:var(--o-hot-line);}
+.m-drop{border:1px solid var(--o-line);box-shadow:3px 4px 10px rgba(0,0,0,.3);padding:2px;}
+.m-drop::before{ /* icon gutter like native Windows menus */
+  content:"";position:absolute;left:2px;top:2px;bottom:2px;width:22px;background:var(--o-chrome-head);border-right:1px solid var(--o-line-soft);pointer-events:none;
+}
+.m-drop button{position:relative;z-index:1;padding:4px 10px 4px 30px;font-size:12px;}
+.m-drop button:hover{background:var(--o-hot);outline:1px solid var(--o-hot-line);}
+.m-drop hr{margin:3px 0 3px 26px;}
+
+/* ---------- Toolbars: flat, bordered icon buttons, Publication "Standard" strip ---------- */
+#toolbar{
+  background:linear-gradient(var(--o-chrome-top),var(--o-chrome-bot));
+  border-bottom:1px solid var(--o-line);padding:2px 4px;gap:0;min-height:30px;
+}
+#toolbar .grp{padding:0 5px;gap:2px;border-right:1px solid var(--o-line-soft);}
+#toolbar .btn{padding:2px 7px;border:1px solid transparent;background:transparent;border-radius:0;height:24px;}
+#toolbar .btn:hover{background:var(--o-hot);border-color:var(--o-hot-line);}
+#toolbar .btn:active{background:var(--o-press);transform:none;opacity:1;}
+#toolbar .btn.primary{background:linear-gradient(#4c97d8,#2371b8);border-color:#17497c;color:#fff;}
+#toolbar select,#toolbar .num{height:22px;padding:0 4px;border-radius:0;border:1px solid var(--o-line);}
+#toolbar label.mini{color:var(--ink);font-size:11px;}
+
+/* ---------- Project Explorer (left) ---------- */
+#leftpane{background:var(--panel);border-right:1px solid var(--o-line);}
+#projectTree{padding:0 0 8px;}
+.tree-title{
+  margin:0;padding:3px 8px;background:linear-gradient(var(--o-chrome-top),var(--o-chrome-bot));
+  border-top:none;border-bottom:1px solid var(--o-line);font-weight:600;font-size:11.5px;color:var(--o-title);
+}
+#graphTabList,#sheetTabList,#namedRangeList{padding:3px 4px;}
+.tree-node{padding:2px 6px 2px 18px;position:relative;font-size:12px;}
+.tree-node::before{content:"";position:absolute;left:8px;top:50%;width:6px;border-top:1px dotted var(--o-line);}
+.tree-node:hover{background:var(--o-hot);border-color:var(--o-hot-line);}
+.tree-node.active{background:var(--o-hot);border-color:var(--o-hot-line);}
+textarea.notes{margin:4px 8px;width:calc(100% - 16px);border-radius:0;}
+
+/* ---------- Right pane (Object-Manager-like sections) ---------- */
+#rightpane{border-left:1px solid var(--o-line);}
+.panel-sec > .head{
+  background:linear-gradient(var(--o-chrome-top),var(--o-chrome-bot));border-bottom:1px solid var(--o-line);
+  color:var(--o-title);font-weight:600;font-size:11.5px;padding:3px 8px;
+}
+.panel-sec > .head:hover{background:var(--o-hot);}
+.panel-sec > .body{padding:6px 8px;}
+
+/* ---------- Workspace: grey MDI desk; worksheet and graph as "windows" ---------- */
+#workarea{background:#8b939d;padding:0;}
+[data-theme="dark"] #workarea{background:#1b2026;}
+#view-sheet{background:var(--panel);}
+#sheetWrap{border:1px solid var(--o-line);margin:0;}
+
+/* Window tabs along the bottom (PlotStudio's book/sheet tabs) */
+#tabbar{background:var(--o-chrome-head);border-top:1px solid var(--o-line);padding:0 6px;min-height:24px;}
+.tab{padding:3px 16px;font-size:11.5px;border-radius:0;margin-right:-1px;border:1px solid var(--o-line);border-top:none;background:linear-gradient(#f3f5f8,#dfe4ea);}
+[data-theme="dark"] .tab{background:linear-gradient(#323b46,#2a323c);}
+.tab.active{background:var(--panel);box-shadow:inset 0 2px 0 var(--accent);font-weight:600;}
+
+/* ---------- Worksheet grid: PlotStudio column headers (A(X) over Long Name) ---------- */
+table#sheet{font-size:12px;}
+table#sheet th.colhead{
+  padding:0;text-align:center;min-width:100px;vertical-align:top;
+  background:linear-gradient(var(--o-chrome-top),var(--o-chrome-head));
+  border-bottom:2px solid var(--o-line);
+}
+table#sheet th.colhead .oc-top{
+  display:flex;align-items:center;justify-content:center;gap:4px;padding:2px 6px;
+  border-bottom:1px solid var(--o-line-soft);font-weight:700;
+}
+table#sheet th.colhead .oc-name{letter-spacing:.2px;}
+table#sheet th.colhead .oc-long{
+  padding:2px 6px;font-weight:500;font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:220px;margin:0 auto;
+}
+table#sheet th.colhead .coltype{display:none;} /* role is now readable from the (X)/(Y) designator */
+table#sheet th.colhead .sortArrow{font-size:9px;width:12px;}
+table#sheet th.xcol .oc-name{color:#b03a2e;}
+table#sheet th.ycol .oc-name{color:#17609f;}
+table#sheet th.yercol .oc-name{color:#7d3c98;}
+table#sheet th.xercol .oc-name{color:#8e44ad;}
+table#sheet th.lcol .oc-name{color:#5f6b7a;}
+table#sheet th.discol .oc-name{color:#8c96a0;text-decoration:line-through;opacity:.75;}
+table#sheet th.colhead .oc-desig{display:inline-block;padding:0 3px;margin-left:1px;border-radius:3px;cursor:pointer;transition:background .12s;}
+table#sheet th.colhead .oc-desig:hover{background:rgba(23,96,159,.14);}
+[data-theme="dark"] table#sheet th.xcol .oc-name{color:#ff8a7a;}
+[data-theme="dark"] table#sheet th.ycol .oc-name{color:#6eb5ff;}
+[data-theme="dark"] table#sheet th.yercol .oc-name, [data-theme="dark"] table#sheet th.xercol .oc-name{color:#d39ef7;}
+[data-theme="dark"] table#sheet th.lcol .oc-name{color:#a8b4c4;}
+table#sheet td.rownum{cursor:pointer;user-select:none;}
+table#sheet tr.ps-masked-row td:not(.rownum){background:rgba(217,48,37,.11) !important;}
+table#sheet tr.ps-masked-row td input{color:#b71c1c !important;text-decoration:line-through;background:transparent;}
+table#sheet tr.ps-masked-row td.rownum{background:linear-gradient(90deg,#f8d7da,#f1b0b7) !important;color:#842029 !important;}
+[data-theme="dark"] table#sheet tr.ps-masked-row td:not(.rownum){background:rgba(239,83,80,.18) !important;}
+[data-theme="dark"] table#sheet tr.ps-masked-row td input{color:#ff9e99 !important;}
+[data-theme="dark"] table#sheet tr.ps-masked-row td.rownum{background:#5a2328 !important;color:#ffb4ba !important;}
+.ps-mask-dot{font-size:10px;opacity:.85;margin-left:2px;}
+#psRolePop{position:fixed;z-index:100020;background:var(--panel,#fff);color:var(--ink,#111);border:1px solid var(--o-line,#8899aa);border-radius:4px;box-shadow:0 6px 22px rgba(0,0,0,.25);padding:4px 0;min-width:210px;font:12.5px var(--sans,system-ui,sans-serif);}
+#psRolePop .rp-it{padding:5px 12px;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:10px;}
+#psRolePop .rp-it:hover{background:#2f7fd8;color:#fff;}
+#psRolePop .rp-it.cur{font-weight:700;}
+#psRolePop .rp-sep{height:1px;background:var(--o-line-soft,#ddd);margin:4px 0;}
+.ps-pair-tag{font-size:10.5px;opacity:.68;margin-left:4px;padding:0 4px;border-radius:3px;border:1px solid var(--o-line-soft,#ccc);}
+table#sheet th.mxcol .oc-name{color:#0b7285;}
+[data-theme="dark"] table#sheet th.mxcol .oc-name{color:#4dd0e1;}
+#psMatrixBanner{display:none;align-items:center;flex-wrap:wrap;gap:8px;padding:6px 10px;background:linear-gradient(var(--o-chrome-top,#eef3f8),var(--o-chrome-head,#dce6f2));border-bottom:1px solid var(--o-line,#9bb0c7);font-size:12px;}
+#psMatrixBanner .mx-meta{font-weight:600;color:#0b5d73;flex:1;min-width:200px;}
+[data-theme="dark"] #psMatrixBanner{background:#23313d;border-color:#3b5064;}
+[data-theme="dark"] #psMatrixBanner .mx-meta{color:#7ee0f0;}
+#chartTitleRow{display:flex;align-items:center;gap:6px;margin-bottom:4px;}
+#chartTitleRow #chartTitle{flex:1;min-width:0;margin-bottom:0;}
+#chartTitleRow.in-canvas #chartTitle{opacity:.52;font-style:italic;}
+#psTitleModeBtn{opacity:.6;padding:2px 6px;font-size:11px;min-height:22px;line-height:1.1;}
+#psTitleModeBtn:hover,#psTitleModeBtn.on{opacity:1;border-color:var(--accent,#1f6fb5);}
+#psTitleModeBtn.on{background:#e6f0fb;color:#17609f;}
+#boxZoomBtn.on{background:#1f6fb5;color:#fff;border-color:#175992;}
+#zoomBackBtn:disabled{opacity:.42;cursor:default;}
+#psMatrixBanner .btn{padding:2px 9px;font-size:11.5px;min-height:24px;}
+table#sheet th.corner{background:linear-gradient(135deg,var(--o-chrome-head),var(--o-line-soft));}
+table#sheet td.rownum{
+  background:linear-gradient(90deg,var(--o-chrome-top),var(--o-chrome-head));font-weight:600;
+  border-right:2px solid var(--o-line);min-width:36px;
+}
+table#sheet th,table#sheet td{border-color:var(--o-line-soft);}
+table#sheet td input{padding:2px 6px;height:20px;}
+table#sheet td.cell-selected{outline:2px solid #1f6fb5;}
+
+/* ---------- Graph window: grey desk with a white, shadowed page ---------- */
+#graphToolbar{
+  background:linear-gradient(var(--o-chrome-top),var(--o-chrome-bot));border-bottom:1px solid var(--o-line);padding:4px 8px;
+}
+#graphStage{background:#8b939d;padding:16px;}
+[data-theme="dark"] #graphStage{background:#1b2026;}
+#chartCard{border:1px solid #5d6670;box-shadow:4px 4px 10px rgba(0,0,0,.4);background:#fff;}
+#chartTitle{color:#111;}
+
+/* ---------- Status bar: segmented panels ---------- */
+#statusbar{
+  background:linear-gradient(var(--o-chrome-top),var(--o-chrome-bot));border-top:1px solid var(--o-line);
+  padding:0 6px;min-height:20px;font-size:11px;
+}
+#statusbar > span{padding:2px 10px;border-right:1px solid var(--o-line-soft);}
+#statusbar .dot{background:#2fb35a !important;}
+#statusbar #statMsg{margin-left:auto;border-right:none;color:var(--ink-dim);}
+
+/* ---------- Dialogs: classic captioned windows ---------- */
+.modal{border:1px solid var(--o-line);border-radius:0;box-shadow:0 12px 36px rgba(0,0,0,.45);}
+.modal .mhead{
+  background:linear-gradient(#4a8fcf,#1f6fb5);color:#fff;border-bottom:1px solid #17497c;padding:4px 10px;font-size:12px;
+}
+.modal .mhead .btn{background:transparent;border:1px solid transparent;color:#fff;padding:0 7px;min-height:0;border-radius:0;}
+.modal .mhead .btn:hover{background:#d9534f;border-color:#a23a37;}
+.modal .mfoot{background:var(--o-chrome-head);border-top:1px solid var(--o-line);}
+.btn{border-radius:0;}
+select,.num{border-radius:0;}
+
+/* Phone layout keeps its large touch targets */
+@media (max-width:860px){
+  #toolbar .btn{height:auto;padding:11px 16px;}
+  #toolbar select,#toolbar .num{height:auto;}
+  table#sheet td input{height:auto;padding:11px 8px;}
+  table#sheet th.colhead .oc-top,table#sheet th.colhead .oc-long{padding:8px;}
+  #statusbar > span{padding:2px 8px;}
+}
