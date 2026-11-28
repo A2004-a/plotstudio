@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: read
+  deployments: write
   pages: write
   id-token: write
 
@@ -40,6 +41,48 @@ jobs:
             echo "GitHub Pages not enabled yet (HTTP $STATUS); skipping deployment."
             echo "enabled=false" >> "$GITHUB_OUTPUT"
           fi
+
+      - name: Clean up stale failed github-pages deployments when disabled
+        if: steps.pages_check.outputs.enabled == 'false'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          node -e '
+            const token = process.env.GH_TOKEN;
+            const repo = process.env.REPO;
+            const hdrs = {
+              "Authorization": "Bearer " + token,
+              "Accept": "application/vnd.github+json",
+              "X-GitHub-Api-Version": "2022-11-28",
+              "User-Agent": "PlotStudio-Pages-Cleanup"
+            };
+            (async () => {
+              const r = await fetch(`https://api.github.com/repos/${repo}/deployments?environment=github-pages&per_page=100`, { headers: hdrs });
+              if (!r.ok) { console.log("List deployments status:", r.status); return; }
+              const list = await r.json();
+              console.log("Found github-pages deployments:", list.length);
+              for (const d of list) {
+                const sr = await fetch(`https://api.github.com/repos/${repo}/deployments/${d.id}/statuses`, {
+                  method: "POST",
+                  headers: { ...hdrs, "Content-Type": "application/json" },
+                  body: JSON.stringify({ state: "inactive" })
+                });
+                const dr = await fetch(`https://api.github.com/repos/${repo}/deployments/${d.id}`, {
+                  method: "DELETE",
+                  headers: hdrs
+                });
+                console.log(`Deployment ${d.id}: inactive=${sr.status}, delete=${dr.status}`);
+              }
+              const er = await fetch(`https://api.github.com/repos/${repo}/environments/github-pages`, {
+                method: "DELETE",
+                headers: hdrs
+              });
+              console.log("Environment delete status (best-effort):", er.status);
+            })().catch(err => {
+              console.log("Cleanup notice:", err && err.message ? err.message : err);
+            });
+          '
 
   deploy:
     needs: check
