@@ -6,13 +6,13 @@
 
 <p align="center">
   <strong>Offline-first scientific graphing, worksheet analysis, curve-fitting, and publication charting workbench.</strong><br>
-  Runs directly from local disk (<code>file://</code>), static hosting / GitHub Pages, or native desktop &amp; mobile packages.
+  Runs directly from local disk (<code>file://</code>), static web hosts, or native desktop and mobile installers.
 </p>
 
 <p align="center">
   <a href="#screenshots">Screenshots</a> ·
-  <a href="#features">Features</a> ·
-  <a href="#download--install-by-os">Download</a> ·
+  <a href="#highlights">Highlights</a> ·
+  <a href="#download--install-by-os">Downloads</a> ·
   <a href="#quick-start">Quick Start</a> ·
   <a href="#repository-structure">Structure</a> ·
   <a href="docs/ARCHITECTURE.md">Architecture</a>
@@ -41,93 +41,85 @@
 
 ---
 
-## Features
+## Highlights
 
-- **Worksheet & Formula Engine**: Multi-sheet `Book` MDI windows, live `F(x)=` column formulas, unit auto-detection, inline column sparklines, live `Σ Stats` footer, conditional formatting, data validation, pivot/reshape, and CSV/TSV/XLSX/JSON import.
-- **Publication Charting**: Line, scatter, bar, stacked area, error bars, box/violin/raincloud, histogram/KDE/ECDF/ridgeline, polar/wind rose, ternary, candlestick, Kriging contour, Sankey, chord, slope, quiver, Bode, and Smith charts.
-- **Legend Studio & Export Center**: Per-series color boxes, custom legend labels/frames, journal presets, vector SVG/PDF export, multi-panel Layout Composer, and DPI-scaled PNG/JPEG export (`Show / Auto / Hide` legend modes).
-- **Curve Fitting & Solvers**: Weighted bounded Levenberg–Marquardt regression, NLFit Pro, multi-peak fitting, 95% confidence and prediction intervals, plus Bayesian MCMC and LP/Pareto optimization.
-- **Signal Processing & Spectroscopy**: Welch PSD, STFT spectrogram, continuous wavelets, Savitzky–Golay smoothing, AsLS/arPLS baseline subtraction, peak finding, chromatography, DSC/TGA thermal analysis, and 2D-COS spectroscopy.
-- **Statistics, Quality & Calculus**: Descriptive statistics, ANOVA & Tukey compact letter display, Kaplan–Meier survival, ROC/AUC, PCA/clustering, SPC control charts, DOE/RSM, ARIMA/time-series, plus PSCalc symbolic differentiation, quadrature, and RK45 ODE solvers.
-- **Productivity & Automation**: Plain-language **Auto** command bar, command palette (`Ctrl+K`), sandboxed JavaScript and Python analysis consoles, undo history timeline, and single-click **Auto / Light / Dark** theming.
+| Domain | Capabilities |
+| :--- | :--- |
+| **Worksheet & Formulas** | Multi-sheet MDI books, live `F(x)=` equations, unit auto-detect, inline sparklines, `Σ Stats` footer, validation, conditional formatting, pivot/reshape, CSV/TSV/XLSX/JSON import |
+| **Publication Charting** | Line, scatter, bar, stacked area, error bars, box/violin/raincloud, histogram/KDE/ECDF/ridgeline, polar, ternary, candlestick, Kriging contour, Sankey, chord, Bode, and Smith charts |
+| **Legend & Export Studio** | Custom legend text and per-series color boxes, framed/unframed styles, journal presets, Layout Composer, vector SVG/PDF export, and scaled PNG/JPEG export (`Show / Auto / Hide` legend) |
+| **Fitting & Optimization** | Bounded weighted Levenberg–Marquardt regression, NLFit Pro, multi-peak fitting, 95% confidence and prediction bands, Bayesian MCMC, and linear/Pareto optimization |
+| **Signal & Spectroscopy** | Welch PSD, STFT spectrogram, continuous wavelets, Savitzky–Golay smoothing, AsLS/arPLS baselines, peak analyzer, chromatography, DSC/TGA thermal, and 2D-COS Noda spectroscopy |
+| **Statistics & Calculus** | Descriptive stats, ANOVA + Tukey CLD, Kaplan–Meier survival, ROC/AUC, PCA/clustering, SPC control charts, DOE/RSM, ARIMA/time-series, plus PSCalc symbolic derivatives, quadrature, and RK45 ODEs |
+| **Workflow & Automation** | Plain-language **Auto** bar, command palette (`Ctrl+K`), sandboxed JavaScript and Python consoles, undo history timeline, and single-click **Auto / Light / Dark** theming |
 
 ---
 
 ## Download & Install by OS
 
-| OS | Direct App Download | Format | How to Install / Run |
+| OS | Installer / Package | Format | Installation Notes |
 | :--- | :--- | :--- | :--- |
-| **Windows (64-bit / 32-bit)** | [**PlotStudio-Setup-2026.1.0-win64.exe**](https://github.com/A2004-a/plotstudio/releases/latest/download/PlotStudio-Setup-2026.1.0-win64.exe) · [32-bit `.exe`](https://github.com/A2004-a/plotstudio/releases/latest/download/PlotStudio-Setup-2026.1.0-win32.exe) | `.exe` installer | Double-click the `.exe` setup to install locally with Desktop &amp; Start Menu shortcuts (unsigned build: choose **More info → Run anyway** if SmartScreen prompts). |
-| **macOS** | [**PlotStudio-2026.1.0-macOS.dmg**](https://github.com/A2004-a/plotstudio/releases/latest/download/PlotStudio-2026.1.0-macOS.dmg) | `.dmg` disk image (`.app`) | Open the `.dmg`, drag **PlotStudio.app** to **Applications**, then right-click **Open** (first launch only on unsigned builds). |
-| **Linux** | [**plotstudio_2026.1.0_all.deb**](https://github.com/A2004-a/plotstudio/releases/latest/download/plotstudio_2026.1.0_all.deb) · [Universal `.sh`](https://github.com/A2004-a/plotstudio/releases/latest/download/PlotStudio-Setup-2026.1.0.sh) | `.deb` package &amp; `.sh` installer | Debian/Ubuntu/Mint: `sudo apt install ./plotstudio_2026.1.0_all.deb`<br>Other distros: `bash PlotStudio-Setup-2026.1.0.sh` |
-| **Android** | [**PlotStudio-2026.1.0-android.apk**](https://github.com/A2004-a/plotstudio/releases/latest/download/PlotStudio-2026.1.0-android.apk) | `.apk` Android package | Download `.apk` on Android and tap to install (offline `WebView` app with file import/export). |
-| **iOS (iPhone / iPad)** | [**PlotStudio-2026.1.0-ios-unsigned.ipa**](https://github.com/A2004-a/plotstudio/releases/latest/download/PlotStudio-2026.1.0-ios-unsigned.ipa) · [Safari Web App](https://a2004-a.github.io/plotstudio/) | `.ipa` (sideload) / PWA | Sideload `.ipa` using AltStore, Sideloadly, or Xcode; or open in **Safari → Share → Add to Home Screen** (when GitHub Pages is enabled). |
+| **Windows** | [**Win64 Setup `.exe`**](https://github.com/A2004-a/plotstudio/releases/latest/download/PlotStudio-Setup-2026.1.0-win64.exe) · [Win32 `.exe`](https://github.com/A2004-a/plotstudio/releases/latest/download/PlotStudio-Setup-2026.1.0-win32.exe) | `.exe` | Run setup to install locally with Desktop &amp; Start Menu shortcuts *(unsigned build: **More info → Run anyway** if prompted)*. |
+| **macOS** | [**macOS Disk Image `.dmg`**](https://github.com/A2004-a/plotstudio/releases/latest/download/PlotStudio-2026.1.0-macOS.dmg) | `.dmg` (`.app`) | Open `.dmg`, drag **PlotStudio.app** to **Applications**, then right-click **Open** on first launch. |
+| **Linux** | [**Debian / Ubuntu `.deb`**](https://github.com/A2004-a/plotstudio/releases/latest/download/plotstudio_2026.1.0_all.deb) · [Universal `.sh`](https://github.com/A2004-a/plotstudio/releases/latest/download/PlotStudio-Setup-2026.1.0.sh) | `.deb` / `.sh` | `sudo apt install ./plotstudio_2026.1.0_all.deb` or `bash PlotStudio-Setup-2026.1.0.sh` |
+| **Android** | [**Android Package `.apk`**](https://github.com/A2004-a/plotstudio/releases/latest/download/PlotStudio-2026.1.0-android.apk) | `.apk` | Download and install on Android (offline `WebView` app with file import and export). |
+| **iOS** | [**iOS Unsigned `.ipa`**](https://github.com/A2004-a/plotstudio/releases/latest/download/PlotStudio-2026.1.0-ios-unsigned.ipa) · [Safari Web App](https://a2004-a.github.io/plotstudio/) | `.ipa` / PWA | Sideload `.ipa` via AltStore, Sideloadly, or Xcode; or use **Safari → Share → Add to Home Screen** when hosted on HTTPS. |
 
 > [!NOTE]
-> Release packages and standalone offline builds (`dist/PlotStudio.html`) are built automatically via [GitHub Releases](https://github.com/A2004-a/plotstudio/releases).
+> All platform installers and the offline standalone HTML build (`dist/PlotStudio.html`) are published on [GitHub Releases](https://github.com/A2004-a/plotstudio/releases).
 
 ---
 
 ## Quick Start
 
-- **Open directly from disk**: Open `index.html` in Chrome, Edge, Safari, or Firefox (or launch from VS Code via `.vscode/launch.json`).
-- **Run local static server**: `npm start` (serves at `http://127.0.0.1:4173/`).
-- **Build single-file HTML**: `npm run build` (writes self-contained `dist/PlotStudio.html`).
-- **Build desktop &amp; mobile packages**: `npm run build:packages` (`.exe`, `.deb`, `.sh`, macOS `.app`) and `npm run build:android` (signed `.apk`, requires Android SDK + JDK).
+Run directly from disk (`index.html`), serve over HTTP, or build native installers locally with Node.js >= 18:
 
 ```bash
-# Run repository verification checks
+# 1. Verify modular integrity, JS syntax, DOM IDs, and standalone build
 npm test
 
-# Serve modular source locally over HTTP
+# 2. Serve locally over HTTP at http://127.0.0.1:4173/
 npm start
 
-# Build self-contained single-file bundle & OS packages
+# 3. Build single-file portable HTML (dist/PlotStudio.html)
 npm run build
+
+# 4. Build native packages (.exe, .deb, .sh, macOS .app) and Android .apk
 npm run build:packages
 npm run build:android
 ```
+
+Launch from VS Code with [.vscode/launch.json](.vscode/launch.json) (`F5`), or double-click `index.html` in Chrome, Edge, Safari, or Firefox.
 
 ---
 
 ## Repository Structure
 
-```text
-.
-├── index.html                    # Canonical HTML entrypoint (file:// & static web)
-├── vendor/                       # Offline-safe UMD libraries (Chart.js, PapaParse, SheetJS)
-├── styles/                       # Ordered CSS layers (tokens -> themes -> workspace -> suites -> polish)
-├── src/
-│   ├── core/                     # Boot shims, CDN/offline library loader, math helpers, core app runtime
-│   ├── ui/                       # MDI windows, menus, command palette, toolbars, docks, export center, Pro Suites
-│   ├── dialogs/                  # Peak Analyzer, Export Graph, Plot Details, Axes, Curve Fit, Error Bars dialogs
-│   ├── data/                     # Matrix/imaging ops, folder import, validation, format importers, pivot, DAG
-│   ├── plotting/                 # Error bars, PlotKit charts, vector SVG/PDF export, Axis Master, Legend Studio
-│   ├── calculus/                 # PSCalc engine, derivatives, integration, symbolic formulas, ODEs, transforms
-│   ├── signal/                   # Welch PSD, STFT spectrogram, ACF/wavelet, Signal Filter Pro, 2D-COS spectroscopy
-│   ├── stats/                    # Curve fitting, ANOVA/normality, PCA/clustering, ROC, survival, SPC, Bayes MCMC
-│   ├── science/                  # Analytical chemistry, domain fits, kinetics, CODATA, DOE/RSM, chromatography, DSC/TGA
-│   ├── workbench/                # Plain-language Auto command bar & Batch Workflow runner
-│   └── packaging/                # PWA/offline installer generator and isolated Windows executable stub payloads
-├── platforms/
-│   ├── android/                  # Native Android WebView APK project
-│   └── ios/                      # Native iOS WKWebView Xcode project
-├── docs/
-│   ├── ARCHITECTURE.md           # Module load order and architecture notes
-│   ├── assets/                   # README application logo asset
-│   └── screenshots/              # Light and Dark workbench screenshots
-├── scripts/
-│   ├── lib/icon-assets.js        # PNG, ICO, and ICNS generator
-│   ├── build-standalone.js       # Bundles index.html + assets into dist/PlotStudio.html
-│   ├── build-packages.js         # Generates Windows .exe, Linux .deb/.sh, and macOS .app
-│   ├── build-android.js          # Compiles and signs Android .apk (also configures local IDE classpath)
-│   └── serve.js                  # Zero-dependency local HTTP dev server
-├── tests/
-│   └── verify-repo.js            # Automated integrity, syntax, ID, trademark, and bundle verification
-└── .github/
-    ├── ISSUE_TEMPLATE/
-    ├── PULL_REQUEST_TEMPLATE.md
-    └── workflows/                # ci.yml, pages.yml, and release.yml
-```
+| Path | Description |
+| :--- | :--- |
+| `index.html` | Canonical entrypoint working over both `file://` and HTTP |
+| `vendor/` | Offline UMD bundles (`Chart.js`, `PapaParse`, `SheetJS`) |
+| `styles/` | 11 ordered stylesheets (`tokens` → `themes` → `suites` → `ui-polish`) |
+| `src/core/` | Boot shims, CDN fallback loader, math helpers, and core app runtime |
+| `src/ui/` | MDI windows, menus, command palette, toolbars, docks, export center, Pro Suites |
+| `src/dialogs/` | Peak Analyzer, Export Graph, Plot Details, Axes, Curve Fit, and Error Bars |
+| `src/data/` | Matrix ops, folder import, validation, format importers, pivot, formula DAG |
+| `src/plotting/` | Error bars, PlotKit charts, vector SVG/PDF export, Axis Master, Legend Studio |
+| `src/calculus/` | PSCalc engine, derivatives, integration, symbolic formulas, ODEs, transforms |
+| `src/signal/` | Welch PSD, STFT, wavelets, Signal Filter Pro, and 2D-COS spectroscopy |
+| `src/stats/` | NLFit Pro, ANOVA, PCA/clustering, ROC, survival, SPC, Bayes MCMC, optimization |
+| `src/science/` | Analytical chemistry, domain fits, kinetics, CODATA, DOE/RSM, chromatography, DSC/TGA |
+| `src/workbench/` | Plain-language **Auto** bar and Batch Workflow pipeline runner |
+| `src/packaging/` | PWA/offline packager and Windows self-extracting stub payloads |
+| `platforms/` | Native `android/` (`WebView` APK) and `ios/` (`WKWebView` Xcode) projects |
+| `docs/` | Architecture notes (`ARCHITECTURE.md`), app logo (`assets/`), and screenshots |
+| `scripts/` | Standalone bundler, icon generator, desktop/Android packagers, static dev server |
+| `tests/` | Zero-dependency repository verification suite (`verify-repo.js`) |
+| `.github/` | Issue/PR templates and CI, Pages, and Release GitHub Actions workflows |
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [CONTRIBUTING.md](CONTRIBUTING.md) before modifying module load order or styles.
+---
+
+## Documentation & Contributing
+
+- [Architecture & Module Load Order](docs/ARCHITECTURE.md)
+- [Contributing Guidelines](CONTRIBUTING.md)
