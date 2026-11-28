@@ -250,7 +250,7 @@
   const imp=$('mImportCsv');
   if(imp&&!$('mImportFolder')){const b=document.createElement('button');b.id='mImportFolder';b.innerHTML='📁 Import Folder (laptop / desktop)… <span class="tag">new</span>';imp.before(b);b.addEventListener('click',()=>openDialog())}
   const tb=$('tbImport');
-  if(tb&&!$('tbImportFolder')){const b=document.createElement('button');b.className=tb.className;b.id='tbImportFolder';b.textContent='📁 Import Folder';b.title='Import a whole folder: one worksheet + graph per file';tb.after(b);b.onclick=()=>openDialog()}
+  if(tb&&!$('tbImportFolder')){const b=document.createElement('button');b.className=tb.className;b.id='tbImportFolder';b.textContent='📁 Folder';b.title='Import a whole folder: one worksheet + graph per file';tb.after(b);b.onclick=()=>openDialog()}
   initTree();
  }
  P.importFolder=openDialog;

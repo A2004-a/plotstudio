@@ -1,16 +1,76 @@
-/* ===== step 70 (plan C 2/20): Graph window layout — collapsible controls (⚙ Controls), bigger plot area, remembered state, taller Y-column list ===== */
+/* ===== step 70 (plan C 2/20) + Step 2 Pro: Graph window compact Quick-Plot strip + collapsible Setup controls ===== */
 (function(){
  if(window.__ps70) return; window.__ps70=true;
  const KEY='ps70.ctrlCollapsed';
  const get=()=>{try{const v=localStorage.getItem(KEY);return v===null?null:v==='1'}catch(e){return null}};
  const set=v=>{try{localStorage.setItem(KEY,v?'1':'0')}catch(e){}};
  let userSet=get();
- function defaultCollapsed(){return window.innerHeight<760}
+ function defaultCollapsed(){
+  const vg=document.getElementById('view-graph');
+  const w=vg?vg.getBoundingClientRect().width:0;
+  return window.innerHeight<920||(w>0&&w<560);
+ }
+ function syncQuickBar(){
+  const xSel=document.getElementById('xColSelect'), qx=document.getElementById('psQuickX'), qy=document.getElementById('psQuickYBtn');
+  if(xSel&&qx){
+   const curHtml=xSel.innerHTML;
+   if(qx.dataset.src!==curHtml){ qx.innerHTML=curHtml; qx.dataset.src=curHtml; }
+   if(xSel.value!==undefined&&qx.value!==xSel.value) qx.value=xSel.value;
+  }
+  if(qy){
+   const checks=[...document.querySelectorAll('#yColChecklist input[type="checkbox"]:checked')];
+   if(!checks.length){ qy.textContent='Y: (none) ▾'; }
+   else{
+    const names=checks.map(cb=>{
+     const ci=+cb.value, c=(window.columns||[])[ci];
+     return c?(c.name||('Col '+(ci+1))):String(ci+1);
+    });
+    qy.textContent='Y: '+(names.length<=2?names.join(', '):(names[0]+' +'+String(names.length-1)))+' ▾';
+   }
+  }
+ }
+ function ensureQuickBar(tb){
+  if(!tb||!tb.parentNode) return null;
+  let qb=document.getElementById('psGraphQuickBar');
+  if(!qb){
+   qb=document.createElement('div');
+   qb.id='psGraphQuickBar';
+   qb.innerHTML='<span class="ps-qb-lbl">X</span><select id="psQuickX" title="Quick switch X column"></select><button type="button" class="btn" id="psQuickYBtn" title="Choose Y columns, 2nd axis, error bars &amp; axis names">Y: … ▾</button><button type="button" class="btn primary" id="psQuickPlotBtn" title="Plot / Refresh graph">▶ Plot</button><button type="button" class="btn" id="psQuickFitBtn" title="Add Curve / Trendline Fit">＋ Fit</button>';
+   tb.parentNode.insertBefore(qb,tb);
+   const qx=qb.querySelector('#psQuickX');
+   qx.addEventListener('change',()=>{
+    const xSel=document.getElementById('xColSelect');
+    if(xSel){ xSel.value=qx.value; xSel.dispatchEvent(new Event('change',{bubbles:true})); }
+   });
+   qb.querySelector('#psQuickYBtn').addEventListener('click',()=>{
+    userSet=false; set(false); apply();
+    const yc=document.getElementById('yColChecklist'); if(yc) yc.focus&&yc.focus();
+   });
+   qb.querySelector('#psQuickPlotBtn').addEventListener('click',()=>{ const p=document.getElementById('plotBtn2'); if(p) p.click(); });
+   qb.querySelector('#psQuickFitBtn').addEventListener('click',()=>{ const f=document.getElementById('addTrendBtn'); if(f) f.click(); });
+   const xSel=document.getElementById('xColSelect'), yClk=document.getElementById('yColChecklist');
+   if(xSel){
+    xSel.addEventListener('change',syncQuickBar);
+    if(typeof MutationObserver==='function') new MutationObserver(syncQuickBar).observe(xSel,{childList:true});
+   }
+   if(yClk){
+    yClk.addEventListener('change',syncQuickBar);
+    if(typeof MutationObserver==='function') new MutationObserver(syncQuickBar).observe(yClk,{childList:true,subtree:true});
+   }
+   if(window.PS_REACTIVE&&typeof PS_REACTIVE.onDirty==='function'){
+    PS_REACTIVE.onDirty(['cols','sheet','axis','graph'],syncQuickBar);
+   }
+  }
+  syncQuickBar();
+  return qb;
+ }
  function apply(){
   const tb=document.getElementById('graphToolbar'), btn=document.getElementById('ps70Toggle'); if(!tb) return;
+  const qb=ensureQuickBar(tb);
   const c=userSet===null?defaultCollapsed():userSet;
   tb.classList.toggle('ps70-collapsed',c);
-  if(btn){btn.textContent=c?'⚙ Controls ▾':'⚙ Controls ▴';btn.title=c?'Show plot controls (columns, axis names, trendline)':'Hide plot controls to enlarge the graph';btn.setAttribute('aria-expanded',String(!c))}
+  if(qb) qb.style.display=c?'flex':'none';
+  if(btn){btn.textContent=c?'⚙ Controls ▾':'⚙ Controls ▴';btn.title=c?'Show full plot controls (Y columns, axis names, error bars, trendline)':'Hide plot controls to enlarge the graph';btn.setAttribute('aria-expanded',String(!c))}
   setTimeout(()=>{try{window.chart&&window.chart.resize()}catch(e){}},60);
  }
  function mount(){
@@ -21,15 +81,14 @@
   const gwt=t.querySelector('.gwt'); if(gwt&&gwt.nextSibling) t.insertBefore(b,gwt.nextSibling); else t.appendChild(b);
   apply();
  }
- // gwTitle is created dynamically; keep trying
  new MutationObserver(mount).observe(document.documentElement,{childList:true,subtree:true});
  window.addEventListener('resize',()=>{if(userSet===null)apply()});
- // expand automatically when user asks for trendline / controls via menu actions
  document.addEventListener('click',e=>{const x=e.target&&e.target.closest&&e.target.closest('#addTrendlineBtn,[data-needs-controls]');if(x&&userSet!==false&&document.getElementById('graphToolbar').classList.contains('ps70-collapsed')){userSet=false;apply()}},true);
  mount();
- window.PSX=window.PSX||{}; window.PSX.graphControls={apply,toggle:()=>{const b=document.getElementById('ps70Toggle');b&&b.click()}};
-})();
-;
+ setTimeout(syncQuickBar,120);
+ setTimeout(syncQuickBar,450);
+ window.PSX=window.PSX||{}; window.PSX.graphControls={apply,syncQuickBar,toggle:()=>{const b=document.getElementById('ps70Toggle');b&&b.click()}};
+})();;
 /* ===== step 71 (plan C 3/20): Right panel fixes — Fit button no longer clipped; Descriptive Statistics fills automatically, live-updates, safe for huge columns, adds variance/skew/kurtosis/CI/missing ===== */
 (function(){
  if(window.__ps71) return; window.__ps71=true;

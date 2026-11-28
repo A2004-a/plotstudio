@@ -507,7 +507,7 @@
       cands.forEach(el=>el.classList.remove('ps-menu-ovf'));
       closeOvfPop();
       if(ovfMoreBtn) ovfMoreBtn.style.display = 'none';
-      if(srch && srch.parentNode === mb && mb.lastElementChild !== srch) mb.appendChild(srch);
+      if(srch){ srch.style.display = ''; if(srch.parentNode === mb && mb.lastElementChild !== srch) mb.appendChild(srch); }
       return;
     }
     if(!forceClose && Math.abs(availW - lastLayoutW) < 2 && cands.length === lastCandCount){

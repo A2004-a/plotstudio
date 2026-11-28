@@ -135,7 +135,7 @@ try{(window.PSX||{}).bump&&PSX.bump('v125',203,'Install & update: version-aware 
   ref.parentElement.insertBefore(b,ref.nextSibling);
  }
  const tb=$('tbExportPng');
- if(tb&&tb.parentElement&&!$('tbExportPdf')){const b=document.createElement('button');b.className=tb.className;b.id='tbExportPdf';b.textContent='Export PDF';b.onclick=exportPdf;tb.parentElement.insertBefore(b,tb.nextSibling);}
+ if(tb&&tb.parentElement&&!$('tbExportPdf')){const b=document.createElement('button');b.className=tb.className;b.id='tbExportPdf';b.textContent='📄 PDF';b.title='Export Graph as PDF';b.onclick=exportPdf;tb.parentElement.insertBefore(b,tb.nextSibling);}
  try{(window.PSX||{}).bump&&PSX.bump('v126',206,'Export Graph as PDF: A4 page (landscape or portrait to suit the graph) with the chart title and footer; File menu and graph toolbar; works offline');}catch(e){}
 }catch(e){console.error('step206',e)}})();
 ;

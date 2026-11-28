@@ -287,7 +287,7 @@
   pop.insertBefore(lab,pop.querySelector('.row-end'));
   const s=lab.querySelector('select'); s.value=L;
   s.addEventListener('change',e=>{e.stopPropagation();PSX.legendPos=s.value;set(LEG,s.value);try{const c=Chart.getChart('mainChart');if(c)c.update();}catch(x){}});
-  const btn=document.getElementById('psDlBtn'); if(btn)btn.textContent='🏷 Labels / Legend';
+  const btn=document.getElementById('psDlBtn'); if(btn)btn.textContent='🏷 Labels';
  }
 })();
 (function(){try{if(window.PSX&&PSX.bump)PSX.bump('v94',154,'Hide this example: one tap clears the sample dataset (remembered); legend position top/bottom/left/right/hidden')}catch(e){}})();

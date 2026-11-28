@@ -163,17 +163,17 @@
     <button class="btn" id="tbRedo" title="Redo (Ctrl+Y)">↷</button>
   </div>
   <div class="grp">
-    <button class="btn" id="tbImport">📄 Import Data</button>
-    <button class="btn" id="tbAddCol">＋ Col</button>
-    <button class="btn" id="tbAddRow">＋ 10 Rows</button>
+    <button class="btn" id="tbImport" title="Import Data (CSV, TXT, .xlsx, URL, JSON)">📄 Import</button>
+    <button class="btn" id="tbAddCol" title="Add column">＋Col</button>
+    <button class="btn" id="tbAddRow" title="Add 10 rows">＋10R</button>
   </div>
   <div class="grp">
-    <label class="mini" for="chartTypeSelect">Graph type</label>
-    <select id="chartTypeSelect"></select>
+    <label class="mini ps-sr" for="chartTypeSelect">Graph type</label>
+    <select id="chartTypeSelect" title="Graph type" aria-label="Graph type"></select>
     <button class="btn primary" id="tbPlot">▶ Plot</button>
   </div>
   <div class="grp">
-    <label class="mini" for="paletteSelect">Theme</label>
+    <label class="mini ps-sr" for="paletteSelect">Theme</label>
     <select id="paletteSelect">
       <option value="classic">Classic</option>
       <option value="cool">Cool Blue</option>
@@ -182,7 +182,7 @@
       <option value="vivid">Vivid Lab</option>
       <option value="black">Black</option>
     </select>
-    <label class="mini" for="psJournalSelect" style="margin-left:3px;">Preset</label>
+    <label class="mini ps-sr" for="psJournalSelect">Preset</label>
     <select id="psJournalSelect" title="Apply PlotStudio Publication Journal Preset (fonts, frame, inward ticks, palette, markers)">
       <option value="">Journal…</option>
       <option value="nature">Nature / NPG</option>
@@ -197,16 +197,16 @@
     <button type="button" class="btn" id="psAxisMasterQuickBtn" title="PlotStudio Axis Master Pro — Scales, Breaks, Special Ticks, Ref Lines (double-click any axis)">📐 Axes</button>
   </div>
   <div class="grp">
-    <label class="mini"><input type="checkbox" id="showLegend" checked> Legend</label><button type="button" class="btn" id="legendCustBtn" style="padding:1px 6px;height:18px;font-size:11px;line-height:15px;" title="Customize Legend, Color Boxes, Swatches, Labels &amp; Saved Styles (or double-click legend on graph)">🎨 Customize</button>
-    <label class="mini">Gridlines <select id="showGrid" style="font-size:11px; padding:1px 3px;"><option value="none">None</option><option value="solid" selected>Solid</option><option value="dashed">Dashed</option></select></label>
-    <label class="mini" style="display:flex; align-items:center; gap:2px;">Line Size 
+    <label class="mini" title="Show/hide graph legend"><input type="checkbox" id="showLegend" checked> Legend</label><button type="button" class="btn" id="legendCustBtn" style="padding:1px 6px;height:18px;font-size:11px;line-height:15px;" title="Customize Legend, Color Boxes, Swatches, Labels &amp; Saved Styles (or double-click legend on graph)">🎨 Edit</button>
+    <select id="showGrid" title="Gridlines" aria-label="Gridlines" style="font-size:11px; padding:1px 3px;"><option value="none">Grid: Off</option><option value="solid" selected>Grid: Solid</option><option value="dashed">Grid: Dash</option></select>
+    <label class="mini" title="Line width (px)" style="display:flex; align-items:center; gap:2px;">LW 
       <button class="btn" id="btnLineDec" style="padding:0 5px; height:18px; line-height:16px;">-</button>
-      <input class="num" type="number" id="lineSizeSelect" value="2" min="0.5" step="0.5" max="20" style="width:35px; text-align:center; padding:1px; height:18px;" inputmode="decimal">
+      <input class="num" type="number" id="lineSizeSelect" value="2" min="0.5" step="0.5" max="20" style="width:32px; text-align:center; padding:1px; height:18px;" inputmode="decimal">
       <button class="btn" id="btnLineInc" style="padding:0 5px; height:18px; line-height:16px;">+</button>
     </label>
-    <label class="mini" style="display:flex; align-items:center; gap:2px;" title="Size (radius, in pixels) of the circles in Scatter and Line + Symbol graphs. Empty = Auto (follows Line Size).">Point Size
+    <label class="mini" style="display:flex; align-items:center; gap:2px;" title="Point size (radius in px) for Scatter and Line + Symbol graphs. Empty = Auto (follows Line Width).">Pt
       <button class="btn" id="btnPtDec" type="button" style="padding:0 5px; height:18px; line-height:16px;">-</button>
-      <input class="num" type="number" id="pointSizeSelect" name="pointSizeSelect" value="" placeholder="auto" min="0.5" step="0.5" max="40" style="width:46px; text-align:center; padding:1px; height:18px;" inputmode="decimal">
+      <input class="num" type="number" id="pointSizeSelect" name="pointSizeSelect" value="" placeholder="auto" min="0.5" step="0.5" max="40" style="width:38px; text-align:center; padding:1px; height:18px;" inputmode="decimal">
       <button class="btn" id="btnPtInc" type="button" style="padding:0 5px; height:18px; line-height:16px;">+</button>
       <button class="btn" id="btnPtAuto" type="button" title="Back to automatic point size" style="padding:0 5px; height:18px; line-height:16px;">Auto</button>
     </label>
@@ -214,9 +214,9 @@
   </div>
   <div class="grp">
     <span class="mini" title="Scroll to zoom, drag to pan (line/bar/scatter charts)">🔍 Scroll=zoom · Drag=pan</span>
-    <button class="btn" id="boxZoomBtn" title="PlotStudio Box Zoom: drag a rectangle on the graph to zoom in (or Shift+Drag anytime)">⬚ Box Zoom</button>
-    <button class="btn" id="zoomBackBtn" title="Undo last zoom step" disabled>↶ Zoom Back</button>
-    <button class="btn" id="resetZoomBtn">Reset Zoom</button>
+    <button class="btn" id="boxZoomBtn" title="PlotStudio Box Zoom: drag a rectangle on the graph to zoom in (or Shift+Drag anytime)">⬚ Zoom</button>
+    <button class="btn" id="zoomBackBtn" title="Undo last zoom step" disabled>↶ Back</button>
+    <button class="btn" id="resetZoomBtn" title="Reset zoom &amp; pan">↺ Reset</button>
   </div>
   <div class="grp">
     <button class="btn" id="tbExportPng">Export PNG</button>
@@ -299,7 +299,7 @@
             <button class="btn" id="addVLineBtn">＋ V-Line</button>
             <button class="btn" id="addTextBtn">＋ Text</button>
           </div>
-          <div class="field-row" id="ebRow">
+          <div class="field-row ps-gtb-half" id="ebRow">
             <label class="mini" for="ebModeSelect">Error bars</label>
             <select id="ebModeSelect"><option value="none">None</option><option value="auto">Auto (linked yEr± / xEr±)</option><option value="y">Y error bars</option><option value="x">X error bars</option><option value="xy">Both X and Y</option></select>
           </div>
@@ -321,24 +321,26 @@
             <label class="mini" for="zColSelect">Z column</label>
             <select id="zColSelect"></select>
           </div>
-          <div class="field-row">
-            <label class="mini" for="xAxisLabelInput">X axis name</label>
+          <div class="field-row ps-gtb-half" id="xAxisLblRow">
+            <label class="mini" for="xAxisLabelInput">X axis</label>
             <input class="num" id="xAxisLabelInput" style="width:120px;" placeholder="(auto)" inputmode="decimal">
           </div>
-          <div class="field-row">
-            <label class="mini" for="yAxisLabelInput">Y axis name</label>
+          <div class="field-row ps-gtb-half" id="yAxisLblRow">
+            <label class="mini" for="yAxisLabelInput">Y axis</label>
             <input class="num" id="yAxisLabelInput" style="width:120px;" placeholder="(auto)" inputmode="decimal">
           </div>
           <div class="field-row" id="zAxisLabelRow" style="display:none;">
             <label class="mini" for="zAxisLabelInput">Z axis name</label>
             <input class="num" id="zAxisLabelInput" style="width:120px;" placeholder="(auto)" inputmode="decimal">
           </div>
-          <div class="field-row">
+          <div class="field-row ps-gtb-half" id="colorByRow">
             <label class="mini" for="colorByColSelect">Color by</label>
             <select id="colorByColSelect"><option value="">(none — one color per series)</option></select>
           </div>
-          <button class="btn primary" id="plotBtn2">▶ Plot / Refresh</button>
-          <button class="btn" id="addTrendBtn">＋ Add Trendline</button>
+          <div class="field-row ps-gtb-acts">
+            <button class="btn primary" id="plotBtn2">▶ Plot / Refresh</button>
+            <button class="btn" id="addTrendBtn">＋ Add Trendline</button>
+          </div>
         </div>
         <div id="graphStage">
           <div id="chartCard">

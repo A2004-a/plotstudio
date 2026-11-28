@@ -648,7 +648,7 @@ self.addEventListener('fetch',e=>{const r=e.request;if(r.method!=='GET'||new URL
  /* ---------- palette <select> : add groups + live swatch strip ---------- */
  const sel=$('paletteSelect');
  const strip=document.createElement('span'); strip.id='psPalStrip'; strip.style.cssText='display:inline-flex;gap:1px;margin-left:4px;vertical-align:middle;padding:1px;border:1px solid #9994;border-radius:3px';
- function drawStrip(){ const cols=(PALETTES[sel.value]||PALETTES.classic).slice(0,10); strip.innerHTML=cols.map(c=>'<i style="display:inline-block;width:9px;height:14px;background:'+c+'"></i>').join(''); }
+ function drawStrip(){ const cols=(PALETTES[sel.value]||PALETTES.classic).slice(0,8); strip.innerHTML=cols.map(c=>'<i style="display:inline-block;width:6px;height:12px;background:'+c+'"></i>').join(''); }
  let gLib=null,gMine=null;
  function buildOptions(){
    if(gLib) gLib.remove(); if(gMine) gMine.remove();
@@ -662,9 +662,9 @@ self.addEventListener('fetch',e=>{const r=e.request;if(r.method!=='GET'||new URL
  buildOptions();
  sel.addEventListener('change',drawStrip);
  sel.parentElement.appendChild(strip);
- const btnCol=document.createElement('button'); btnCol.className='btn'; btnCol.id='psColourBtn'; btnCol.textContent='🎨 Colours'; btnCol.title='Build your own colour combination'; btnCol.style.marginLeft='4px';
+ const btnCol=document.createElement('button'); btnCol.className='btn'; btnCol.id='psColourBtn'; btnCol.textContent='🎨 Colors'; btnCol.title='Build your own colour combination'; btnCol.style.marginLeft='4px';
  sel.parentElement.appendChild(btnCol);
- const btnStat=document.createElement('button'); btnStat.className='btn'; btnStat.id='psStatTblBtn'; btnStat.textContent='Σ Stats table'; btnStat.title='Add a statistics table to the graph';
+ const btnStat=document.createElement('button'); btnStat.className='btn'; btnStat.id='psStatTblBtn'; btnStat.textContent='Σ Stats'; btnStat.title='Add a statistics table to the graph';
  sel.parentElement.parentElement.insertBefore((()=>{ const g=document.createElement('div'); g.className='grp'; g.appendChild(btnStat); return g; })(), sel.parentElement.nextSibling);
  drawStrip();
 
