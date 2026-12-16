@@ -1974,7 +1974,7 @@ const TOOL_SPECS = [
         } else if (p.suite === 'lab_polish') {
           const S = window.PS_LAB_POLISH_PRO;
           if (p.action === 'codata') return S.searchConstants(pr.query || '');
-          if (p.action === 'convert_unit') return S.convertUnit(pr.value, pr.from, pr.to, pr.category);
+          if (p.action === 'convert_unit') return S.convertUnit(pr.value, pr.category, pr.from, pr.to);
           if (p.action === 'audit_figure') return S.auditJournalFigure(pr);
           if (p.action === 'audit') return S.runRound3SuiteAudit();
         }
