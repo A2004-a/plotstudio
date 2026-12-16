@@ -258,7 +258,9 @@
             const xL = Math.min(p1, p2), xR = Math.max(p1, p2);
             const yBar = Math.max(ca.top + 10, baseTopY + br.tier * step);
             const tick = 5;
-            ctx.strokeStyle = '#0f172a';
+            const expLight = window._psExportBgOverride && /^#f{3,6}$/i.test(String(window._psExportBgOverride).trim());
+            const dk = !expLight && (window._psEffectiveDark ? window._psEffectiveDark() : document.body.getAttribute('data-theme') === 'dark');
+            ctx.strokeStyle = dk ? '#e2e8f0' : '#0f172a';
             ctx.lineWidth = 1.4;
             ctx.beginPath();
             ctx.moveTo(xL, yBar + tick);
@@ -267,7 +269,7 @@
             ctx.lineTo(xR, yBar + tick);
             ctx.stroke();
             drawRichTextCanvas(ctx, br.label || '*', 0.5 * (xL + xR), yBar - 3, {
-              fontSize: 11, fontWeight: '700', color: br.label === 'ns' ? '#64748b' : '#0f172a'
+              fontSize: 11, fontWeight: '700', color: br.label === 'ns' ? (dk ? '#94a3b8' : '#64748b') : (dk ? '#f8fafc' : '#0f172a')
             });
           });
         }
@@ -282,13 +284,13 @@
   function applyChartLabels(titleStr, xStr, yStr){
     const fTitle = formatSciText(titleStr), fX = formatSciText(xStr), fY = formatSciText(yStr);
     if($('chartTitle') && titleStr !== undefined) $('chartTitle').value = fTitle;
-    if($('xLabel') && xStr !== undefined) $('xLabel').value = fX;
-    if($('yLabel') && yStr !== undefined) $('yLabel').value = fY;
+    if(($('xAxisLabelInput') || $('xLabel')) && xStr !== undefined) ($('xAxisLabelInput') || $('xLabel')).value = fX;
+    if(($('yAxisLabelInput') || $('yLabel')) && yStr !== undefined) ($('yAxisLabelInput') || $('yLabel')).value = fY;
     const g = (Array.isArray(window.graphs) && Number.isInteger(window.activeGraphIdx)) ? window.graphs[window.activeGraphIdx] : null;
     if(g){
       if(titleStr !== undefined) g.title = fTitle;
-      if(xStr !== undefined) g.xLabel = fX;
-      if(yStr !== undefined) g.yLabel = fY;
+      if(xStr !== undefined){ g.xAxisLabel = fX; g.xLabel = fX; }
+      if(yStr !== undefined){ g.yAxisLabel = fY; g.yLabel = fY; }
     }
     if(typeof window.plotGraph === 'function') window.plotGraph();
     if(window.chart && window.chart.options){
@@ -363,11 +365,14 @@
     document.body.appendChild(d);
 
     const syms = [['\\Delta','Delta'],['\\mu','mu'],['\\sigma','sigma'],['\\lambda','lambda'],['\\theta','theta'],['\\Omega','Omega'],['\\pm','+/-'],['\\deg','deg'],['_{2}','sub 2'],['^{-1}','sup -1']];
+    let activeTypoInp = $('psTpY') || $('psTpTitle');
+    ['psTpTitle','psTpX','psTpY'].forEach(id => { const el = $(id); if(el) ['focus','focusin','mousedown','click','input'].forEach(ev => el.addEventListener(ev, () => { activeTypoInp = el; })); });
     $('psTpSymBar').innerHTML = syms.map(([tok, hint]) => '<button type="button" data-tok="'+esc(tok)+'" title="'+esc(hint)+'">'+esc(formatSciText(tok))+' ('+esc(tok)+')</button>').join('');
     $('psTpSymBar').querySelectorAll('button').forEach(b => {
       b.onclick = () => {
-        const inp = $('psTpY') || $('psTpTitle');
-        inp.value += b.dataset.tok;
+        const ae = document.activeElement; if(ae && (ae.id==='psTpTitle'||ae.id==='psTpX'||ae.id==='psTpY')) activeTypoInp = ae;
+        const inp = activeTypoInp || $('psTpY') || $('psTpTitle');
+        if(typeof inp.selectionStart === 'number' && typeof inp.selectionEnd === 'number'){ const s = inp.selectionStart, e = inp.selectionEnd; inp.value = inp.value.slice(0, s) + b.dataset.tok + inp.value.slice(e); inp.focus(); inp.setSelectionRange(s + b.dataset.tok.length, s + b.dataset.tok.length); } else { inp.value += b.dataset.tok; }
         $('psTpPrev').textContent = 'Preview: ' + formatSciText(inp.value);
       };
     });
@@ -451,8 +456,8 @@
 
     ensureModal._sync = () => {
       if($('psTpTitle') && $('chartTitle')) $('psTpTitle').value = $('chartTitle').value || '';
-      if($('psTpX') && $('xLabel')) $('psTpX').value = $('xLabel').value || '';
-      if($('psTpY') && $('yLabel')) $('psTpY').value = $('yLabel').value || '';
+      if($('psTpX') && ($('xAxisLabelInput') || $('xLabel'))) $('psTpX').value = ($('xAxisLabelInput') || $('xLabel')).value || '';
+      if($('psTpY') && ($('yAxisLabelInput') || $('yLabel'))) $('psTpY').value = ($('yAxisLabelInput') || $('yLabel')).value || '';
       const dss = (window.chart && window.chart.data && window.chart.data.datasets) ? window.chart.data.datasets : [];
       if($('psTpEs')) $('psTpEs').innerHTML = dss.map((ds, i) => '<option value="'+i+'">'+esc(ds.label || ('Series '+(i+1)))+'</option>').join('');
       const cols = window.columns || [];

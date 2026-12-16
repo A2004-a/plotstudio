@@ -173,14 +173,16 @@
           ctx.setLineDash([]);
 
           // Inset Box Canvas + Axes
-          ctx.fillStyle = '#ffffff';
+          const expLight = window._psExportBgOverride && /^#f{3,6}$/i.test(String(window._psExportBgOverride).trim());
+          const dark = !expLight && (window._psEffectiveDark ? window._psEffectiveDark() : document.body.getAttribute('data-theme') === 'dark');
+          ctx.fillStyle = dark ? '#161b22' : '#ffffff';
           ctx.fillRect(box.left, box.top, box.width, box.height);
-          ctx.strokeStyle = '#0f172a';
+          ctx.strokeStyle = dark ? '#e2e8f0' : '#0f172a';
           ctx.lineWidth = 1.4;
           ctx.strokeRect(box.left, box.top, box.width, box.height);
 
           const axL = box.left + padIn.l, axT = box.top + padIn.t;
-          ctx.strokeStyle = '#475569';
+          ctx.strokeStyle = dark ? '#94a3b8' : '#475569';
           ctx.lineWidth = 1;
           ctx.strokeRect(axL, axT, pw, ph);
 
@@ -201,7 +203,7 @@
           ctx.restore();
 
           // Inset numeric min/max tick labels
-          ctx.fillStyle = '#334155';
+          ctx.fillStyle = dark ? '#cbd5e1' : '#334155';
           ctx.font = '9px Arial,sans-serif';
           ctx.textAlign = 'right';
           ctx.fillText(fmt(ib.yMax, 2), axL - 3, axT + 8);

@@ -187,14 +187,19 @@
     return { ok: true, n, rising, yStart, yEnd, stepH, y10, y50, y90, t10, t50, t90, riseTime, slewRate };
   }
 
+  function rawDatasetArr(ds){ return (ds && (ds._psOrigStack || ds._psOrigScale || ds._psOrig || ds.data)) || []; }
+  function trFwd(c, axKey, val){ const tr = c && c._psTransforms && c._psTransforms[axKey]; return (tr && tr.needsCustomTransform && typeof tr.fwd === 'function') ? tr.fwd(val) : val; }
+  function trInv(c, axKey, val){ const tr = c && c._psTransforms && c._psTransforms[axKey]; return (tr && tr.needsCustomTransform && typeof tr.inv === 'function') ? tr.inv(val) : val; }
+  function resolveSeriesYScale(c, sIdx){ const ds = c && c.data && c.data.datasets && c.data.datasets[sIdx]; const yKey = (ds && ds.yAxisID && c.scales && c.scales[ds.yAxisID]) ? ds.yAxisID : 'y'; return { yKey, ys: c && c.scales ? c.scales[yKey] : null }; }
+
   function evalCrosshairAtX(datasets, xVal){
     const rows = [];
     for(let si = 0; si < datasets.length; si++){
       const ds = datasets[si];
-      if(!ds || !Array.isArray(ds.data) || !ds.data.length) continue;
+      if(!ds || !Array.isArray(rawDatasetArr(ds)) || !rawDatasetArr(ds).length) continue;
       const pts = [];
-      for(let i = 0; i < ds.data.length; i++){
-        const d = ds.data[i];
+      for(let i = 0; i < rawDatasetArr(ds).length; i++){
+        const d = rawDatasetArr(ds)[i]; if(d === null || d === undefined) continue;
         const px = typeof d === 'number' ? i : Number(d && d.x);
         const py = typeof d === 'number' ? d : Number(d && d.y);
         if(Number.isFinite(px) && Number.isFinite(py)) pts.push({ x: px, y: py });
@@ -212,7 +217,7 @@
           break;
         }
       }
-      rows.push({ seriesIdx: si, label: ds.label || ('Series ' + (si + 1)), color: ds.borderColor || '#2563eb', x: xVal, y: yInterp, slope });
+      rows.push({ seriesIdx: si, yAxisID: (ds.yAxisID || 'y'), label: ds.label || ('Series ' + (si + 1)), color: ds.borderColor || '#2563eb', x: xVal, y: yInterp, slope });
     }
     return { x: xVal, rows, deltaY: rows.length >= 2 ? (rows[1].y - rows[0].y) : NaN };
   }
@@ -234,10 +239,10 @@
   function getSeriesPoints(c, sIdx){
     if(!c || !c.data || !c.data.datasets) return [];
     const ds = c.data.datasets[sIdx] || c.data.datasets[0];
-    if(!ds || !Array.isArray(ds.data)) return [];
+    if(!ds || !Array.isArray(rawDatasetArr(ds))) return [];
     const pts = [];
-    for(let i = 0; i < ds.data.length; i++){
-      const d = ds.data[i];
+    for(let i = 0; i < rawDatasetArr(ds).length; i++){
+      const d = rawDatasetArr(ds)[i]; if(d === null || d === undefined) continue;
       const x = typeof d === 'number' ? i : Number(d && d.x);
       const y = typeof d === 'number' ? d : Number(d && d.y);
       if(Number.isFinite(x) && Number.isFinite(y)) pts.push({ x, y });
@@ -249,7 +254,8 @@
     const c = window.chart;
     if(!c || !c.scales || !c.scales.x) return;
     const xs = c.scales.x;
-    const lo = Number.isFinite(xs.min) ? xs.min : 0, hi = Number.isFinite(xs.max) ? xs.max : 10;
+    const _rawMin = trInv(c, 'x', xs.min), _rawMax = trInv(c, 'x', xs.max);
+    const lo = Number.isFinite(_rawMin) ? _rawMin : (Number.isFinite(xs.min) ? xs.min : 0), hi = Number.isFinite(_rawMax) ? _rawMax : (Number.isFinite(xs.max) ? xs.max : 10);
     const span = hi - lo || 1;
     state.xMin = lo + 0.2 * span;
     state.xMax = lo + 0.8 * span;
@@ -283,7 +289,10 @@
       id: 'psOriginGadgets',
       afterDatasetsDraw(c){
         if(!state.open || !c || !c.canvas || c.canvas.id !== 'mainChart') return;
-        const xs = c.scales.x, ys = c.scales.y, ca = c.chartArea;
+        const { yKey, ys } = resolveSeriesYScale(c, state.seriesIdx);
+        const xs = c.scales.x, ca = c.chartArea;
+        const pxForX = raw => xs.getPixelForValue(trFwd(c, 'x', raw));
+        const pyForY = (raw, k, s) => s.getPixelForValue(trFwd(c, k, raw));
         if(!xs || !ys || !ca) return;
         const ctx = c.ctx;
         ctx.save();
@@ -293,7 +302,7 @@
 
         const res = computeActiveGadget();
         if(state.mode === 'cursor'){
-          const cx = xs.getPixelForValue(state.cursorX);
+          const cx = pxForX(state.cursorX);
           ctx.strokeStyle = state.cursorLocked ? '#dc2626' : '#0f766e';
           ctx.lineWidth = 1.6;
           ctx.setLineDash([4, 3]);
@@ -301,7 +310,10 @@
           ctx.setLineDash([]);
           if(res && res.data && res.data.rows){
             res.data.rows.forEach(rw => {
-              const py = ys.getPixelForValue(rw.y);
+              const rKey = (rw.yAxisID && c.scales[rw.yAxisID]) ? rw.yAxisID : 'y';
+              const rScale = c.scales[rKey] || ys;
+              const py = pyForY(rw.y, rKey, rScale);
+              if(!Number.isFinite(py)) return;
               ctx.fillStyle = rw.color || '#2563eb';
               ctx.strokeStyle = '#ffffff';
               ctx.lineWidth = 1.6;
@@ -314,8 +326,8 @@
         }
 
         // Draw ROI translucent window & boundary drag handles
-        const pL = xs.getPixelForValue(Math.min(state.xMin, state.xMax));
-        const pR = xs.getPixelForValue(Math.max(state.xMin, state.xMax));
+        const pL = pxForX(Math.min(state.xMin, state.xMax));
+        const pR = pxForX(Math.max(state.xMin, state.xMax));
         ctx.fillStyle = 'rgba(250, 204, 21, 0.16)';
         ctx.fillRect(pL, ca.top, pR - pL, ca.bottom - ca.top);
         ctx.strokeStyle = '#0f766e';
@@ -341,7 +353,7 @@
             ctx.lineWidth = 2.4;
             ctx.beginPath();
             d.curvePts.forEach((pt, idx) => {
-              const px = xs.getPixelForValue(pt.x), py = ys.getPixelForValue(pt.y);
+              const px = pxForX(pt.x), py = pyForY(pt.y, yKey, ys);
               if(idx === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
             });
             ctx.stroke();
@@ -349,11 +361,11 @@
             ctx.fillStyle = 'rgba(13, 148, 136, 0.25)';
             ctx.beginPath();
             d.sorted.forEach((pt, i) => {
-              const px = xs.getPixelForValue(pt.x), py = ys.getPixelForValue(pt.y);
+              const px = pxForX(pt.x), py = pyForY(pt.y, yKey, ys);
               if(i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
             });
             for(let i = d.sorted.length - 1; i >= 0; i--){
-              ctx.lineTo(xs.getPixelForValue(d.sorted[i].x), ys.getPixelForValue(d.baseY[i]));
+              ctx.lineTo(pxForX(d.sorted[i].x), pyForY(d.baseY[i], yKey, ys));
             }
             ctx.closePath();
             ctx.fill();
@@ -361,13 +373,13 @@
             ctx.lineWidth = 1.6;
             ctx.setLineDash([3, 3]);
             ctx.beginPath();
-            ctx.moveTo(xs.getPixelForValue(d.sorted[0].x), ys.getPixelForValue(d.baseY[0]));
-            ctx.lineTo(xs.getPixelForValue(d.sorted[d.sorted.length - 1].x), ys.getPixelForValue(d.baseY[d.sorted.length - 1]));
+            ctx.moveTo(pxForX(d.sorted[0].x), pyForY(d.baseY[0], yKey, ys));
+            ctx.lineTo(pxForX(d.sorted[d.sorted.length - 1].x), pyForY(d.baseY[d.sorted.length - 1], yKey, ys));
             ctx.stroke();
             ctx.setLineDash([]);
           } else if(res.type === 'step'){
             [[d.y10, '#f59e0b'], [d.y50, '#2563eb'], [d.y90, '#0f766e']].forEach(([yv, col]) => {
-              const py = ys.getPixelForValue(yv);
+              const py = pyForY(yv, yKey, ys);
               ctx.strokeStyle = col; ctx.lineWidth = 1.3; ctx.setLineDash([4, 2]);
               ctx.beginPath(); ctx.moveTo(pL, py); ctx.lineTo(pR, py); ctx.stroke();
             });
@@ -516,15 +528,15 @@
         const xs = window.chart.scales.x, ca = window.chart.chartArea;
         const p = window.Chart.helpers.getRelativePosition(e, window.chart);
         if(p.x < ca.left || p.x > ca.right || p.y < ca.top || p.y > ca.bottom) return;
-        const xVal = xs.getValueForPixel(p.x);
+        const xVal = trInv(window.chart, 'x', xs.getValueForPixel(p.x));
         if(state.mode === 'cursor'){
           state.cursorLocked = !state.cursorLocked;
           state.cursorX = xVal;
           window.chart.draw();
           return;
         }
-        const pL = xs.getPixelForValue(Math.min(state.xMin, state.xMax));
-        const pR = xs.getPixelForValue(Math.max(state.xMin, state.xMax));
+        const pL = pxForX(Math.min(state.xMin, state.xMax));
+        const pR = pxForX(Math.max(state.xMin, state.xMax));
         if(Math.abs(p.x - pL) < 10){ state.dragging = 'left'; e.stopPropagation(); }
         else if(Math.abs(p.x - pR) < 10){ state.dragging = 'right'; e.stopPropagation(); }
         else if(p.x > pL && p.x < pR){ state.dragging = 'move'; state.dragOffset = xVal - Math.min(state.xMin, state.xMax); e.stopPropagation(); }
@@ -535,12 +547,12 @@
         const xs = window.chart.scales.x, ca = window.chart.chartArea;
         const p = window.Chart.helpers.getRelativePosition(e, window.chart);
         if(state.mode === 'cursor' && !state.cursorLocked && p.x >= ca.left && p.x <= ca.right){
-          state.cursorX = xs.getValueForPixel(p.x);
+          state.cursorX = trInv(window.chart, 'x', xs.getValueForPixel(p.x));
           window.chart.draw();
           return;
         }
         if(!state.dragging) return;
-        const xv = xs.getValueForPixel(Math.max(ca.left, Math.min(ca.right, p.x)));
+        const xv = trInv(window.chart, 'x', xs.getValueForPixel(Math.max(ca.left, Math.min(ca.right, p.x))));
         const lo = Math.min(state.xMin, state.xMax), hi = Math.max(state.xMin, state.xMax);
         if(state.dragging === 'left'){ state.xMin = xv; state.xMax = hi; }
         else if(state.dragging === 'right'){ state.xMin = lo; state.xMax = xv; }

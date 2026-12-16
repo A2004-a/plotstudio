@@ -7,23 +7,28 @@
     return z+(z**3+z)/(4*df)+(5*z**5+16*z**3+3*z)/(96*df*df)+(3*z**7+19*z**5+17*z**3-15*z)/(384*df**3); }
   /* ---- drawing: pro sets are drawn here (linear AND category axes, one-sided bars, shaded band) ---- */
   function drawPro(c){
-    const all=sets().filter(o=>o&&o.pro&&!o.hidden&&o.pts&&o.pts.length); const X=c.scales.x, Y=c.scales.y, ca=c.chartArea;
-    if(!all.length||c.canvas.id!=='mainChart'||!X||!Y||!ca) return; const cat=X.type==='category', ctx=c.ctx;
+    const all=sets().filter(o=>o&&o.pro&&!o.hidden&&o.pts&&o.pts.length); const X=c.scales.x, ca=c.chartArea;
+    if(!all.length||c.canvas.id!=='mainChart'||!X||!c.scales.y||!ca) return; const cat=X.type==='category', ctx=c.ctx;
+    const fwd=(k,v)=>window._psAxisMasterFwd?window._psAxisMasterFwd(k,v,c):v;
+    const dsRows=(()=>{ const ds=(c.data&&c.data.datasets&&c.data.datasets[0]); const arr=(ds&&(ds._psOrigScale||ds._psOrig||ds.data))||[]; const m=new Map(); arr.forEach((pt,i)=>{ if(pt&&typeof pt==='object'&&pt._r!==undefined) m.set(pt._r,i); }); return m; })();
     ctx.save(); ctx.beginPath(); ctx.rect(ca.left-8,ca.top-8,ca.right-ca.left+16,ca.bottom-ca.top+16); ctx.clip();
     all.forEach(o=>{
-      const px=p=>X.getPixelForValue(cat?p.ci:p.x);
+      const yKey=(o.yAxisID&&c.scales[o.yAxisID])?o.yAxisID:'y', Y=c.scales[yKey], isLogY=Y.type==='logarithmic', isLogX=!cat&&X.type==='logarithmic';
+      const yPix=val=>{ if(isLogY&&!(val>0)) return NaN; return Y.getPixelForValue(fwd(yKey,val)); };
+      const xPix=val=>{ if(isLogX&&!(val>0)) return NaN; return X.getPixelForValue(fwd('x',val)); };
+      const px=p=>cat?X.getPixelForValue(dsRows.has(p.ci)?dsRows.get(p.ci):p.ci):xPix(p.x);
       if(o.band&&!cat){ const P=o.pts.filter(p=>p.ey1!=null).slice().sort((a,b)=>a.x-b.x); if(P.length>1){
-        ctx.beginPath(); P.forEach((p,i)=>{ const x=px(p),y=Y.getPixelForValue(p.y+p.ey2); i?ctx.lineTo(x,y):ctx.moveTo(x,y); });
-        for(let i=P.length-1;i>=0;i--) ctx.lineTo(px(P[i]),Y.getPixelForValue(P[i].y-P[i].ey1)); ctx.closePath();
+        ctx.beginPath(); let started=false; P.forEach(p=>{ const x=px(p),hi=p.y+p.ey2,y=yPix(isLogY?Math.max(1e-12,hi):hi); if(isFinite(x)&&isFinite(y)){ started?ctx.lineTo(x,y):ctx.moveTo(x,y); started=true; } });
+        for(let i=P.length-1;i>=0;i--){ const x=px(P[i]),lo=P[i].y-P[i].ey1,y=yPix(isLogY?Math.max(1e-12,lo):lo); if(isFinite(x)&&isFinite(y)) ctx.lineTo(x,y); } ctx.closePath();
         ctx.globalAlpha=o.bandAlpha||0.2; ctx.fillStyle=o.color; ctx.fill(); ctx.globalAlpha=1; } }
       ctx.strokeStyle=o.color; ctx.fillStyle=o.color; ctx.lineWidth=o.lw||1.5; ctx.setLineDash(o.dash==='dashed'?[6,4]:o.dash==='dotted'?[2,3]:[]);
       const cap=o.cap||0, cs=o.capStyle||'T', dots=[]; ctx.beginPath();
       const capAt=(x,y,vert)=>{ if(cs==='none'||!cap) return; if(cs==='dot'){ dots.push([x,y]); return; } if(vert){ ctx.moveTo(x-cap,y); ctx.lineTo(x+cap,y); } else { ctx.moveTo(x,y-cap); ctx.lineTo(x,y+cap); } };
-      o.pts.forEach(p=>{ const x0=px(p), y0=Y.getPixelForValue(p.y); if(!isFinite(x0)||!isFinite(y0)) return;
-        if(p.ey1!=null){ if(p.ey1>0){ const a=Y.getPixelForValue(p.y-p.ey1); if(isFinite(a)){ ctx.moveTo(x0,y0); ctx.lineTo(x0,a); capAt(x0,a,true); } }
-                         if(p.ey2>0){ const b=Y.getPixelForValue(p.y+p.ey2); if(isFinite(b)){ ctx.moveTo(x0,y0); ctx.lineTo(x0,b); capAt(x0,b,true); } } }
-        if(!cat&&p.ex1!=null){ if(p.ex1>0){ const a=X.getPixelForValue(p.x-p.ex1); if(isFinite(a)){ ctx.moveTo(x0,y0); ctx.lineTo(a,y0); capAt(a,y0,false); } }
-                                if(p.ex2>0){ const b=X.getPixelForValue(p.x+p.ex2); if(isFinite(b)){ ctx.moveTo(x0,y0); ctx.lineTo(b,y0); capAt(b,y0,false); } } } });
+      o.pts.forEach(p=>{ const x0=px(p), y0=yPix(p.y); if(!isFinite(x0)||!isFinite(y0)) return;
+        if(p.ey1!=null){ if(p.ey1>0){ const low=p.y-p.ey1, a=yPix(isLogY&&!(low>0)?Math.max(1e-12,p.y*1e-4):low); if(isFinite(a)){ ctx.moveTo(x0,y0); ctx.lineTo(x0,a); if(!isLogY||low>0) capAt(x0,a,true); } }
+                         if(p.ey2>0){ const b=yPix(p.y+p.ey2); if(isFinite(b)){ ctx.moveTo(x0,y0); ctx.lineTo(x0,b); capAt(x0,b,true); } } }
+        if(!cat&&p.ex1!=null){ if(p.ex1>0){ const left=p.x-p.ex1, a=xPix(isLogX&&!(left>0)?Math.max(1e-12,p.x*1e-4):left); if(isFinite(a)){ ctx.moveTo(x0,y0); ctx.lineTo(a,y0); if(!isLogX||left>0) capAt(a,y0,false); } }
+                                if(p.ex2>0){ const b=xPix(p.x+p.ex2); if(isFinite(b)){ ctx.moveTo(x0,y0); ctx.lineTo(b,y0); capAt(b,y0,false); } } } });
       ctx.stroke(); ctx.setLineDash([]); dots.forEach(d=>{ ctx.beginPath(); ctx.arc(d[0],d[1],Math.max(2,(o.lw||1.5)+1),0,6.2832); ctx.fill(); }); });
     ctx.restore();
     const lg=all.filter(o=>o.legend&&o.name); if(lg.length){ const dark=window._psEffectiveDark?window._psEffectiveDark():(document.body.getAttribute('data-theme')==='dark'); ctx.save(); ctx.font='12px Arial,sans-serif'; ctx.textBaseline='middle';
@@ -83,7 +88,7 @@
         const pts=d.x.map((xv,i)=>{ const p={x:xv,y:d.y[i],ci:d.rows[i]}; if(ey){ p.ey1=ey.minus[i]; p.ey2=ey.plus[i]; } if(ex){ p.ex1=ex.minus[i]; p.ex2=ex.plus[i]; } return p; })
           .filter(p=>(p.ey1==null||(isFinite(p.ey1)&&isFinite(p.ey2)))&&(p.ex1==null||(isFinite(p.ex1)&&isFinite(p.ex2))));
         if(!pts.length) return setStatus('No valid error values found.');
-        const set={pro:true,name:($('epN').value||'').trim(),pts,color:$('epK').value,cap:parseInt($('epP').value)||0,capStyle:$('epCS').value,lw:parseFloat($('epW').value)||1.5,dash:$('epLn').value,legend:$('epL').checked,band:$('epB').checked&&!!ey,hidden:false};
+        const set={pro:true,yAxisID:(window._axis2Cols&&window._axis2Cols.has(y))?'y1':'y',name:($('epN').value||'').trim(),pts,color:$('epK').value,cap:parseInt($('epP').value)||0,capStyle:$('epCS').value,lw:parseFloat($('epW').value)||1.5,dash:$('epLn').value,legend:$('epL').checked,band:$('epB').checked&&!!ey,hidden:false};
         if($('epM').value==='replace') window._psErrBars=[set]; else sets().push(set);
         switchView('graph'); if(!chart) plotGraph(); else chart.draw();
         setStatus((ey&&ex?'X and Y':ey?'Y':'X')+' error bars drawn for '+pts.length+' point(s)'+(chart&&chart.scales&&chart.scales.x&&chart.scales.x.type==='category'?' (column/bar chart: Y bars only)':'')+'. Manage them in Analysis › Manage Error Bars…'); });
@@ -102,11 +107,13 @@
   /* mean markers (and optional connecting line) for replicate sets */
   function install(){ if(!window.Chart||install.done) return; install.done=true;
     Chart.register({id:'psRepMean',afterDatasetsDraw(c){
-      const all=sets().filter(o=>o&&o.showMean&&!o.hidden&&o.pts&&o.pts.length), X=c.scales.x, Y=c.scales.y, ca=c.chartArea;
-      if(!all.length||c.canvas.id!=='mainChart'||!X||!Y||!ca) return; const cat=X.type==='category', ctx=c.ctx;
+      const all=sets().filter(o=>o&&o.showMean&&!o.hidden&&o.pts&&o.pts.length), X=c.scales.x, ca=c.chartArea;
+      if(!all.length||c.canvas.id!=='mainChart'||!X||!c.scales.y||!ca) return; const cat=X.type==='category', ctx=c.ctx;
+      const fwd=(k,v)=>window._psAxisMasterFwd?window._psAxisMasterFwd(k,v,c):v;
       ctx.save(); ctx.beginPath(); ctx.rect(ca.left-8,ca.top-8,ca.right-ca.left+16,ca.bottom-ca.top+16); ctx.clip();
-      all.forEach(o=>{ const P=o.pts.slice(); if(!cat&&o.joinLine) P.sort((a,b)=>a.x-b.x);
-        const pos=P.map(p=>[X.getPixelForValue(cat?p.ci:p.x),Y.getPixelForValue(p.y)]).filter(q=>isFinite(q[0])&&isFinite(q[1]));
+      all.forEach(o=>{ const yKey=(o.yAxisID&&c.scales[o.yAxisID])?o.yAxisID:'y', Y=c.scales[yKey];
+        const P=o.pts.slice(); if(!cat&&o.joinLine) P.sort((a,b)=>a.x-b.x);
+        const pos=P.map(p=>[X.getPixelForValue(cat?p.ci:fwd('x',p.x)),Y.getPixelForValue(fwd(yKey,p.y))]).filter(q=>isFinite(q[0])&&isFinite(q[1]));
         if(o.joinLine&&pos.length>1){ ctx.strokeStyle=o.color; ctx.lineWidth=o.lw||1.5; ctx.beginPath(); pos.forEach((q,i)=>i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1])); ctx.stroke(); }
         const r=o.mSize||4; pos.forEach(q=>{ ctx.beginPath(); const s=o.mShape||'circle';
           if(s==='square') ctx.rect(q[0]-r,q[1]-r,2*r,2*r); else if(s==='triangle'){ ctx.moveTo(q[0],q[1]-r*1.2); ctx.lineTo(q[0]+r*1.1,q[1]+r*.9); ctx.lineTo(q[0]-r*1.1,q[1]+r*.9); ctx.closePath(); }
@@ -147,7 +154,8 @@
         if(!pts.length) return setStatus('No row has enough replicates (need 2 or more values per row).');
         const lbl=({sd:'SD',sem:'SEM',ci:'95% CI',range:'Range'})[kind];
         if($('rpW').checked) H2.addCols([['Mean',mean],[lbl,err],['n',cnt]]);
-        const set={pro:true,showMean:$('rpM').checked,joinLine:$('rpJ').checked,mShape:$('rpS').value,mSize:parseFloat($('rpZ').value)||4,name:($('rpN').value||'').trim(),pts,color:$('rpK').value,cap:parseInt($('rpP').value)||0,capStyle:'T',lw:1.5,dash:'solid',legend:true,band:$('rpB').checked,hidden:false};
+        const repOnY1 = !!(window._axis2Cols && ycols.length && ycols.every(ci => window._axis2Cols.has(ci)));
+        const set={pro:true,yAxisID:repOnY1?'y1':'y',showMean:$('rpM').checked,joinLine:$('rpJ').checked,mShape:$('rpS').value,mSize:parseFloat($('rpZ').value)||4,name:($('rpN').value||'').trim(),pts,color:$('rpK').value,cap:parseInt($('rpP').value)||0,capStyle:'T',lw:1.5,dash:'solid',legend:true,band:$('rpB').checked,hidden:false};
         sets().push(set); switchView('graph'); if(!chart) plotGraph(); else chart.draw();
         setStatus('Mean ± '+lbl+' from '+ycols.length+' replicate columns: '+pts.length+' rows drawn'+(pts.length<mean.filter(isFinite).length?' (rows with fewer than 2 values skipped)':'')+'. Edit or delete in Analysis › Manage Error Bars…'); });
   });

@@ -411,6 +411,15 @@
           d.pointBorderWidth = cm.ews;
           if(o.showColorbar !== false) c._psActiveColorbars.push(cm);
         }
+      });
+      if(c._psActiveColorbars.length && c.options && c.options.layout){
+        const hasY1 = !!(c.scales && c.scales.y1);
+        c.options.layout.padding = Object.assign({ top:12, bottom:10, left:10, right:12 }, c.options.layout.padding || {});
+        c.options.layout.padding.right = Math.max(Number(c.options.layout.padding.right) || 0, hasY1 ? 118 : 74);
+      }
+      dss.forEach((d)=>{
+        if(!d) return;
+        const o = (window._psDetails && window._psDetails[d._psKey]) || {};
 
         /* 6. Bar Width & Hatch Pattern Fill & Bar Border */
         if(c.config.type === 'bar' || d.type === 'bar'){
@@ -476,11 +485,12 @@
         ctx.restore();
       });
 
-      /* Draw Right-Side Publication Colorbar when any dataset uses Colormapping */
+      /* Draw Right-Side Publication Colorbar when any dataset uses Colormapping (clear of Y1 axis) */
       const cbs = c._psActiveColorbars || [];
       if(cbs.length && typeof window.psDrawColorbar === 'function'){
         const cb = cbs[0];
-        const barX = ca.right + 12, barW = 12, barY = ca.top + 6, barH = Math.max(44, (ca.bottom - ca.top) - 12);
+        const y1Right = (c.scales && c.scales.y1 && Number.isFinite(c.scales.y1.right)) ? c.scales.y1.right : ca.right;
+        const barX = Math.min((c.width ? c.width - 52 : y1Right + 10), y1Right + 10), barW = 12, barY = ca.top + 6, barH = Math.max(44, (ca.bottom - ca.top) - 12);
         window.psDrawColorbar(ctx, {
           x: barX, y: barY, w: barW, h: barH,
           lo: cb.lo, hi: cb.hi,
@@ -1240,11 +1250,8 @@
         }
       });
       if(typeof snapshotState === 'function' && !keepOpen) snapshotState();
-      if(layerChanged || workGrp.stackYMode !== 'none' || Object.values(workDet).some(o=>o.colorMap&&o.colorMap!=='none')){
-        if(typeof plotGraph === 'function') plotGraph();
-      } else {
-        chart.update();
-      }
+      if(typeof plotGraph === 'function') plotGraph();
+      else chart.update();
       if(!keepOpen && typeof syncActiveGraphFromUI === 'function') syncActiveGraphFromUI();
       if(!keepOpen && typeof scheduleAutosave === 'function') scheduleAutosave();
       setStatus('Plot Details Pro applied.');

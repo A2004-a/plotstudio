@@ -49,6 +49,7 @@
       ch.data.datasets.forEach(ds => cols.push(ds.borderColor || ds.backgroundColor || '#1d4ed8'));
     }
     const card = $('chartCard');
+    const isAppDark = document.body.getAttribute('data-theme') === 'dark';
     const thm = {
       id: 'usr_' + Date.now().toString(36),
       name: String(name || 'Captured Theme').trim(),
@@ -57,8 +58,8 @@
       showLegend: $('showLegend') ? !!$('showLegend').checked : activeTheme.showLegend,
       showGrid: $('showGrid') ? $('showGrid').value : activeTheme.showGrid,
       boxFrame: activeTheme.boxFrame !== false,
-      bgColor: (card && card.style.backgroundColor) || activeTheme.bgColor || '#ffffff',
-      inkColor: activeTheme.inkColor || '#0f172a',
+      bgColor: (card && card.style.backgroundColor) || (isAppDark ? '#161b22' : (activeTheme.bgColor || '#ffffff')),
+      inkColor: isAppDark ? '#e2e8f0' : (activeTheme.inkColor || '#0f172a'),
       colors: cols.length ? cols : activeTheme.colors.slice()
     };
     return thm;
@@ -74,7 +75,12 @@
     if($('showLegend')) $('showLegend').checked = !!t.showLegend;
     if($('showGrid') && t.showGrid) $('showGrid').value = String(t.showGrid);
     const card = $('chartCard');
-    if(card && t.bgColor) card.style.backgroundColor = t.bgColor;
+    const isAppDark = document.body.getAttribute('data-theme') === 'dark';
+    if(card){
+      if(t.id === 'dark_slide') card.style.backgroundColor = t.bgColor || '#0f172a';
+      else if(isAppDark && (!t.bgColor || /^#f{3,6}$/i.test(t.bgColor))) card.style.backgroundColor = '';
+      else if(t.bgColor) card.style.backgroundColor = t.bgColor;
+    }
 
     const ch = window.chart;
     if(ch && ch.data && Array.isArray(ch.data.datasets)){
@@ -269,7 +275,7 @@
       try{
         const cols = window.columns || [];
         const xIdx = Number($('psThmClX').value);
-        const yIdxs = ($('psThmClYs').value || '').split(/[,\s]+/).map(Number).filter(Number.isFinite);
+        const yIdxs = ($('psThmClYs').value || '').trim().split(/[,\s]+/).filter(Boolean).map(Number).filter(Number.isFinite);
         lastCloned = cloneGraphAcrossCols(xIdx, yIdxs, $('psThmClThm').value);
         $('psThmClPrev').innerHTML = lastCloned.map(c => '<div class="ps-thm-mini">'+c.svgMarkup+'</div>').join('');
         lastResHtml = lastCloned.map(c => c.svgMarkup).join('');
