@@ -16,11 +16,33 @@
     return idx;
   }
 
+  function resolveSheetAndCol(refStr, defaultCols){
+    const raw = String(refStr || '').trim();
+    const qm = raw.match(/^(['"])(.*?)\1\s*!\s*(.+)$/);
+    const um = !qm && raw.match(/^([A-Za-z0-9_.-]+)\s*!\s*(.+)$/);
+    let cols = defaultCols, colSpec = raw;
+    if(qm || um){
+      const shName = (qm ? qm[2] : um[1]).trim();
+      colSpec = (qm ? qm[3] : um[2]).trim();
+      const wrapM = colSpec.match(/^col\s*\(\s*([^)]+)\s*\)$/i);
+      if(wrapM) colSpec = wrapM[1].trim();
+      if(Array.isArray(window.sheets)){
+        const sh = window.sheets.find(s => s && s.name === shName) || window.sheets.find(s => s && String(s.name || '').toLowerCase() === shName.toLowerCase());
+        if(!sh) throw new Error('Sheet not found: ' + shName);
+        cols = (window.sheets[window.activeSheetIdx] === sh && Array.isArray(window.columns)) ? window.columns : (sh.columns || []);
+      }
+    }
+    return { cols, idx: resolveColIdx(colSpec, cols) };
+  }
+
   function getColVec(refStr, env){
-    const cols = env.cols;
-    const idx = resolveColIdx(refStr, cols);
+    const { cols, idx } = resolveSheetAndCol(refStr, env.cols);
     if(idx < 0) throw new Error('Column not found: ' + refStr);
-    return (cols[idx].values || []).slice(0, env.numRows()).map(v => { const x = parseFloat(v); return Number.isFinite(x) ? x : NaN; });
+    const parseVal = v => {
+      if(typeof window.psParseCellNumeric === 'function') return window.psParseCellNumeric(v);
+      const x = parseFloat(v); return Number.isFinite(x) ? x : NaN;
+    };
+    return (cols[idx].values || []).slice(0, Math.max(env.numRows(), cols[idx].values.length)).map(parseVal);
   }
 
   function setColVec(refStr, val, env){
@@ -82,6 +104,38 @@
       const v = Array.isArray(a) ? a : [a]; let acc = 0;
       return v.map(x => { if(Number.isFinite(x)) acc += x; return acc; });
     },
+    lag: (a, k) => {
+      const v = Array.isArray(a) ? a : [a], s = Math.max(1, Math.round(Number(k) || 1));
+      return v.map((_, i) => i - s >= 0 ? v[i - s] : NaN);
+    },
+    lead: (a, k) => {
+      const v = Array.isArray(a) ? a : [a], s = Math.max(1, Math.round(Number(k) || 1));
+      return v.map((_, i) => i + s < v.length ? v[i + s] : NaN);
+    },
+    diff2: a => {
+      const v = Array.isArray(a) ? a : [a];
+      return v.map((x, i) => i < 2 ? NaN : x - 2 * v[i - 1] + v[i - 2]);
+    },
+    pctchange: (a, k) => {
+      const v = Array.isArray(a) ? a : [a], s = Math.max(1, Math.round(Number(k) || 1));
+      return v.map((x, i) => (i - s < 0 || !Number.isFinite(v[i - s]) || v[i - s] === 0) ? NaN : ((x - v[i - s]) / v[i - s]) * 100);
+    },
+    movavg: (a, w) => {
+      const v = Array.isArray(a) ? a : [a], win = Math.max(1, Math.round(Number(w) || 3));
+      return v.map((_, i) => { const sl = v.slice(Math.max(0, i - win + 1), i + 1).filter(Number.isFinite); return sl.length ? sl.reduce((p, c) => p + c, 0) / sl.length : NaN; });
+    },
+    rollstd: (a, w) => {
+      const v = Array.isArray(a) ? a : [a], win = Math.max(2, Math.round(Number(w) || 3));
+      return v.map((_, i) => { const sl = v.slice(Math.max(0, i - win + 1), i + 1).filter(Number.isFinite); if(sl.length < 2) return NaN; const m = sl.reduce((p, c) => p + c, 0) / sl.length; return Math.sqrt(sl.reduce((p, c) => p + (c - m) * (c - m), 0) / (sl.length - 1)); });
+    },
+    rollmin: (a, w) => {
+      const v = Array.isArray(a) ? a : [a], win = Math.max(1, Math.round(Number(w) || 3));
+      return v.map((_, i) => { const sl = v.slice(Math.max(0, i - win + 1), i + 1).filter(Number.isFinite); return sl.length ? Math.min(...sl) : NaN; });
+    },
+    rollmax: (a, w) => {
+      const v = Array.isArray(a) ? a : [a], win = Math.max(1, Math.round(Number(w) || 3));
+      return v.map((_, i) => { const sl = v.slice(Math.max(0, i - win + 1), i + 1).filter(Number.isFinite); return sl.length ? Math.max(...sl) : NaN; });
+    },
     linspace: (a, b, n) => {
       const cnt = Math.max(2, Math.round(Number(n) || 10));
       return Array.from({ length: cnt }, (_, i) => Number(a) + (i / (cnt - 1)) * (Number(b) - Number(a)));
@@ -111,6 +165,10 @@
       }
       if(/[A-Za-z_]/.test(ch)){
         let j = i; while(j < s.length && /[A-Za-z0-9_]/.test(s[j])) j++;
+        if(j < s.length && s[j] === '!' && s[j + 1] !== '='){
+          j++; while(j < s.length && /[A-Za-z0-9_.]/.test(s[j])) j++;
+          tok.push({ t: 'xref', v: s.slice(i, j) }); i = j; continue;
+        }
         tok.push({ t: 'id', v: s.slice(i, j) }); i = j; continue;
       }
       if('+-*/^(),'.includes(ch)){ tok.push({ t: 'op', v: ch }); i++; continue; }
@@ -149,6 +207,7 @@
       const tk = peek(); if(!tk) throw new Error('Incomplete expression.');
       if(tk.t === 'num'){ eat(); return tk.v; }
       if(tk.t === 'str'){ eat(); return tk.v; }
+      if(tk.t === 'xref'){ eat(); return getColVec(tk.v, env); }
       if(tk.t === 'op' && tk.v === '('){
         eat(); const v = pExpr();
         if(!peek() || peek().v !== ')') throw new Error('Unmatched "("');
@@ -162,7 +221,7 @@
             // col(A) or col("ColName") -> capture token inside parens directly if identifier
             const next = peek();
             let argRef;
-            if(next && (next.t === 'id' || next.t === 'num' || next.t === 'str')){ argRef = eat().v; }
+            if(next && (next.t === 'id' || next.t === 'num' || next.t === 'str' || next.t === 'xref')){ argRef = eat().v; }
             else throw new Error('Expected column name inside col(...)');
             if(!peek() || peek().v !== ')') throw new Error('Missing ")" after col(...)');
             eat();

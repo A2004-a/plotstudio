@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="google-site-verification" content="8aU_rh0HIQoz-2gogfrvfhEWLj5wh_clzTCpCUlMk-0" />
@@ -97,6 +97,7 @@
       <button id="mUnstackCol">🔀 Unstack / Split by Group…</button>
       <button id="mMaskCond">⊘ Mask / Filter Rows by Condition…</button>
       <button id="mSheetStatsRow">☑ Summary Row (Mean ± SD / N)</button>
+      <button id="mFreezeCols">❄ Freeze Columns…</button>
       <hr>
       <button id="mSortCol">⇅ Sort by Column…</button>
       <button id="mFindReplace">🔍 Find &amp; Replace…</button>
@@ -741,11 +742,19 @@
         <li>Paste tab-separated data (e.g. from spreadsheet apps) directly into the grid</li>
         <li>Worksheet menu — Insert/Delete Column or Row at any position (not just the end), Duplicate Column, Find &amp; Replace</li>
       </ul>
-      <p><b>Undo / Redo / Save</b></p>
+      <p><b>Undo / Redo / Save &amp; Shortcuts</b></p>
       <ul>
         <li>Ctrl/Cmd+Z — undo (covers worksheet edits, formulas, imports, annotations, and graph changes)</li>
         <li>Ctrl/Cmd+Y or Ctrl/Cmd+Shift+Z — redo</li>
         <li>Ctrl/Cmd+S — save the project (.json) without opening the File menu</li>
+        <li>Ctrl/Cmd+K — open Command Palette (search any menu action or Pro suite)</li>
+        <li>Ctrl/Cmd+F / Ctrl/Cmd+Shift+F — Find &amp; Replace in sheet / Search across whole project</li>
+        <li>Ctrl/Cmd+Q — open Set Column Values (<code>fx</code>) formula builder</li>
+        <li>Ctrl/Cmd+D / Ctrl/Cmd+R — Fill Down / Fill Right inside selected worksheet cell</li>
+        <li>Ctrl/Cmd+Shift+D — Fill Series inside worksheet cell · Duplicate active graph outside cell inputs</li>
+        <li>Ctrl/Cmd+Shift+V — Paste Special · Ctrl/Cmd+Shift+E — Export Center · Ctrl/Cmd+Shift+L — Toggle Data Labels</li>
+        <li>Ctrl/Cmd+Shift+H / Ctrl/Cmd+Alt+Z — Operation History / Undo History drawer</li>
+        <li>Ctrl/Cmd+Alt+I — Improvement Hub · Ctrl/Cmd+Alt+= / - / H — Interface size &amp; High Contrast · Esc — Close modal/menu</li>
       </ul>
       <p><b>Graphs</b></p>
       <ul>

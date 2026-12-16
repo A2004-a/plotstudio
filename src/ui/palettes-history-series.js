@@ -106,11 +106,11 @@
  const fmtInd=m=>{ const d=new Date(m.t); const kb=m.bytes?(m.bytes/1024).toFixed(m.bytes>102400?0:1)+' KB':''; return '\u2713 Autosaved '+d.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'})+(kb?' \u00b7 '+kb:''); };
   window.__psAutosaveDone=m=>{ ind.textContent=fmtInd(m); ind.classList.remove('err'); };
   setInterval(refresh,30000); setTimeout(refresh,1500);
- /* Ctrl+S -> File > Save Project (.json) */
+ /* Ctrl+S -> File > Save Project (.json) (avoid double-trigger with app-core keydown) */
  document.addEventListener('keydown',e=>{
   if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&!e.altKey&&e.key.toLowerCase()==='s'){
    e.preventDefault(); const b=[...document.querySelectorAll('#menubar [data-menu="file"] .m-drop button')].find(x=>/Save Project/i.test(x.textContent));
-   if(b)b.click(); else window.dispatchEvent(new Event('pagehide'));
+   if(b){b.click(); e.stopImmediatePropagation();} else window.dispatchEvent(new Event('pagehide'));
   }
  },true);
 })();
@@ -273,7 +273,6 @@
  window.PSX=window.PSX||{}; PSX.legendPos=L;
  const plugin={id:'psLegendPos',
   beforeLayout(chart){
-   if(window._psLegendProReg)return;
    if(chart.canvas.id!=='mainChart')return; const p=PSX.legendPos; if(!p||p==='auto')return; const lg=chart.legend; if(!lg)return;
    if(p==='none'){lg.options.display=false;lg.options.position='top';lg.position='top';lg.height=0;lg.width=0;lg.options.hidden=true;return;}
    lg.options.position=p; lg.position=p;

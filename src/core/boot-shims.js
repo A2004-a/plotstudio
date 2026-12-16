@@ -16,7 +16,7 @@ PSMO.__ps4=true;window.MutationObserver=PSMO;})();
 ;
 /* sandbox-safe service worker accessor */window.__sw=function(){try{return navigator.serviceWorker||null}catch(e){return null}};
 ;
-  if (window.location.protocol !== 'file:') {
+  if (/^https?:$/i.test(window.location.protocol) && !/^(localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0)$/i.test(window.location.hostname) && navigator.onLine !== false) {
     const gtagScript = document.createElement('script');
     gtagScript.async = true;
     gtagScript.src = "https://www.googletagmanager.com/gtag/js?id=G-6NC6C0T02C";

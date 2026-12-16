@@ -53,7 +53,7 @@
 ;
 (function(){
 
- const SEL='.modal-overlay,[role=dialog]';
+ const SEL='.modal-overlay,[role=dialog],#psSigProBack,#psStatProBack,#psDoeRsmBack,#psWfProBack,#psScriptProBack,[id$="ProBack"],#psLayerProBack,#psAxisMasterBack,#psLayoutProBack,#psThemeProBack,#psPlotDetBack';
  const FOC='a[href],button:not([disabled]),input:not([disabled]):not([type=hidden]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
  const isOpen=e=>{const c=getComputedStyle(e);return c.display!=='none'&&c.visibility!=='hidden'&&e.getClientRects().length>0;};
  const topDlg=()=>[...document.querySelectorAll(SEL)].filter(isOpen).pop();

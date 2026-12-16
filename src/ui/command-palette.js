@@ -9,7 +9,7 @@
   '#psCP .lst{max-height:50vh;overflow:auto}#psCP .it{padding:7px 10px;cursor:pointer;display:flex;justify-content:space-between;gap:10px}'+
   '#psCP .it.on{background:#dcecfa}#psCP .it small{color:#666}#psCP .ft{padding:4px 10px;font-size:11px;color:#666;border-top:1px solid #ddd}';
   document.head.appendChild(css);
-  const ov=document.createElement('div'); ov.id='psCP';
+  const ov=document.createElement('div'); ov.id='psCP'; ov.setAttribute('role','dialog'); ov.setAttribute('aria-modal','true'); ov.setAttribute('aria-label','Command Palette');
   ov.innerHTML='<div class="box"><input id="cpQ" placeholder="Type a command…  (e.g. fit, peak, fill, export)" autocomplete="off"><div class="lst" id="cpL"></div><div class="ft">↑ ↓ choose · Enter run · Esc close · Ctrl+K opens this anywhere</div></div>';
   document.body.appendChild(ov);
   let cmds=null, shown=[], sel=0;
@@ -21,18 +21,31 @@
       const mBtn=item.querySelector(':scope > .m-btn');
       const menu=(mBtn&&mBtn.textContent.trim())||item.getAttribute('data-menu')||'Menu';
       item.querySelectorAll('.m-drop button:not(.ps-subtrig)').forEach(btn=>{
-        const t=(btn.textContent||'').trim(); const k=menu+'\\u0001'+t;
+        const t=(btn.textContent||'').trim(); const k=menu+'\u0001'+t;
         if(t&&!seen.has(k)){ seen.add(k); cmds.push({menu,text:t,btnEl:btn}); }
       });
     });
     document.querySelectorAll('.ps-subdrop button:not(.ps-subtrig)').forEach(btn=>{
-      const t=(btn.textContent||'').trim(); const k='Menu\\u0001'+t;
-      if(t&&!seen.has(k)){ seen.add(k); cmds.push({menu:'Menu',text:t,btnEl:btn}); }
+      const t=(btn.textContent||'').trim();
+      const drop=btn.closest&&btn.closest('.ps-subdrop');
+      const trigId=drop&&drop.id?drop.id.replace(/_drop$/,''):'';
+      const trig=trigId?document.getElementById(trigId):null;
+      const wrap=(trig&&trig.closest&&trig.closest('.m-item,.m-wrap'))||(btn.closest&&btn.closest('.m-item,.m-wrap'));
+      const mb=wrap&&wrap.querySelector('.m-btn');
+      const menu=(mb&&(mb.textContent||'').trim())||'Menu';
+      const k=menu+'\u0001'+t;
+      if(t&&!seen.has(k)){ seen.add(k); cmds.push({menu:menu,text:t,btnEl:btn}); }
+    });
+    document.querySelectorAll('#psProGroupsWrap .ps-pro-tile').forEach(btn=>{
+      const t=(btn.getAttribute('data-title')||btn.textContent||'').replace(/\s+/g,' ').trim();
+      const kw=(btn.getAttribute('title')||btn.dataset.kw||'').replace(/\s+/g,' ').trim();
+      const k='Pro Suites\u0001'+t;
+      if(t&&!seen.has(k)){ seen.add(k); cmds.push({menu:'Pro Suites',text:t,kw:kw,btnEl:btn}); }
     });
     mb.querySelectorAll('.m-stub').forEach(b=>{
       if(isStubSkip(b)) return;
       const menu=b.dataset.en||b.textContent; b.click(); const p=popOf();
-      if(p){ [...p.children].forEach(d=>{ const t=(d.textContent||'').trim(); const k=menu+'\\u0001'+t; if(t&&d.style.height!=='1px'&&!d.classList.contains('psPS')&&!seen.has(k)){ seen.add(k); cmds.push({menu,text:t}); } }); }
+      if(p){ [...p.children].forEach(d=>{ const t=(d.textContent||'').trim(); const k=menu+'\u0001'+t; if(t&&d.style.height!=='1px'&&!d.classList.contains('psPS')&&!seen.has(k)){ seen.add(k); cmds.push({menu,text:t}); } }); }
       document.dispatchEvent(new Event('ps-close-menus'));
       if(p&&p.isConnected) p.remove();
     });
@@ -46,7 +59,7 @@
   }
   function draw(){
     const q=$('cpQ').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    shown=(cmds||[]).filter(c=>{ const s=(c.menu+' '+c.text).toLowerCase(); return q.every(w=>s.includes(w)); }).slice(0,40);
+    shown=(cmds||[]).filter(c=>{ const s=(c.menu+' '+c.text+' '+(c.kw||'')).toLowerCase(); return q.every(w=>s.includes(w)); }).slice(0,40);
     if(sel>=shown.length) sel=0;
     $('cpL').innerHTML=shown.length?shown.map((c,i)=>'<div class="it'+(i===sel?' on':'')+'" data-i="'+i+'"><span>'+c.text.replace(/</g,'&lt;')+'</span><small>'+c.menu+'</small></div>').join(''):'<div class="it"><small>No matching command.</small></div>';
     $('cpL').querySelectorAll('.it[data-i]').forEach(el=>{ el.onclick=()=>run(shown[+el.dataset.i]); });
@@ -1533,7 +1546,7 @@
 
   function showPins(){
     const rows=pins.map(p=>'<tr><td>#'+p.n+'</td><td>'+esc(fv(p.x))+'</td><td>'+esc(fv(p.y))+'</td><td>'+esc(p.name)+'</td></tr>').join('');
-    showStub('Pinned points',(pins.length?'<table style="width:100%;border-collapse:collapse;font-size:12px" border="1" cellpadding="4"><tr style="background:#eee"><th>#</th><th>X</th><th>Y</th><th>Series</th></tr>'+rows+'</table>':'<p>No pinned points yet. Turn on the crosshair, then <b>Shift + click</b> on the graph.</p>')+
+    showStub('Pinned points',(pins.length?'<table style="width:100%;border-collapse:collapse;font-size:12px" border="1" cellpadding="4"><tr style="background:var(--panel-2,#eee);color:var(--ink,#111)"><th>#</th><th>X</th><th>Y</th><th>Series</th></tr>'+rows+'</table>':'<p>No pinned points yet. Turn on the crosshair, then <b>Shift + click</b> on the graph.</p>')+
       '<div style="margin-top:8px"><button class="btn" data-pn="copy"'+(pins.length?'':' disabled')+'>📋 Copy as table</button> <button class="btn" data-pn="clear"'+(pins.length?'':' disabled')+'>🗑 Clear all</button></div>');
     $('stubBody').onclick=async e=>{
       const b=e.target.closest('[data-pn]'); if(!b) return;

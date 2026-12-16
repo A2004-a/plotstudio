@@ -1066,15 +1066,89 @@ function _psApplyGraphExt(g){
   window._psAnnSize = (tp.annSize !== null && tp.annSize !== undefined && Number.isFinite(+tp.annSize)) ? +tp.annSize : null;
   _psSyncToolbarControlsFromExt(tp);
 }
+function psGetFrozenCols(){
+  const sh = sheets[activeSheetIdx];
+  const maxFreeze = Math.max(0, (columns ? columns.length : 0) - 1);
+  const raw = sh && Number.isFinite(+sh.frozenCols) ? Math.floor(+sh.frozenCols) : 0;
+  return Math.max(0, Math.min(maxFreeze, raw));
+}
+function psSetFrozenCols(count, opts){
+  const sh = sheets[activeSheetIdx];
+  if(!sh) return 0;
+  const maxFreeze = Math.max(0, columns.length - 1);
+  const next = Math.max(0, Math.min(maxFreeze, Math.floor(+count || 0)));
+  if(!(opts && opts.noSnapshot) && (sh.frozenCols || 0) !== next) snapshotState();
+  sh.frozenCols = next;
+  if(!(opts && opts.noRender)){
+    renderSheet();
+    scheduleAutosave();
+    if(typeof setStatus === 'function'){
+      setStatus(next > 0
+        ? ('Froze first ' + next + ' column' + (next > 1 ? 's' : '') + ' (' + columns.slice(0, next).map(c=>c.name).join(', ') + ') for horizontal scrolling.')
+        : 'Unfroze all worksheet columns.');
+    }
+  }
+  return next;
+}
+function psApplyFrozenColumns(){
+  const table = document.getElementById('sheet');
+  if(!table) return;
+  const ths = [...table.querySelectorAll('thead th.colhead')];
+  const frozen = Math.min(psGetFrozenCols(), ths.length);
+  const corner = table.querySelector('thead th.corner');
+  const prevFrozen = table.querySelectorAll('.ps-frozen-col, .ps-frozen-edge');
+  prevFrozen.forEach(el=>{
+    el.classList.remove('ps-frozen-col', 'ps-frozen-edge');
+    el.style.left = '';
+  });
+  const btn = document.getElementById('psFreezeBtn');
+  if(btn){
+    btn.classList.toggle('on', frozen > 0);
+    btn.textContent = frozen > 0 ? ('❄ ' + frozen + ' col' + (frozen > 1 ? 's' : '')) : '❄ Freeze';
+    btn.title = frozen > 0
+      ? ('First ' + frozen + ' column(s) frozen — click to change or unfreeze')
+      : 'Freeze left columns so they stay pinned while scrolling horizontally';
+  }
+  if(frozen <= 0) return;
+  let leftAcc = corner ? Math.round(corner.getBoundingClientRect().width * 10) / 10 : 58;
+  const lefts = [];
+  for(let ci = 0; ci < frozen; ci++){
+    lefts[ci] = leftAcc;
+    const th = ths[ci];
+    const w = th ? th.getBoundingClientRect().width : 110;
+    leftAcc = Math.round((leftAcc + (w > 0 ? w : 110)) * 10) / 10;
+    if(th){
+      th.classList.add('ps-frozen-col');
+      if(ci === frozen - 1) th.classList.add('ps-frozen-edge');
+      th.style.left = lefts[ci] + 'px';
+    }
+  }
+  table.querySelectorAll('tbody tr:not(.spacerRow), tfoot#sheetStatsFoot tr').forEach(tr=>{
+    const cells = tr.children;
+    for(let ci = 0; ci < frozen; ci++){
+      const td = cells[ci + 1];
+      if(!td) continue;
+      td.classList.add('ps-frozen-col');
+      if(ci === frozen - 1) td.classList.add('ps-frozen-edge');
+      td.style.left = lefts[ci] + 'px';
+    }
+  });
+}
 function _psSyncSheetMeta(sh){
   if(!sh) return;
   sh.excludedRows = Array.from(window._excludedRowIndices || []).filter(n=>Number.isInteger(n) && n >= 0);
   const sw = document.getElementById('sheetWrap');
   if(sw) sh.locked = sw.classList.contains('psLocked');
+  const maxFreeze = Math.max(0, ((sh.columns && sh.columns.length) || columns.length) - 1);
+  sh.frozenCols = Math.max(0, Math.min(maxFreeze, Math.floor(+sh.frozenCols || 0)));
 }
 function _psApplySheetMeta(sh){
   const rows = (sh && Array.isArray(sh.excludedRows)) ? sh.excludedRows.map(Number).filter(n=>Number.isInteger(n) && n >= 0) : [];
   window._excludedRowIndices = new Set(rows);
+  if(sh){
+    const maxFreeze = Math.max(0, ((sh.columns && sh.columns.length) || columns.length) - 1);
+    sh.frozenCols = Math.max(0, Math.min(maxFreeze, Math.floor(+sh.frozenCols || 0)));
+  }
   const sw = document.getElementById('sheetWrap');
   const wantLock = !!(sh && sh.locked);
   if(window.__psIcons && typeof window.__psIcons.setLock === 'function'){
@@ -1130,6 +1204,7 @@ function loadSheet(idx){
   columns = sheets[idx].columns;
   numRows = sheets[idx].numRows;
   _psApplySheetMeta(sheets[idx]);
+  try{ if(columns.some(c=>c && c.fxLive && c.fx)) psfRecalcLive(); }catch(_){}
   { const nm=sheets[idx].name, gi=graphs.findIndex(g=>g.sheetRef===nm), cg=graphs[activeGraphIdx];
     if(gi>=0){ activeGraphIdx=gi; }
     else if(cg && cg.sheetRef && cg.sheetRef!==nm){ let ui=graphs.findIndex(g=>!g.sheetRef); if(ui<0){ graphs.push(Object.assign(defaultGraphConfig('Graph'+(graphs.length+1)),{folder:sheets[idx].folder||''})); ui=graphs.length-1; } activeGraphIdx=ui; } }
@@ -1198,6 +1273,7 @@ function psDuplicateActiveSheet(){
     name, columns: cloneCols, numRows: src.numRows || numRows,
     folder: src.folder || '',
     excludedRows: Array.isArray(src.excludedRows) ? src.excludedRows.slice() : [],
+    frozenCols: Number.isFinite(+src.frozenCols) ? Math.floor(+src.frozenCols) : 0,
     locked: !!src.locked
   };
   if(src.isMatrix){ sh.isMatrix = true; if(src.matrix) sh.matrix = _psCloneSafe(src.matrix); }
@@ -1298,6 +1374,8 @@ function psCreateReportSheet(spec, opts){
   const defBase = cat==='fit' ? 'NLFitReport' : cat==='stats' ? 'DescStats' : cat==='note' ? 'ReportNote' : 'Report';
   const name = spec.name && !reports.some(r=>r.name===spec.name) ? spec.name : _psUniqueReportName(spec.name || defBase);
   const nowIso = new Date().toISOString();
+  const tablesIn = Array.isArray(spec.tables) ? _psCloneSafe(spec.tables) : [];
+  const extracted = (!tablesIn.length && spec.html && /<table[\s>]/i.test(spec.html)) ? _psExtractReportTables(spec.html) : null;
   const rep = {
     id: spec.id || ('rep_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6)),
     name,
@@ -1311,9 +1389,9 @@ function psCreateReportSheet(spec, opts){
     graphRef: (spec.graphRef !== undefined) ? spec.graphRef : (graphs[activeGraphIdx] ? graphs[activeGraphIdx].name : ''),
     kpis: Array.isArray(spec.kpis) ? _psCloneSafe(spec.kpis) : [],
     meta: Array.isArray(spec.meta) ? _psCloneSafe(spec.meta) : [],
-    tables: Array.isArray(spec.tables) ? _psCloneSafe(spec.tables) : [],
+    tables: tablesIn.length ? tablesIn : (extracted ? extracted.tables : []),
     html: spec.html ? String(spec.html) : '',
-    notes: spec.notes ? String(spec.notes) : '',
+    notes: spec.notes ? String(spec.notes) : (extracted ? extracted.plainNotes : ''),
     collapsed: spec.collapsed ? Object.assign({}, spec.collapsed) : {}
   };
   reports.push(rep);
@@ -1326,12 +1404,10 @@ function psCreateReportSheet(spec, opts){
   return rep;
 }
 
-function psExtractReportFromHtml(title, bodyHtml, extra){
-  extra = extra || {};
+function _psExtractReportTables(bodyHtml){
   const tables = [];
-  const meta = [];
-  const kpis = [];
   let plainNotes = '';
+  let visualHtml = '';
   try{
     const host = document.createElement('div');
     host.innerHTML = String(bodyHtml || '');
@@ -1358,10 +1434,20 @@ function psExtractReportFromHtml(title, bodyHtml, extra){
       if(rows.length || headers.length){
         tables.push({ title: 'Table ' + (ti + 1), headers, rows, collapsed: false });
       }
+      tbl.remove();
     });
     const txt = String(host.textContent || '').trim();
-    if(!tables.length && txt) plainNotes = txt;
+    if(txt) plainNotes = txt;
+    if(host.querySelector && host.querySelector('svg,canvas,img,pre,p,ul,ol')) visualHtml = host.innerHTML.trim();
   }catch(_){}
+  return { tables, plainNotes: tables.length ? '' : plainNotes, visualHtml };
+}
+
+function psExtractReportFromHtml(title, bodyHtml, extra){
+  extra = extra || {};
+  const ext = _psExtractReportTables(bodyHtml);
+  const tables = ext.tables, meta = [], kpis = [];
+  const plainNotes = tables.length ? '' : ext.plainNotes;
   const tLow = String(title || '').toLowerCase();
   const cat = extra.category || (/fit|regress|peak/.test(tLow) ? 'fit' : /anova|ks|chi|test|stat|survival|roc|normality|corr/.test(tLow) ? 'stats' : /fft|smooth|signal|wavelet|filter/.test(tLow) ? 'signal' : 'analysis');
   return psCreateReportSheet({
@@ -1723,11 +1809,12 @@ function renderActiveReportSheet(){
     </div>`;
   });
 
-  if(rep.html && (!rep.tables || !rep.tables.length)){
+  const rawVisual = (rep.html && rep.tables && rep.tables.length) ? _psExtractReportTables(rep.html).visualHtml : rep.html;
+  if(rawVisual){
     const openH = secOpen('raw');
     html += `<div class="ps-rep-sec" data-sec="raw">
-      <div class="ps-rep-sec-head"><span class="ps-rep-chev">${openH?'▾':'▸'}</span> Captured Analysis Output</div>
-      <div class="ps-rep-sec-body" style="${openH?'':'display:none;'}overflow:auto;">${rep.html}</div>
+      <div class="ps-rep-sec-head"><span class="ps-rep-chev">${openH?'▾':'▸'}</span> ${rep.tables && rep.tables.length ? 'Visuals &amp; Summary' : 'Captured Analysis Output'}</div>
+      <div class="ps-rep-sec-body" style="${openH?'':'display:none;'}overflow:auto;">${rawVisual}</div>
     </div>`;
   }
 
@@ -2485,10 +2572,26 @@ function psBuildSheetStatsRowHtml(){
     return (ax >= 1e5 || (ax > 0 && ax < 1e-3)) ? v.toExponential(2) : String(Number(v.toPrecision(4)));
   };
   let fCells = '';
+  const ex = window._excludedRowIndices;
   columns.forEach((c)=>{
     if(c.type === 'none' || c.type === 'disregard'){
       const filled = c.values.filter(x => x !== undefined && String(x).trim() !== '').length;
       fCells += `<td class="ps-sum-cell"><span class="ps-sum-main">n=${filled}</span><span class="ps-sum-sub">${psEsc(c.type==='disregard'?'disregard':'text')}</span></td>`;
+      return;
+    }
+    const unmaskedRaw = [];
+    for(let r=0; r<c.values.length; r++){
+      if(ex && ex.has && ex.has(r)) continue;
+      const sv = c.values[r] === undefined ? '' : String(c.values[r]).trim();
+      if(sv !== '') unmaskedRaw.push(sv);
+    }
+    const dtParsed = unmaskedRaw.length ? unmaskedRaw.map(psParseDateTime) : [];
+    const isDateSummary = dtParsed.length > 0 && dtParsed.every(d => !!d);
+    if(isDateSummary){
+      let dLo = Infinity, dHi = -Infinity, kLo = dtParsed[0].kind, kHi = dtParsed[0].kind;
+      dtParsed.forEach(d=>{ if(d.ms < dLo){ dLo = d.ms; kLo = d.kind; } if(d.ms > dHi){ dHi = d.ms; kHi = d.kind; } });
+      const sLo = psFormatDateTime(dLo, null, kLo), sHi = psFormatDateTime(dHi, null, kHi);
+      fCells += `<td class="ps-sum-cell" title="Date/Time N=${dtParsed.length}, Start=${psEsc(sLo)}, End=${psEsc(sHi)}"><span class="ps-sum-main">📅 ${psEsc(sLo)}</span><span class="ps-sum-sub">n=${dtParsed.length} → ${psEsc(sHi)}</span></td>`;
       return;
     }
     const nums = typeof numericUnmasked === 'function' ? numericUnmasked(c.values) : numeric(c.values);
@@ -2529,14 +2632,17 @@ function renderSheet(){
   const isMatrixSh = !!(activeSh && activeSh.isMatrix);
   if(typeof psUpdateMatrixBanner === 'function') psUpdateMatrixBanner(activeSh);
   const pairing = psColumnPairing(columns);
+  const frozenN = psGetFrozenCols();
   let html = '<thead><tr><th class="corner" title="Row numbers (click to select row, double-click to mask/unmask)"></th>';
   columns.forEach((c,ci)=>{
     const pr = pairing[ci];
-    const thCls = isMatrixSh ? 'mxcol' : pr.cssClass;
+    const isFrozen = ci < frozenN;
+    const isFreezeEdge = isFrozen && ci === frozenN - 1;
+    const thCls = (isMatrixSh ? 'mxcol' : pr.cssClass) + (isFrozen ? ' ps-frozen-col' : '') + (isFreezeEdge ? ' ps-frozen-edge' : '');
     const thDesig = isMatrixSh ? `(M${ci+1})` : pr.desig;
     const thTitle = isMatrixSh ? `Matrix Column ${ci+1}` : `${escHdr(pr.roleLabel)} — click badge to change role, double-click header for settings`;
     html += `<th class="colhead ${thCls}" data-ci="${ci}" title="${thTitle}">
-      <div class="oc-top"><span class="oc-name">${psEsc(c.name)}<span class="${isMatrixSh?'oc-mx':'oc-desig'}" data-ci="${ci}" role="button" tabindex="0" title="${isMatrixSh?'Matrix column':'Click to set column role (X, Y, yEr±, xEr±, L, Disregard)'}">${psEsc(thDesig)}</span>${c.fx?` <span class="psFxBadge${c.fxLive?' live':''}" title="Formula column: ${psEsc(c.name)} = ${escHdr(c.fx)}${c.fxLive?' (live — updates with the data)':''}">ƒ</span>`:''}</span>
+      <div class="oc-top"><span class="oc-name">${psEsc(c.name)}<span class="${isMatrixSh?'oc-mx':'oc-desig'}" data-ci="${ci}" role="button" tabindex="0" title="${isMatrixSh?'Matrix column':'Click to set column role (X, Y, yEr±, xEr±, L, Disregard)'}">${psEsc(thDesig)}</span>${isFrozen?'<span class="ps-freeze-pin" title="Frozen column (stays visible while scrolling horizontally)">❄</span>':''}${c.fx?` <span class="psFxBadge${c.fxLive?' live':''}" title="Formula column: ${psEsc(c.name)} = ${escHdr(c.fx)}${c.fxLive?' (live — updates with the data)':''}">ƒ</span>`:''}</span>
       <span class="sortArrow" data-ci="${ci}" data-dir="${c._sortDir==='asc'?'desc':'asc'}" title="Sort by this column">${c._sortDir==='asc'?'▲':c._sortDir==='desc'?'▼':'⇅'}</span></div>
       <div class="oc-long oc-meta" data-f="longName" data-ci="${ci}" contenteditable="true" spellcheck="false" enterkeyhint="done" title="Long Name - tap to edit (Enter = save, Esc = cancel, Tab = next column)">${escHdr(c.longName)}</div>
       <div class="oc-meta" data-f="units" data-ci="${ci}" contenteditable="true" spellcheck="false" enterkeyhint="done" title="Units">${escHdr(c.units)}</div>
@@ -2703,6 +2809,37 @@ function renderSheet(){
       sortByColumn(ci, dir);
     });
   });
+  table.querySelectorAll('th.colhead').forEach(th=>{
+    th.addEventListener('contextmenu', ()=>{
+      const ci = +th.dataset.ci;
+      setTimeout(()=>{
+        const pop = document.getElementById('psColCtxPop');
+        if(!pop || pop.dataset.psFreezeWired === '1') return;
+        pop.dataset.psFreezeWired = '1';
+        const curFreeze = psGetFrozenCols();
+        const sep = document.createElement('div');
+        sep.className = 'rp-sep';
+        pop.appendChild(sep);
+        const canFreezeHere = ci < columns.length - 1;
+        if(canFreezeHere){
+          const frBtn = document.createElement('div');
+          frBtn.className = 'rp-it';
+          frBtn.textContent = (curFreeze === ci + 1) ? ('✓ Frozen through Col ' + columns[ci].name) : ('❄ Freeze through Col ' + columns[ci].name + ' (' + (ci + 1) + ' col' + (ci > 0 ? 's' : '') + ')');
+          frBtn.onclick = ()=>{ pop.remove(); psSetFrozenCols(ci + 1); };
+          pop.appendChild(frBtn);
+        }
+        if(curFreeze > 0){
+          const unBtn = document.createElement('div');
+          unBtn.className = 'rp-it';
+          unBtn.textContent = '☀ Unfreeze Columns';
+          unBtn.onclick = ()=>{ pop.remove(); psSetFrozenCols(0); };
+          pop.appendChild(unBtn);
+        }
+      }, 0);
+    });
+  });
+  psApplyFrozenColumns();
+  requestAnimationFrame(()=>{ try{ psApplyFrozenColumns(); }catch(_){} });
   refreshCounts();
   refreshColumnSelectors();
   updateSelectionVisual();
@@ -2853,10 +2990,16 @@ function openColumnSettings(ci){
 function sortByColumn(ci, dir){
   snapshotState();
   const col = columns[ci];
-  const isNumericCol = col.values.slice(0,Math.min(20,numRows)).every(v=>v===''||!isNaN(parseFloat(v)));
+  const sample = col.values.slice(0, Math.min(30, numRows)).filter(v => v !== undefined && String(v).trim() !== '');
+  const isDateCol = sample.length > 0 && sample.every(v => !!psParseDateTime(v));
+  const isNumericCol = !isDateCol && col.values.slice(0,Math.min(20,numRows)).every(v=>v===''||/^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(String(v).trim())||!isNaN(parseFloat(v)));
   const order = [...Array(numRows).keys()].sort((a,b)=>{
     const va = col.values[a], vb = col.values[b];
-    if(isNumericCol){
+    if(isDateCol){
+      const da = psParseDateTime(va), db = psParseDateTime(vb);
+      if(!da && !db) return 0; if(!da) return 1; if(!db) return -1;
+      return dir==='asc' ? (da.ms - db.ms) : (db.ms - da.ms);
+    } else if(isNumericCol){
       const na = parseFloat(va), nb = parseFloat(vb);
       const aEmpty = va==='' || isNaN(na), bEmpty = vb==='' || isNaN(nb);
       if(aEmpty && bEmpty) return 0; if(aEmpty) return 1; if(bEmpty) return -1;
@@ -2958,6 +3101,12 @@ function remapColumnIndices(pos, mode){
     const remapped = {};
     Object.entries(window._namedRanges).forEach(([name,ci])=>{ const s = shift(ci); if(s!=='') remapped[name] = s; });
     window._namedRanges = remapped;
+  }
+  const activeSh = sheets[activeSheetIdx];
+  if(activeSh && activeSh.frozenCols > 0){
+    if(mode === 'insert' && pos < activeSh.frozenCols) activeSh.frozenCols++;
+    else if(mode === 'delete' && pos < activeSh.frozenCols) activeSh.frozenCols = Math.max(0, activeSh.frozenCols - 1);
+    activeSh.frozenCols = Math.min(Math.max(0, columns.length - 1), activeSh.frozenCols);
   }
 }
 document.getElementById('mInsertCol').onclick = ()=>{
@@ -3162,10 +3311,170 @@ function updateAxisPlaceholders(){
   if(zIn) zIn.placeholder = columns[zCi] ? '(auto: '+columns[zCi].longName+')' : '(auto)';
 }
 
-/* ===== Spreadsheet-style column equation engine =====
-   Accepts  "C = A + B",  "D = sin(A*B)/C",  "=A^2",  or just  "A+B"  (fills the selected column).
-   Column names are the letters in the header; i = row number, n = number of rows,
-   A[i-1] = value of column A in the previous row.  Blank / text cells give a blank result. */
+/* ===== Step 8 Date-Time Parsing, Cross-Sheet, Vector & Formula Engine ===== */
+const _PS_MONTH_MAP = { jan:0,feb:1,mar:2,apr:3,may:4,jun:5,jul:6,aug:7,sep:8,oct:9,nov:10,dec:11 };
+function psParseDateTime(v){
+  if(v === null || v === undefined || v === '') return null;
+  if(v instanceof Date){
+    const ms = v.getTime();
+    return isFinite(ms) ? { ms, kind: (ms % 86400000 === 0 ? 'date' : 'datetime'), raw: v.toISOString() } : null;
+  }
+  const s = String(v).trim();
+  if(!s || /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(s)) return null;
+  // 1. ISO date/datetime: YYYY-MM-DD[T hh:mm[:ss[.sss]] [AM|PM] [Z|+-hh:mm]]
+  let m = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[T\s]+(\d{1,2}):(\d{2})(?::(\d{2})(?:\.(\d{1,6}))?)?\s*(AM|PM)?\s*(Z|[+-]\d{2}:?\d{2})?)?$/i);
+  if(m){
+    const y = +m[1], mo = +m[2], d = +m[3];
+    if(mo < 1 || mo > 12 || d < 1 || d > 31) return null;
+    let hh = m[4] !== undefined ? +m[4] : 0, mm = m[5] !== undefined ? +m[5] : 0, ss = m[6] !== undefined ? +m[6] : 0;
+    const msPart = m[7] ? Math.round(('0.' + m[7]) * 1000) : 0;
+    const ap = m[8] ? m[8].toUpperCase() : '', tz = m[9] || '';
+    if(ap === 'PM' && hh < 12) hh += 12;
+    else if(ap === 'AM' && hh === 12) hh = 0;
+    if(hh > 23 || mm > 59 || ss > 59) return null;
+    const chk = new Date(Date.UTC(y, mo - 1, d, hh, mm, ss, msPart));
+    if(chk.getUTCFullYear() !== y || chk.getUTCMonth() !== mo - 1 || chk.getUTCDate() !== d) return null;
+    let ms = chk.getTime();
+    if(tz && tz.toUpperCase() !== 'Z'){
+      const tzm = tz.match(/^([+-])(\d{2}):?(\d{2})$/);
+      if(tzm){ const off = ((+tzm[2]) * 60 + (+tzm[3])) * 60000; ms += (tzm[1] === '+' ? -off : off); }
+    }
+    return { ms, kind: m[4] !== undefined ? 'datetime' : 'date', raw: s };
+  }
+  // 2. Slash US/calendar: MM/DD/YYYY [HH:MM[:SS] [AM|PM]]
+  m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2})(?:\.(\d{1,6}))?)?\s*(AM|PM)?)?$/i);
+  if(m){
+    const mo = +m[1], d = +m[2], y = +m[3];
+    if(mo < 1 || mo > 12 || d < 1 || d > 31) return null;
+    let hh = m[4] !== undefined ? +m[4] : 0, mm = m[5] !== undefined ? +m[5] : 0, ss = m[6] !== undefined ? +m[6] : 0;
+    const msPart = m[7] ? Math.round(('0.' + m[7]) * 1000) : 0;
+    const ap = m[8] ? m[8].toUpperCase() : '';
+    if(ap === 'PM' && hh < 12) hh += 12;
+    else if(ap === 'AM' && hh === 12) hh = 0;
+    if(hh > 23 || mm > 59 || ss > 59) return null;
+    const chk = new Date(Date.UTC(y, mo - 1, d, hh, mm, ss, msPart));
+    if(chk.getUTCFullYear() !== y || chk.getUTCMonth() !== mo - 1 || chk.getUTCDate() !== d) return null;
+    return { ms: chk.getTime(), kind: m[4] !== undefined ? 'datetime' : 'date', raw: s };
+  }
+  // 3. Named month: "28-Nov-2026" or "Nov 28, 2026 [HH:MM[:SS]]"
+  m = s.match(/^(\d{1,2})[-\s]+([A-Za-z]{3})[A-Za-z]*[-\s]+(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?$/i)
+   || s.match(/^([A-Za-z]{3})[A-Za-z]*\s+(\d{1,2}),?\s+(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?$/i);
+  if(m){
+    const isDayFirst = /^\d+$/.test(m[1]);
+    const d = +(isDayFirst ? m[1] : m[2]), moStr = (isDayFirst ? m[2] : m[1]).toLowerCase(), y = +m[3];
+    const moIdx = _PS_MONTH_MAP[moStr];
+    if(moIdx === undefined || d < 1 || d > 31) return null;
+    const hh = m[4] !== undefined ? +m[4] : 0, mm = m[5] !== undefined ? +m[5] : 0, ss = m[6] !== undefined ? +m[6] : 0;
+    if(hh > 23 || mm > 59 || ss > 59) return null;
+    const chk = new Date(Date.UTC(y, moIdx, d, hh, mm, ss));
+    if(chk.getUTCFullYear() !== y || chk.getUTCMonth() !== moIdx || chk.getUTCDate() !== d) return null;
+    return { ms: chk.getTime(), kind: m[4] !== undefined ? 'datetime' : 'date', raw: s };
+  }
+  // 4. Time / duration: HH:MM[:SS[.sss]] [AM|PM]
+  m = s.match(/^(\d{1,3}):(\d{2})(?::(\d{2})(?:\.(\d{1,6}))?)?\s*(AM|PM)?$/i);
+  if(m){
+    let hh = +m[1]; const mm = +m[2], ss = m[3] !== undefined ? +m[3] : 0;
+    const msPart = m[4] ? Math.round(('0.' + m[4]) * 1000) : 0;
+    const ap = m[5] ? m[5].toUpperCase() : '';
+    if(ap && (hh < 1 || hh > 12)) return null;
+    if(ap === 'PM' && hh < 12) hh += 12;
+    else if(ap === 'AM' && hh === 12) hh = 0;
+    if(mm > 59 || ss > 59) return null;
+    return { ms: ((hh * 3600 + mm * 60 + ss) * 1000) + msPart, kind: 'time', raw: s };
+  }
+  return null;
+}
+function psFormatDateTime(ms, fmt, kindHint){
+  if(!isFinite(ms)) return '';
+  const pad = (n, w) => String(Math.floor(Math.abs(n))).padStart(w || 2, '0');
+  const d = new Date(ms);
+  const Y = d.getUTCFullYear(), M = d.getUTCMonth() + 1, D = d.getUTCDate();
+  const h = d.getUTCHours(), mi = d.getUTCMinutes(), sc = d.getUTCSeconds(), mms = d.getUTCMilliseconds();
+  const monNames = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  if(!fmt){
+    if(kindHint === 'time' || (ms >= 0 && ms < 86400000 && ms !== 0)){
+      const totH = Math.floor(ms / 3600000);
+      return pad(totH) + ':' + pad(mi) + ':' + pad(sc);
+    }
+    const base = Y + '-' + pad(M) + '-' + pad(D);
+    return (h === 0 && mi === 0 && sc === 0 && mms === 0 && kindHint !== 'datetime') ? base : (base + ' ' + pad(h) + ':' + pad(mi) + ':' + pad(sc));
+  }
+  return String(fmt).replace(/(YYYY|YY|MMM|DD|HH|ss|SSS|:MM|mm|MM)/g, tok => {
+    switch(tok){
+      case 'YYYY': return String(Y);
+      case 'YY': return pad(Y % 100);
+      case 'MMM': return monNames[M - 1];
+      case 'MM': return pad(M);
+      case ':MM': return ':' + pad(mi);
+      case 'mm': return pad(mi);
+      case 'DD': return pad(D);
+      case 'HH': return pad(h);
+      case 'ss': return pad(sc);
+      case 'SSS': return pad(mms, 3);
+      default: return tok;
+    }
+  });
+}
+function psParseCellNumeric(v){
+  if(v === '' || v === undefined || v === null) return NaN;
+  const s = String(v).trim();
+  if(!s) return NaN;
+  if(/^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(s)) return Number(s);
+  const dt = psParseDateTime(s);
+  if(dt) return dt.ms / 1000;
+  const x = parseFloat(s);
+  return isNaN(x) ? NaN : x;
+}
+function psParseCellForSpark(v){
+  if(v === '' || v === undefined || v === null) return null;
+  const s = String(v).trim();
+  if(!s) return null;
+  if(/^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(s)){
+    const n = Number(s);
+    return isFinite(n) ? { val: n, isDate: false, raw: s } : null;
+  }
+  const dt = psParseDateTime(s);
+  if(dt) return { val: dt.ms / 1000, isDate: true, kind: dt.kind, ms: dt.ms, raw: s };
+  const x = parseFloat(s);
+  return isFinite(x) ? { val: x, isDate: false, raw: s } : null;
+}
+function _psToDateObj(x){
+  if(x === null || x === undefined || x === '') return null;
+  if(typeof x === 'string'){
+    const s = x.trim();
+    const dt = psParseDateTime(s);
+    if(dt) return dt;
+    if(/^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(s)){
+      const ms = Number(s) * 1000;
+      return isFinite(ms) ? { ms, kind: (ms % 86400000 === 0 ? 'date' : 'datetime'), raw: s } : null;
+    }
+    return null;
+  }
+  if(typeof x === 'number' && isFinite(x)){
+    const ms = x * 1000;
+    const kind = (ms >= 0 && ms < 86400000 && ms !== 0) ? 'time' : (ms % 86400000 === 0 ? 'date' : 'datetime');
+    return { ms, kind, raw: String(x) };
+  }
+  if(x instanceof Date){
+    const ms = x.getTime();
+    return isFinite(ms) ? { ms, kind: 'datetime', raw: x.toISOString() } : null;
+  }
+  return null;
+}
+function _psUnitFactorMs(unit){
+  const u = String(unit || 'd').toLowerCase().trim();
+  if(u === 'ms' || u === 'millisecond' || u === 'milliseconds') return 1;
+  if(u === 's' || u === 'sec' || u === 'secs' || u === 'second' || u === 'seconds') return 1000;
+  if(u === 'm' || u === 'min' || u === 'mins' || u === 'minute' || u === 'minutes') return 60000;
+  if(u === 'h' || u === 'hr' || u === 'hrs' || u === 'hour' || u === 'hours') return 3600000;
+  if(u === 'w' || u === 'wk' || u === 'wks' || u === 'week' || u === 'weeks') return 7 * 86400000;
+  return 86400000; // default: days
+}
+window.psParseDateTime = psParseDateTime;
+window.psFormatDateTime = psFormatDateTime;
+window.psParseCellNumeric = psParseCellNumeric;
+window.psParseCellForSpark = psParseCellForSpark;
+
 const PSF_FUNCS = {
   sin:Math.sin, cos:Math.cos, tan:Math.tan, asin:Math.asin, acos:Math.acos, atan:Math.atan, atan2:Math.atan2,
   sinh:Math.sinh, cosh:Math.cosh, tanh:Math.tanh, exp:Math.exp, ln:Math.log, log:Math.log10, log10:Math.log10, log2:Math.log2,
@@ -3179,28 +3488,110 @@ const PSF_FUNCS = {
   _lin:(i,n,a,b)=> (n<=1 ? a : a + (b-a)*(i-1)/(n-1)),
   _seq:(i,start,step)=> (start + (i-1)*(step===undefined?1:step)),
   mod:(a,b)=>((a%b)+b)%b, sind:x=>Math.sin(x*Math.PI/180), cosd:x=>Math.cos(x*Math.PI/180), tand:x=>Math.tan(x*Math.PI/180),
-  deg:x=>x*180/Math.PI, rad:x=>x*Math.PI/180, sq:x=>x*x, inv:x=>1/x, 'if':(c,a,b)=>c?a:b
+  deg:x=>x*180/Math.PI, rad:x=>x*Math.PI/180, sq:x=>x*x, inv:x=>1/x, 'if':(c,a,b)=>c?a:b,
+  coalesce:function(){
+    for(let i=0;i<arguments.length;i++){
+      const x=arguments[i];
+      if(x===null || x===undefined || x==='' || (typeof x==='number' && isNaN(x))) continue;
+      if(typeof x==='string'){
+        const t=x.trim(); if(!t) continue;
+        const n=psParseCellNumeric(t);
+        if(isFinite(n) && /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(t)) return n;
+        return x;
+      }
+      return x;
+    }
+    return NaN;
+  },
+  ifnull:function(a,b){ return PSF_FUNCS.coalesce(a,b); },
+  isnan:x=> (x===null || x===undefined || x==='' || (typeof x==='number' && isNaN(x))) ? 1 : 0,
+  isempty:x=> (x===null || x===undefined || String(x).trim()==='' || (typeof x==='number' && isNaN(x))) ? 1 : 0,
+  _streq:(a,b)=> String(a==null?'':a).trim() === String(b==null?'':b).trim(),
+  streq:(a,b)=> PSF_FUNCS._streq(a,b) ? 1 : 0,
+  contains:(a,b)=> String(a==null?'':a).toLowerCase().includes(String(b==null?'':b).toLowerCase()) ? 1 : 0,
+  upper:s=> String(s==null?'':s).toUpperCase(),
+  lower:s=> String(s==null?'':s).toLowerCase(),
+  trim:s=> String(s==null?'':s).trim(),
+  len:s=> (s===null||s===undefined) ? 0 : String(s).length,
+  concat:function(){ let out=''; for(let i=0;i<arguments.length;i++){ const v=arguments[i]; out += (v===null||v===undefined||(typeof v==='number'&&isNaN(v))) ? '' : String(v); } return out; },
+  date:(y,m,d)=>{ const chk=new Date(Date.UTC(Math.floor(y), Math.floor(m)-1, Math.floor(d))); return isNaN(chk.getTime()) ? '' : psFormatDateTime(chk.getTime(), null, 'date'); },
+  datetime:function(){
+    if(arguments.length === 1){
+      const dt = _psToDateObj(arguments[0]);
+      return dt ? psFormatDateTime(dt.ms, null, dt.kind) : '';
+    }
+    const [y,m=1,d=1,hh=0,mi=0,ss=0] = arguments;
+    const chk = new Date(Date.UTC(Math.floor(y), Math.floor(m)-1, Math.floor(d), Math.floor(hh), Math.floor(mi), Math.floor(ss)));
+    return isNaN(chk.getTime()) ? '' : psFormatDateTime(chk.getTime(), null, 'datetime');
+  },
+  today:()=>{ const now=new Date(); return psFormatDateTime(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()), null, 'date'); },
+  now:()=> psFormatDateTime(Date.now(), null, 'datetime'),
+  epoch:x=>{ const dt=_psToDateObj(x); return dt ? dt.ms / 1000 : NaN; },
+  epochms:x=>{ const dt=_psToDateObj(x); return dt ? dt.ms : NaN; },
+  datevalue:x=>{ const dt=_psToDateObj(x); return dt ? dt.ms / 86400000 : NaN; },
+  datediff:(a,b,unit)=>{ const da=_psToDateObj(a), db=_psToDateObj(b); if(!da||!db) return NaN; return (da.ms - db.ms) / _psUnitFactorMs(unit); },
+  dateadd:(x,amt,unit)=>{
+    const dt = _psToDateObj(x); if(!dt || !isFinite(+amt)) return '';
+    const u = String(unit||'d').toLowerCase().trim();
+    if(u === 'mo' || u === 'mon' || u === 'month' || u === 'months'){
+      const d = new Date(dt.ms); d.setUTCMonth(d.getUTCMonth() + Math.round(+amt));
+      return psFormatDateTime(d.getTime(), null, dt.kind);
+    }
+    if(u === 'y' || u === 'yr' || u === 'yrs' || u === 'year' || u === 'years'){
+      const d = new Date(dt.ms); d.setUTCFullYear(d.getUTCFullYear() + Math.round(+amt));
+      return psFormatDateTime(d.getTime(), null, dt.kind);
+    }
+    return psFormatDateTime(dt.ms + (+amt) * _psUnitFactorMs(u), null, dt.kind);
+  },
+  datefmt:(x,fmt)=>{ const dt=_psToDateObj(x); return dt ? psFormatDateTime(dt.ms, fmt || null, dt.kind) : ''; },
+  year:x=>{ const dt=_psToDateObj(x); return dt ? new Date(dt.ms).getUTCFullYear() : NaN; },
+  month:x=>{ const dt=_psToDateObj(x); return dt ? new Date(dt.ms).getUTCMonth() + 1 : NaN; },
+  day:x=>{ const dt=_psToDateObj(x); return dt ? new Date(dt.ms).getUTCDate() : NaN; },
+  hour:x=>{ const dt=_psToDateObj(x); return dt ? new Date(dt.ms).getUTCHours() : NaN; },
+  minute:x=>{ const dt=_psToDateObj(x); return dt ? new Date(dt.ms).getUTCMinutes() : NaN; },
+  second:x=>{ const dt=_psToDateObj(x); return dt ? new Date(dt.ms).getUTCSeconds() : NaN; },
+  weekday:x=>{ const dt=_psToDateObj(x); if(!dt) return NaN; const w=new Date(dt.ms).getUTCDay(); return w===0?7:w; },
+  dayofyear:x=>{ const dt=_psToDateObj(x); if(!dt) return NaN; const d=new Date(dt.ms); const s0=Date.UTC(d.getUTCFullYear(),0,1); return Math.floor((Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate())-s0)/86400000)+1; }
 };
+
+function _psSheetCols(si){
+  if(si === activeSheetIdx || !sheets[si]) return columns;
+  return sheets[si].columns || [];
+}
+function _psResolveSheet(shName){
+  const clean = String(shName || '').trim().replace(/^(['"])(.*)\1$/, '$2');
+  if(!Array.isArray(sheets)) return -1;
+  let si = sheets.findIndex(s => s && s.name === clean);
+  if(si < 0) si = sheets.findIndex(s => s && String(s.name || '').toLowerCase() === clean.toLowerCase());
+  return si;
+}
+function _psResolveColIn(colList, rawRef){
+  const clean = String(rawRef || '').trim().replace(/^(['"])(.*)\1$/, '$2');
+  let k = colList.findIndex(c => c && c.name === clean);
+  if(k < 0) k = colList.findIndex(c => c && String(c.name || '').toLowerCase() === clean.toLowerCase());
+  if(k < 0) k = colList.findIndex(c => c && c.longName && c.longName === clean);
+  if(k < 0) k = colList.findIndex(c => c && c.longName && c.longName.toLowerCase() === clean.toLowerCase());
+  if(k < 0 && /^\d+$/.test(clean)){ const n1 = Number(clean) - 1; if(n1 >= 0 && n1 < colList.length) k = n1; }
+  return k;
+}
+
 function psfCompile(text, defaultCi){
   let t = String(text==null?'':text).trim();
-  if(!t) throw new Error('Type an equation, e.g.  C = A + B   or   D = Col(A) * 2');
+  if(!t) throw new Error('Type an equation, e.g.  C = A + B   or   D = Sheet1!B * 2');
   const names = columns.map(c=>c.name);
-  const resolveColRef = ref => {
-    const clean = String(ref||'').trim().replace(/^(['"])(.*)\1$/, '$2');
-    let k = columns.findIndex(c => c.name === clean);
-    if(k < 0) k = columns.findIndex(c => c.name.toLowerCase() === clean.toLowerCase());
-    if(k < 0) k = columns.findIndex(c => c.longName && c.longName.toLowerCase() === clean.toLowerCase());
-    return k;
-  };
+  const resolveColRef = ref => _psResolveColIn(columns, ref);
   let newName = null;
   let ci = (defaultCi!==undefined && defaultCi>=0 && columns[defaultCi]) ? defaultCi : -1;
-  // Support Publication syntax on LHS (Col(C) = ...) as well as bare column names (C = ...)
+  const badCrossLhs = t.match(/^(['"][^'"]+['"]|[A-Za-z_][A-Za-z0-9_.-]*)\s*!\s*([^=]+?)\s*=(?!=)/);
+  if(badCrossLhs && !/^=/.test(t)){
+    throw new Error("Switch to sheet '" + badCrossLhs[1].replace(/^['"]|['"]$/g,'') + "' to write into it (cross-sheet refs work on the right side of '=').");
+  }
   const lhsColM = t.match(/^col\s*\(\s*([^)]+)\s*\)\s*=(?!=)\s*([\s\S]*)$/i);
   if(lhsColM){
     const rawTarget = lhsColM[1].trim().replace(/^(['"])(.*)\1$/, '$2');
     const k = resolveColRef(rawTarget);
     if(k < 0){
-      if(/^[A-Za-z][A-Za-z0-9]{0,5}$/.test(rawTarget) && !PSF_FUNCS.hasOwnProperty(rawTarget.toLowerCase()) && !['pi','e','i','n','row'].includes(rawTarget)){ newName = rawTarget; ci = -2; }
+      if(/^[A-Za-z][A-Za-z0-9]{0,5}$/.test(rawTarget) && !Object.prototype.hasOwnProperty.call(PSF_FUNCS, rawTarget.toLowerCase()) && !['pi','e','i','n','row'].includes(rawTarget)){ newName = rawTarget; ci = -2; }
       else throw new Error("Unknown target column in Col(" + rawTarget + "). Existing: " + names.join(', '));
     } else ci = k;
     t = lhsColM[2].trim();
@@ -3208,117 +3599,424 @@ function psfCompile(text, defaultCi){
     const m = t.match(/^([A-Za-z_][A-Za-z0-9_]*)\s*=(?!=)\s*([\s\S]*)$/);
     if(m){
       let k = names.indexOf(m[1]); if(k<0) k = names.findIndex(x=>x.toLowerCase()===m[1].toLowerCase());
-      if(k<0){ if(/^[A-Za-z][A-Za-z0-9]{0,5}$/.test(m[1]) && !PSF_FUNCS.hasOwnProperty(m[1].toLowerCase()) && !['pi','e','i','n','row'].includes(m[1])){ newName = m[1]; ci = -2; }
+      if(k<0){ if(/^[A-Za-z][A-Za-z0-9]{0,5}$/.test(m[1]) && !Object.prototype.hasOwnProperty.call(PSF_FUNCS, m[1].toLowerCase()) && !['pi','e','i','n','row'].includes(m[1])){ newName = m[1]; ci = -2; }
               else throw new Error("'"+m[1]+"' can't be used as a column name. Existing: "+names.join(', ')); }
       else ci = k;
       t = m[2].trim();
     } else if(t[0]==='='){ t = t.slice(1).trim(); }
   }
-  // Normalize Publication Col(A) / Col("Long Name") references in RHS to short column names
+  if(ci===-1) throw new Error('Select a column first, or start with the target:  C = A + B');
+  if(!t) throw new Error('Nothing after "=" — write the equation, e.g.  C = A + B');
+  const exprOrig = t;
+
+  const XREFS = [];
+  const pushXRef = (si, colIdxFound) => {
+    const existing = XREFS.findIndex(x => x.si === si && x.k === colIdxFound);
+    if(existing >= 0) return '$X' + existing + '$';
+    XREFS.push({ si, k: colIdxFound });
+    return '$X' + (XREFS.length - 1) + '$';
+  };
+
+  // Resolve quoted & unquoted cross-sheet refs BEFORE string protection so 'Sheet 2'!Col("Long") works seamlessly
+  t = t.replace(/'([^']+)'\s*!\s*col\s*\(\s*([^)]+?)\s*\)/gi, (_, shN, colSpec)=>{
+    const si = _psResolveSheet(shN);
+    if(si < 0) throw new Error("Unknown worksheet '" + shN + "'. Available: " + sheets.map(s=>s.name).join(', '));
+    const colsS = _psSheetCols(si);
+    const k = _psResolveColIn(colsS, colSpec);
+    if(k < 0) throw new Error("Unknown column '" + colSpec.trim() + "' on sheet '" + sheets[si].name + "'.");
+    return pushXRef(si, k);
+  });
+  t = t.replace(/'([^']+)'\s*!\s*([A-Za-z_][A-Za-z0-9_]*)/g, (_, shN, colSpec)=>{
+    const si = _psResolveSheet(shN);
+    if(si < 0) throw new Error("Unknown worksheet '" + shN + "'. Available: " + sheets.map(s=>s.name).join(', '));
+    const colsS = _psSheetCols(si);
+    const k = _psResolveColIn(colsS, colSpec);
+    if(k < 0) throw new Error("Unknown column '" + colSpec + "' on sheet '" + sheets[si].name + "'.");
+    return pushXRef(si, k);
+  });
+  t = t.replace(/\b([A-Za-z_][A-Za-z0-9_.-]*)\s*!\s*col\s*\(\s*([^)]+?)\s*\)/gi, (_, shN, colSpec)=>{
+    const si = _psResolveSheet(shN);
+    if(si < 0) throw new Error("Unknown worksheet '" + shN + "'. Available: " + sheets.map(s=>s.name).join(', '));
+    const colsS = _psSheetCols(si);
+    const k = _psResolveColIn(colsS, colSpec);
+    if(k < 0) throw new Error("Unknown column '" + colSpec.trim() + "' on sheet '" + sheets[si].name + "'.");
+    return pushXRef(si, k);
+  });
+  t = t.replace(/\b([A-Za-z_][A-Za-z0-9_.-]*)\s*!\s*(?!=)([A-Za-z_][A-Za-z0-9_]*)/g, (_, shN, colSpec)=>{
+    const si = _psResolveSheet(shN);
+    if(si < 0) throw new Error("Unknown worksheet '" + shN + "'. Available: " + sheets.map(s=>s.name).join(', '));
+    const colsS = _psSheetCols(si);
+    const k = _psResolveColIn(colsS, colSpec);
+    if(k < 0) throw new Error("Unknown column '" + colSpec + "' on sheet '" + sheets[si].name + "'.");
+    return pushXRef(si, k);
+  });
+
+  // Normalize local Col(...) references to $X...$ tokens on active sheet (handles spaces/special chars in Long Names)
   t = t.replace(/\bcol\s*\(\s*([^)]+?)\s*\)/gi, (_, inner)=>{
     const k = resolveColRef(inner);
     if(k < 0) throw new Error("Unknown column in Col(" + inner.trim() + "). Existing: " + names.join(', '));
-    return columns[k].name;
+    return pushXRef(activeSheetIdx, k);
   });
-  // Support linspace(a,b) and seq(start, step) row-wise sequence generators
+
+  // Protect remaining double-quoted or single-quoted string literals ("days", "YYYY-MM-DD", 'High')
+  const STRS = [];
+  t = t.replace(/"((?:\\.|[^"\\])*)"/g, (_, body)=>{
+    STRS.push(body.replace(/\\(.)/g, '$1'));
+    return '$S' + (STRS.length - 1) + '$';
+  });
+  t = t.replace(/'((?:\\.|[^'\\])*)'/g, (_, body)=>{
+    STRS.push(body.replace(/\\(.)/g, '$1'));
+    return '$S' + (STRS.length - 1) + '$';
+  });
+
+  // Support linspace(a,b) and seq(start, step) generators
   t = t.replace(/\blinspace\s*\(/gi, '_lin(i,n,').replace(/\bseq\s*\(/gi, '_seq(i,');
-  if(ci===-1) throw new Error('Select a column first, or start with the target:  C = A + B');
-  if(!t) throw new Error('Nothing after "=" — write the equation, e.g.  C = A + B');
-  const used = new Set(); const stack = []; const G = [];
+
+  const used = new Set();       // dependencies on active sheet (for live recalc cycle avoidance + row extent)
+  const strictUsed = new Set(); // active-sheet columns that require finite value on current row r
+  const crossUsed = [];         // { si, k, strict }
+  const addCross = (si, k, strict) => {
+    let f = crossUsed.find(x => x.si === si && x.k === k);
+    if(!f){ f = { si, k, strict: !!strict }; crossUsed.push(f); }
+    else if(strict) f.strict = true;
+    if(si === activeSheetIdx){
+      used.add(k);
+      if(strict) strictUsed.add(k);
+    }
+  };
+
+  const G = [];
+  const ROWWISE = ['cumsum','cumprod','cummin','cummax','diff','diff2','pctchange','pctchg','rank','zscore','normalize','movavg','sma','rollmean','rollsum','rollstd','rollmin','rollmax','rollmedian','lag','lead','ema','interp'];
   const colIdx = id => { let k = names.indexOf(id); if(k>=0) return k; return names.findIndex(x=>x.toLowerCase()===id.toLowerCase()); };
-  const re = /(\$G\d+\$)|(\d+\.?\d*(?:[eE][+-]?\d+)?|\.\d+(?:[eE][+-]?\d+)?)|([A-Za-z_][A-Za-z0-9_]*)|(\[)|(\])|(\^)|(\s+)|([+\-*\/%(),<>=!&|?:.])|([\s\S])/g;
-  /* whole-column functions: sum(A) mean(A) median(A) std(A) var(A) count(A) min(A) max(A) first(A) last(A) cumsum(A) cumprod(A) diff(A) rank(A) */
-  const ROWWISE = ['cumsum','cumprod','diff','rank','zscore','normalize','movavg','lag','lead'];
-  const exprOrig = t;
-  t = t.replace(/\b(sum|mean|avg|average|median|std|stdev|var|count|min|max|first|last|cumsum|cumprod|diff|rank|zscore|normalize)\s*\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*\)/gi, (all,fn,id)=>{
-    const k = colIdx(id); if(k<0) return all;
-    G.push({fn:fn.toLowerCase(), k}); return '$G'+(G.length-1)+'$';
+  const resolveTokenToSiK = tok => {
+    if(/^\$X\d+\$$/.test(tok)) return XREFS[+tok.slice(2,-1)];
+    const k = colIdx(tok);
+    return k >= 0 ? { si: activeSheetIdx, k } : null;
+  };
+
+  // Two-column vector summaries: corr(A, B), cov(A, B), dot(A, B)
+  t = t.replace(/\b(corr|cov|dot)\s*\(\s*(\$X\d+\$|[A-Za-z_][A-Za-z0-9_]*)\s*,\s*(\$X\d+\$|[A-Za-z_][A-Za-z0-9_]*)\s*\)/gi, (all, fn, id1, id2)=>{
+    const r1 = resolveTokenToSiK(id1), r2 = resolveTokenToSiK(id2);
+    if(!r1 || !r2) return all;
+    G.push({ fn: fn.toLowerCase(), si: r1.si, k: r1.k, si2: r2.si, k2: r2.k });
+    if(r1.si === activeSheetIdx) used.add(r1.k);
+    if(r2.si === activeSheetIdx) used.add(r2.k);
+    if(r1.si !== activeSheetIdx) addCross(r1.si, r1.k, false);
+    if(r2.si !== activeSheetIdx) addCross(r2.si, r2.k, false);
+    return '$G' + (G.length - 1) + '$';
   });
-  t = t.replace(/\b(movavg|lag|lead|percentile|quantile)\s*\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*,\s*(-?\d+\.?\d*)\s*\)/gi, (all,fn,id,arg)=>{
-    const k = colIdx(id); if(k<0) return all;
-    G.push({fn:fn.toLowerCase(), k, arg:+arg}); return '$G'+(G.length-1)+'$';
+
+  // Single-column scalar / rowwise vector functions (with optional 1 or 2 trailing numeric args)
+  t = t.replace(/\b(sum|mean|avg|average|median|std|stdev|var|count|min|max|first|last|iqr|mad|geomean|rms|cumsum|cumprod|cummin|cummax|diff|diff2|pctchange|pctchg|rank|zscore|normalize|movavg|sma|rollmean|rollsum|rollstd|rollmin|rollmax|rollmedian|lag|lead|ema|interp|percentile|quantile)\s*\(\s*(\$X\d+\$|[A-Za-z_][A-Za-z0-9_]*)(?:\s*,\s*([-+]?\d*\.?\d+)(?:\s*,\s*([-+]?\d*\.?\d+))?)?\s*\)/gi, (all, fn, id, a1, a2)=>{
+    const low = fn.toLowerCase();
+    // Do NOT intercept scalar min(A, B) or min(A, 5) — only 1-arg min(A)/max(A) is whole-column
+    if((low === 'min' || low === 'max') && a1 !== undefined) return all;
+    const r = resolveTokenToSiK(id);
+    if(!r) return all;
+    G.push({ fn: low, si: r.si, k: r.k, arg: a1 !== undefined ? +a1 : undefined, arg2: a2 !== undefined ? +a2 : undefined });
+    if(r.si === activeSheetIdx) used.add(r.k);
+    else addCross(r.si, r.k, false);
+    return '$G' + (G.length - 1) + '$';
   });
-  let out = '', mm, prevWasCol = false;
+
+  // Soft-used sugar for raw equality col == "text" / col != "text" / isnan(col) / isempty(col) / coalesce(col, 0)
+  const RREFS = [];
+  const pushRRef = (si, k) => { RREFS.push({ si, k }); return '$R' + (RREFS.length - 1) + '$'; };
+
+  t = t.replace(/(\$X\d+\$|[A-Za-z_][A-Za-z0-9_]*)\s*(===?|!==?)\s*(\$S\d+\$)/g, (all, colTok, op, strTok)=>{
+    const r = resolveTokenToSiK(colTok);
+    if(!r) return all;
+    addCross(r.si, r.k, false);
+    const eqExpr = '_streq(' + pushRRef(r.si, r.k) + ',' + strTok + ')';
+    return op[0] === '!' ? '(!' + eqExpr + ')' : eqExpr;
+  });
+  t = t.replace(/(\$S\d+\$)\s*(===?|!==?)\s*(\$X\d+\$|[A-Za-z_][A-Za-z0-9_]*)/g, (all, strTok, op, colTok)=>{
+    const r = resolveTokenToSiK(colTok);
+    if(!r) return all;
+    addCross(r.si, r.k, false);
+    const eqExpr = '_streq(' + pushRRef(r.si, r.k) + ',' + strTok + ')';
+    return op[0] === '!' ? '(!' + eqExpr + ')' : eqExpr;
+  });
+  // Keep raw strings available inside missing-checks & string helpers when passing column tokens
+  t = t.replace(/\b(coalesce|ifnull|isnan|isempty)\s*\(\s*(\$X\d+\$|[A-Za-z_][A-Za-z0-9_]*)(?=[,\)])/gi, (all, fn, colTok)=>{
+    const r = resolveTokenToSiK(colTok);
+    if(!r) return all;
+    addCross(r.si, r.k, false);
+    return fn.toLowerCase() + '(' + pushRRef(r.si, r.k);
+  });
+  t = t.replace(/\b(streq|contains|upper|lower|trim|len|concat)\s*\(([^()]+)\)/gi, (all, fn, innerArgs)=>{
+    const rewritten = innerArgs.replace(/(\$[SGR]\d+\$|\$X\d+\$|\b[A-Za-z_][A-Za-z0-9_]*\b)/g, tok=>{
+      if(/^\$[SGR]\d+\$$/.test(tok)) return tok;
+      if(tok === 'i' || tok === 'n' || tok === 'pi' || tok === 'e') return tok;
+      const r = resolveTokenToSiK(tok);
+      if(!r) return tok;
+      addCross(r.si, r.k, false);
+      return pushRRef(r.si, r.k);
+    });
+    return fn.toLowerCase() + '(' + rewritten + ')';
+  });
+
+  const re = /(\$G\d+\$)|(\$X\d+\$)|(\$S\d+\$)|(\$R\d+\$)|(\d+\.?\d*(?:[eE][+-]?\d+)?|\.\d+(?:[eE][+-]?\d+)?)|([A-Za-z_][A-Za-z0-9_]*)|(\[)|(\])|(\^)|(\s+)|([+\-*\/%(),<>=!&|?:.])|([\s\S])/g;
+  let out = '', mm;
+  const stack = [];
   const nextNonSpace = pos => { while(pos<t.length && /\s/.test(t[pos])) pos++; return t[pos]; };
   while((mm = re.exec(t))){
-    if(mm[1]!==undefined){ const gi=+mm[1].slice(2,-1), g=G[gi]; out += ROWWISE.includes(g.fn) ? 'GV['+gi+'][i-1]' : 'GV['+gi+']'; if(ROWWISE.includes(g.fn)) used.add(g.k); prevWasCol=false; }
-    else if(mm[2]!==undefined){ out += mm[2]; prevWasCol=false; }
-    else if(mm[3]!==undefined){
-      const id = mm[3], low = id.toLowerCase(), nx = nextNonSpace(re.lastIndex);
+    if(mm[1] !== undefined){
+      const gi = +mm[1].slice(2, -1), g = G[gi];
+      out += ROWWISE.includes(g.fn) ? ('GV[' + gi + '][i-1]') : ('GV[' + gi + ']');
+    } else if(mm[2] !== undefined){
+      const xi = +mm[2].slice(2, -1), xr = XREFS[xi], nx = nextNonSpace(re.lastIndex);
+      if(nx === '['){
+        addCross(xr.si, xr.k, false);
+        out += '$xc(' + xr.si + ',' + xr.k + ',(';
+        stack.push('c');
+        re.lastIndex = t.indexOf('[', mm.index) + 1;
+        continue;
+      }
+      addCross(xr.si, xr.k, true);
+      out += (xr.si === activeSheetIdx ? ('V[' + xr.k + ']') : ('$xv(' + xr.si + ',' + xr.k + ')'));
+    } else if(mm[3] !== undefined){
+      const siStr = +mm[3].slice(2, -1);
+      out += JSON.stringify(STRS[siStr]);
+    } else if(mm[4] !== undefined){
+      const rr = RREFS[+mm[4].slice(2, -1)];
+      out += '$R(' + rr.si + ',' + rr.k + ')';
+    } else if(mm[5] !== undefined){
+      out += mm[5];
+    } else if(mm[6] !== undefined){
+      const id = mm[6], low = id.toLowerCase(), nx = nextNonSpace(re.lastIndex);
       const exact = names.indexOf(id);
-      if(nx==='[' ){ const k=colIdx(id); if(k<0) throw new Error("Unknown column '"+id+"' before [ ]."); out += '$c('+k+',('; stack.push('c'); re.lastIndex = t.indexOf('[', mm.index)+1; prevWasCol=false; continue; }
-      if(exact>=0){ used.add(exact); out += 'V['+exact+']'; }
-      else if(nx==='(' && Object.prototype.hasOwnProperty.call(PSF_FUNCS, id)){ out += 'F.'+id; }
-      else if(nx==='(' && Object.prototype.hasOwnProperty.call(PSF_FUNCS, low)){ out += 'F.'+(low==='if'?'if':low); }
-      else if(low==='pi'){ out += Math.PI; }
-      else if(low==='e'){ out += Math.E; }
-      else if(id==='i'||low==='row'){ out += 'i'; }
-      else if(id==='n'){ out += 'n'; }
-      else if(colIdx(id)>=0){ const k=colIdx(id); used.add(k); out += 'V['+k+']'; }
-      else throw new Error("Unknown name '"+id+"'. Columns: "+names.join(', ')+". Functions: sin cos tan exp ln log sqrt abs pow min max round if …");
-      prevWasCol=false;
+      if(nx === '['){
+        const k = colIdx(id);
+        if(k < 0) throw new Error("Unknown column '" + id + "' before [ ].");
+        used.add(k);
+        out += '$c(' + k + ',(';
+        stack.push('c');
+        re.lastIndex = t.indexOf('[', mm.index) + 1;
+        continue;
+      }
+      if(exact >= 0){ addCross(activeSheetIdx, exact, true); out += 'V[' + exact + ']'; }
+      else if(nx === '(' && Object.prototype.hasOwnProperty.call(PSF_FUNCS, id)){ out += 'F.' + id; }
+      else if(nx === '(' && Object.prototype.hasOwnProperty.call(PSF_FUNCS, low)){ out += 'F.' + low; }
+      else if(low === 'pi'){ out += Math.PI; }
+      else if(low === 'e'){ out += Math.E; }
+      else if(id === 'i' || low === 'row'){ out += 'i'; }
+      else if(id === 'n'){ out += 'n'; }
+      else if(colIdx(id) >= 0){ const k = colIdx(id); addCross(activeSheetIdx, k, true); out += 'V[' + k + ']'; }
+      else throw new Error("Unknown name '" + id + "'. Columns: " + names.join(', ') + ". Functions: sin exp ln sqrt lag diff movavg datediff year Sheet2!Col …");
+    } else if(mm[7] !== undefined){
+      throw new Error("[ ] can only follow a column name, e.g.  A[i-1] or Sheet2!B[i-1]");
+    } else if(mm[8] !== undefined){
+      if(!stack.length) throw new Error('Unmatched ]');
+      stack.pop(); out += '))';
+    } else if(mm[9] !== undefined){
+      out += '**';
+    } else if(mm[10] !== undefined){
+      out += ' ';
+    } else if(mm[11] !== undefined){
+      out += mm[11];
+    } else {
+      throw new Error("Character '" + mm[12] + "' isn't allowed in an equation.");
     }
-    else if(mm[4]!==undefined){ throw new Error("[ ] can only follow a column name, e.g.  A[i-1]"); }
-    else if(mm[5]!==undefined){ if(!stack.length) throw new Error('Unmatched ]'); stack.pop(); out += '))'; }
-    else if(mm[6]!==undefined){ out += '**'; }
-    else if(mm[7]!==undefined){ out += ' '; }
-    else if(mm[8]!==undefined){ out += mm[8]; }
-    else throw new Error("Character '"+mm[9]+"' isn't allowed in an equation.");
   }
   if(stack.length) throw new Error('Missing ] in equation');
   let fn;
-  try{ fn = new Function('V','i','n','F','$c','GV','return ('+out+');'); }
-  catch(e){
-    let bal=0; for(const ch of exprOrig){ if(ch==='(') bal++; else if(ch===')') bal--; }
-    if(bal>0) throw new Error('Missing ")" — '+bal+' bracket'+(bal>1?'s are':' is')+' still open.');
-    if(bal<0) throw new Error('Extra ")" — brackets don\'t match.');
+  try{
+    fn = new Function('V','i','n','F','$c','GV','$xv','$xc','$R','return (' + out + ');');
+  } catch(e){
+    let bal = 0; for(const ch of exprOrig){ if(ch === '(') bal++; else if(ch === ')') bal--; }
+    if(bal > 0) throw new Error('Missing ")" — ' + bal + ' bracket' + (bal > 1 ? 's are' : ' is') + ' still open.');
+    if(bal < 0) throw new Error('Extra ")" — brackets don\'t match.');
     if(/(^|[^\w)\]])\s*-\s*[\w.(]+\s*\^/.test(exprOrig)) throw new Error('Write (-A)^2 instead of -A^2.');
-    throw new Error('The equation looks incomplete or has a typo near the end ('+e.message+').');
+    throw new Error('The equation looks incomplete or has a typo near the end (' + e.message + ').');
   }
-  return {ci, newName, expr:exprOrig, used:[...used], fn, G};
+  return { ci, newName, expr: exprOrig, used: [...used], strictUsed: [...strictUsed], crossUsed, fn, G };
 }
+
 function psfEvaluate(comp, limit, range){
-  const rows = __psMax([numRows, ...columns.map(c=>c.values.length), 0]);
+  const colLengths = [numRows, ...columns.map(c=>c.values.length)];
+  (comp.G || []).forEach(g=>{
+    const sc = _psSheetCols(g.si);
+    if(sc[g.k]) colLengths.push(sc[g.k].values.length);
+    if(g.si2 !== undefined && _psSheetCols(g.si2)[g.k2]) colLengths.push(_psSheetCols(g.si2)[g.k2].values.length);
+  });
+  (comp.crossUsed || []).forEach(cr=>{
+    const sc = _psSheetCols(cr.si);
+    if(sc[cr.k]) colLengths.push(sc[cr.k].values.length);
+  });
+  const rows = __psMax(colLengths);
   const total = limit ? Math.min(limit, rows) : rows;
-  const num = v => { if(v===''||v===undefined||v===null) return NaN; const x=parseFloat(v); return isNaN(x)?NaN:x; };
-  const $c = (k,r)=>{ const c=columns[k]; return (c && r>=1) ? num(c.values[r-1]) : NaN; };
-  const GV = (comp.G||[]).map(g=>{
-    const col = columns[g.k].values, arr = col.map(num), fin = arr.filter(x=>!isNaN(x)), n = fin.length;
-    const sum = fin.reduce((a,b)=>a+b,0), mean = n?sum/n:NaN;
-    const varr = n>1 ? fin.reduce((a,b)=>a+(b-mean)*(b-mean),0)/(n-1) : NaN;
+  const num = psParseCellNumeric;
+  const $R = (si, k, rIdx) => {
+    const sc = _psSheetCols(si), c = sc && sc[k];
+    if(!c || rIdx < 0 || rIdx >= c.values.length) return '';
+    return c.values[rIdx] === undefined ? '' : c.values[rIdx];
+  };
+  const $c = (k, r) => { const c = columns[k]; return (c && r >= 1) ? num(c.values[r - 1]) : NaN; };
+  const $xc = (si, k, r) => { const sc = _psSheetCols(si), c = sc && sc[k]; return (c && r >= 1) ? num(c.values[r - 1]) : NaN; };
+  const $xv = (si, k, rIdx) => { const sc = _psSheetCols(si), c = sc && sc[k]; return (c && rIdx >= 0) ? num(c.values[rIdx]) : NaN; };
+
+  const medOf = a => { const q = a.slice().sort((x,y)=>x-y), m = q.length; return m ? (m % 2 ? q[(m-1)/2] : (q[m/2-1]+q[m/2])/2) : NaN; };
+  const pctOf = (sorted, p) => { const m = sorted.length; if(!m) return NaN; const pos = Math.min(Math.max(p,0),100)/100*(m-1), lo = Math.floor(pos), hi = Math.ceil(pos); return sorted[lo] + (sorted[hi]-sorted[lo])*(pos-lo); };
+  const padVec = (si, k) => {
+    const sc = _psSheetCols(si), raw = (sc && sc[k]) ? sc[k].values : [];
+    const arr = new Array(rows);
+    for(let r = 0; r < rows; r++) arr[r] = num(raw[r]);
+    return arr;
+  };
+
+  const GV = (comp.G || []).map(g=>{
+    const arr = padVec(g.si, g.k);
+    const fin = arr.filter(x=>!isNaN(x)), n = fin.length;
+    const sum = fin.reduce((a,b)=>a+b, 0), mn = n ? sum / n : NaN;
+    const varr = n > 1 ? fin.reduce((a,b)=>a+(b-mn)*(b-mn), 0) / (n - 1) : NaN;
+    if(g.fn === 'corr' || g.fn === 'cov' || g.fn === 'dot'){
+      const arr2 = padVec(g.si2, g.k2);
+      const px = [], py = [];
+      for(let r = 0; r < rows; r++){ if(!isNaN(arr[r]) && !isNaN(arr2[r])){ px.push(arr[r]); py.push(arr2[r]); } }
+      const m = px.length; if(!m) return NaN;
+      if(g.fn === 'dot') return px.reduce((s,v,i)=>s + v * py[i], 0);
+      if(m < 2) return NaN;
+      const mx = px.reduce((a,b)=>a+b,0)/m, my = py.reduce((a,b)=>a+b,0)/m;
+      let sxy = 0, sxx = 0, syy = 0;
+      for(let i = 0; i < m; i++){ const dx = px[i]-mx, dy = py[i]-my; sxy += dx*dy; sxx += dx*dx; syy += dy*dy; }
+      return g.fn === 'cov' ? sxy / (m - 1) : (sxx > 0 && syy > 0 ? sxy / Math.sqrt(sxx * syy) : NaN);
+    }
     switch(g.fn){
-      case 'sum': return sum; case 'mean': case 'avg': case 'average': return mean;
-      case 'median': { const q=fin.slice().sort((a,b)=>a-b); return n? (n%2?q[(n-1)/2]:(q[n/2-1]+q[n/2])/2) : NaN; }
-      case 'std': case 'stdev': return Math.sqrt(varr); case 'var': return varr; case 'count': return n;
-      case 'min': return n?__psMin([...fin]):NaN; case 'max': return n?__psMax([...fin]):NaN;
-      case 'first': return n?fin[0]:NaN; case 'last': return n?fin[n-1]:NaN;
-      case 'cumsum': { let a=0; return arr.map(x=>isNaN(x)?NaN:(a+=x)); }
-      case 'cumprod': { let a=1; return arr.map(x=>isNaN(x)?NaN:(a*=x)); }
-      case 'diff': { let p=NaN; return arr.map(x=>{ const d=(isNaN(x)||isNaN(p))?NaN:x-p; if(!isNaN(x)) p=x; return d; }); }
-      case 'rank': { const q=fin.slice().sort((a,b)=>a-b); return arr.map(x=>isNaN(x)?NaN:q.indexOf(x)+1); }
-      case 'zscore': { const sd=Math.sqrt(varr); return arr.map(x=>isNaN(x)?NaN:(x-mean)/sd); }
-      case 'normalize': { const lo=__psMin([...fin]), hi=__psMax([...fin]); return arr.map(x=>isNaN(x)?NaN:(x-lo)/(hi-lo)); }
-      case 'movavg': { const w=Math.max(1,Math.round(g.arg)); return arr.map((x,r)=>{ if(isNaN(x)) return NaN; const win=arr.slice(Math.max(0,r-w+1),r+1).filter(v=>!isNaN(v)); return win.reduce((a,b)=>a+b,0)/win.length; }); }
-      case 'lag': { const k=Math.round(g.arg); return arr.map((x,r)=>arr[r-k]===undefined?NaN:arr[r-k]); }
-      case 'lead': { const k=Math.round(g.arg); return arr.map((x,r)=>arr[r+k]===undefined?NaN:arr[r+k]); }
-      case 'percentile': case 'quantile': { const q=fin.slice().sort((a,b)=>a-b); if(!n) return NaN; const pos=Math.min(Math.max(g.arg,0),100)/100*(n-1), lo=Math.floor(pos), hi=Math.ceil(pos); return q[lo]+(q[hi]-q[lo])*(pos-lo); }
-    } return NaN; });
-  let lastData = rows; /* ignore empty rows below the data when counting skipped rows */
-  if(comp.used.length){ lastData = 0; for(let r=0;r<rows;r++){ if(comp.used.some(k=>!isNaN(num(columns[k].values[r])))) lastData = r+1; } }
-  const out = []; let errs=0, blanks=0, firstErr=-1;
-  for(let r=0;r<total;r++){
-    if(range && (r+1<range[0] || r+1>range[1])){ out.push(undefined); continue; }
-    const V = columns.map(c=>num(c.values[r]));
-    if(comp.used.length && comp.used.some(k=>isNaN(V[k]))){ out.push(''); if(r<lastData) blanks++; continue; }
-    let y;
-    try{ y = comp.fn(V, r+1, rows, PSF_FUNCS, $c, GV); }catch(e){ y = NaN; }
-    if(typeof y==='boolean') y = y?1:0;
-    if(typeof y==='number' && isFinite(y)) out.push(Number(y.toPrecision(12)));
-    else { out.push(''); errs++; if(firstErr<0) firstErr=r+1; }
+      case 'sum': return sum;
+      case 'mean': case 'avg': case 'average': return mn;
+      case 'median': return medOf(fin);
+      case 'std': case 'stdev': return Math.sqrt(varr);
+      case 'var': return varr;
+      case 'count': return n;
+      case 'min': return n ? __psMin([...fin]) : NaN;
+      case 'max': return n ? __psMax([...fin]) : NaN;
+      case 'first': return n ? fin[0] : NaN;
+      case 'last': return n ? fin[n-1] : NaN;
+      case 'iqr': { if(n < 2) return NaN; const q = fin.slice().sort((a,b)=>a-b); return pctOf(q,75) - pctOf(q,25); }
+      case 'mad': { if(!n) return NaN; const md = medOf(fin); return medOf(fin.map(x=>Math.abs(x-md))); }
+      case 'geomean': { if(!n || fin.some(x=>x<=0)) return NaN; return Math.exp(fin.reduce((s,x)=>s+Math.log(x),0)/n); }
+      case 'rms': return n ? Math.sqrt(fin.reduce((s,x)=>s+x*x,0)/n) : NaN;
+      case 'percentile': case 'quantile': { const p = g.arg === undefined ? 50 : (g.fn === 'quantile' && g.arg <= 1 && g.arg >= 0 ? g.arg * 100 : g.arg); const q = fin.slice().sort((a,b)=>a-b); return pctOf(q, p); }
+      case 'cumsum': { let a = 0; return arr.map(x=>isNaN(x)?NaN:(a+=x)); }
+      case 'cumprod': { let a = 1; return arr.map(x=>isNaN(x)?NaN:(a*=x)); }
+      case 'cummin': { let a = Infinity; return arr.map(x=>{ if(isNaN(x)) return NaN; if(x<a) a=x; return a; }); }
+      case 'cummax': { let a = -Infinity; return arr.map(x=>{ if(isNaN(x)) return NaN; if(x>a) a=x; return a; }); }
+      case 'diff': {
+        const k = Math.max(1, Math.round(g.arg === undefined ? 1 : g.arg));
+        return arr.map((x,r)=> (r - k < 0 || isNaN(x) || isNaN(arr[r-k])) ? NaN : (x - arr[r-k]));
+      }
+      case 'diff2': {
+        return arr.map((x,r)=> (r < 2 || isNaN(x) || isNaN(arr[r-1]) || isNaN(arr[r-2])) ? NaN : (x - 2*arr[r-1] + arr[r-2]));
+      }
+      case 'pctchange': case 'pctchg': {
+        const k = Math.max(1, Math.round(g.arg === undefined ? 1 : g.arg));
+        return arr.map((x,r)=> (r - k < 0 || isNaN(x) || isNaN(arr[r-k]) || arr[r-k] === 0) ? NaN : ((x - arr[r-k]) / arr[r-k]) * 100);
+      }
+      case 'rank': {
+        const desc = g.arg ? true : false;
+        const q = fin.slice().sort((a,b)=>desc ? b-a : a-b);
+        return arr.map(x=>isNaN(x)?NaN:q.indexOf(x)+1);
+      }
+      case 'zscore': { const sd = Math.sqrt(varr); return arr.map(x=>isNaN(x)?NaN:(x-mn)/sd); }
+      case 'normalize': {
+        if(!n) return arr.map(()=>NaN);
+        const lo = __psMin([...fin]), hi = __psMax([...fin]), sp = hi - lo;
+        const a0 = g.arg === undefined ? 0 : g.arg, b0 = g.arg2 === undefined ? 1 : g.arg2;
+        return arr.map(x=>isNaN(x)?NaN:(sp===0 ? a0 : a0 + ((x-lo)/sp)*(b0-a0)));
+      }
+      case 'movavg': case 'sma': case 'rollmean': {
+        const w = Math.max(1, Math.round(g.arg === undefined ? 3 : g.arg));
+        return arr.map((x,r)=>{ const win=arr.slice(Math.max(0,r-w+1),r+1).filter(v=>!isNaN(v)); return win.length ? win.reduce((a,b)=>a+b,0)/win.length : NaN; });
+      }
+      case 'rollsum': {
+        const w = Math.max(1, Math.round(g.arg === undefined ? 3 : g.arg));
+        return arr.map((x,r)=>{ const win=arr.slice(Math.max(0,r-w+1),r+1).filter(v=>!isNaN(v)); return win.length ? win.reduce((a,b)=>a+b,0) : NaN; });
+      }
+      case 'rollstd': {
+        const w = Math.max(2, Math.round(g.arg === undefined ? 3 : g.arg));
+        return arr.map((x,r)=>{ const win=arr.slice(Math.max(0,r-w+1),r+1).filter(v=>!isNaN(v)); if(win.length < 2) return NaN; const m=win.reduce((a,b)=>a+b,0)/win.length; return Math.sqrt(win.reduce((s,v)=>s+(v-m)*(v-m),0)/(win.length-1)); });
+      }
+      case 'rollmin': {
+        const w = Math.max(1, Math.round(g.arg === undefined ? 3 : g.arg));
+        return arr.map((x,r)=>{ const win=arr.slice(Math.max(0,r-w+1),r+1).filter(v=>!isNaN(v)); return win.length ? __psMin(win) : NaN; });
+      }
+      case 'rollmax': {
+        const w = Math.max(1, Math.round(g.arg === undefined ? 3 : g.arg));
+        return arr.map((x,r)=>{ const win=arr.slice(Math.max(0,r-w+1),r+1).filter(v=>!isNaN(v)); return win.length ? __psMax(win) : NaN; });
+      }
+      case 'rollmedian': {
+        const w = Math.max(1, Math.round(g.arg === undefined ? 3 : g.arg));
+        return arr.map((x,r)=>{ const win=arr.slice(Math.max(0,r-w+1),r+1).filter(v=>!isNaN(v)); return win.length ? medOf(win) : NaN; });
+      }
+      case 'ema': {
+        const aRaw = g.arg === undefined ? 0.25 : g.arg;
+        const alpha = aRaw > 1 ? 2 / (aRaw + 1) : Math.max(1e-6, Math.min(1, aRaw));
+        let prev = NaN;
+        return arr.map(x=>{
+          if(isNaN(x)) return NaN;
+          prev = isNaN(prev) ? x : (alpha * x + (1 - alpha) * prev);
+          return prev;
+        });
+      }
+      case 'interp': {
+        const res = arr.slice();
+        let prevIdx = -1;
+        for(let r = 0; r < res.length; r++){
+          if(!isNaN(res[r])){
+            if(prevIdx >= 0 && r - prevIdx > 1){
+              const y0 = res[prevIdx], y1 = res[r], gap = r - prevIdx;
+              for(let j = 1; j < gap; j++) res[prevIdx + j] = y0 + (y1 - y0) * (j / gap);
+            }
+            prevIdx = r;
+          }
+        }
+        return res;
+      }
+      case 'lag': {
+        const k = Math.max(1, Math.round(g.arg === undefined ? 1 : g.arg));
+        const fill = g.arg2 !== undefined ? g.arg2 : NaN;
+        return arr.map((x,r)=> (r - k >= 0 && arr[r-k] !== undefined && !isNaN(arr[r-k])) ? arr[r-k] : fill);
+      }
+      case 'lead': {
+        const k = Math.max(1, Math.round(g.arg === undefined ? 1 : g.arg));
+        const fill = g.arg2 !== undefined ? g.arg2 : NaN;
+        return arr.map((x,r)=> (r + k < arr.length && arr[r+k] !== undefined && !isNaN(arr[r+k])) ? arr[r+k] : fill);
+      }
+    }
+    return NaN;
+  });
+
+  let lastData = rows;
+  const allRefs = (comp.crossUsed || []);
+  if(allRefs.length || comp.used.length){
+    lastData = 0;
+    for(let r = 0; r < rows; r++){
+      const hasLocal = comp.used.some(k=> $R(activeSheetIdx, k, r) !== '' && String($R(activeSheetIdx, k, r)).trim() !== '');
+      const hasCross = allRefs.some(cr=> $R(cr.si, cr.k, r) !== '' && String($R(cr.si, cr.k, r)).trim() !== '');
+      if(hasLocal || hasCross) lastData = r + 1;
+    }
   }
-  return {out, errs, blanks, firstErr, rows};
+  const out = []; let errs = 0, blanks = 0, firstErr = -1;
+  for(let r = 0; r < total; r++){
+    if(range && (r + 1 < range[0] || r + 1 > range[1])){ out.push(undefined); continue; }
+    const V = columns.map(c=>num(c.values[r]));
+    const strictLocalFail = comp.strictUsed && comp.strictUsed.length && comp.strictUsed.some(k=>isNaN(V[k]));
+    const strictCrossFail = (comp.crossUsed || []).some(cr => cr.strict && cr.si !== activeSheetIdx && isNaN($xv(cr.si, cr.k, r)));
+    if(strictLocalFail || strictCrossFail){ out.push(''); if(r < lastData) blanks++; continue; }
+    if((allRefs.length || comp.used.length) && r >= lastData){ out.push(''); continue; }
+    let y;
+    const rawLookup = (si, k) => $R(si, k, r);
+    const xvLookup = (si, k) => $xv(si, k, r);
+    try{ y = comp.fn(V, r + 1, rows, PSF_FUNCS, $c, GV, xvLookup, $xc, rawLookup); }catch(e){ y = NaN; }
+    if(typeof y === 'boolean') y = y ? 1 : 0;
+    if(typeof y === 'string'){ out.push(y); }
+    else if(typeof y === 'number' && isFinite(y)){ out.push(Number(y.toPrecision(12))); }
+    else { out.push(''); errs++; if(firstErr < 0) firstErr = r + 1; }
+  }
+  return { out, errs, blanks, firstErr, rows };
 }
-/* compile + fill the column. Returns a short status string. */
+
 function psfMerge(c, out){ const old=c.values.slice(); const n=Math.max(old.length,out.length); const nv=[]; for(let r=0;r<n;r++){ nv.push(out[r]!==undefined ? out[r] : (old[r]===undefined?'':old[r])); } return nv; }
 function psfHistory(add){
   try{
@@ -3337,47 +4035,98 @@ function psfApply(text, defaultCi, live, range){
     columns.push({name:comp.newName, longName:'Column '+comp.newName, type:'Y', values:new Array(numRows).fill('')});
     comp.ci = columns.length-1; created = true;
   }
+  if(res.out.length > numRows){
+    numRows = res.out.length;
+    columns.forEach(col=>{ while(col.values.length < numRows) col.values.push(''); });
+  }
   const c = columns[comp.ci];
   c.values = psfMerge(c, res.out);
   c.fx = comp.expr;
   c.fxRange = range||null;
   const random = /\brandn?\s*\(/i.test(comp.expr);
-  c.fxLive = (live!==false) && !comp.used.includes(comp.ci) && !random;   /* self-referencing or random formulas run once */
+  c.fxLive = (live!==false) && !comp.used.includes(comp.ci) && !random;
   lastInputSig = null;
   psfHistory((created||comp.ci>=0 ? c.name : '')+' = '+comp.expr);
   renderSheet(); scheduleAutosave();
   return (created?'New column ':'Column ')+c.name+' = '+comp.expr+(range?'  (rows '+range[0]+'–'+range[1]+')':'')+'  →  '+res.out.filter(v=>v!==''&&v!==undefined).length+' values filled'
-    + (res.errs?(', '+res.errs+' undefined (divide by 0 or no previous row; first at row '+res.firstErr+')'):'')
+    + (res.errs?(', '+res.errs+' undefined (missing input or boundary; first at row '+res.firstErr+')'):'')
     + (res.blanks?(', '+res.blanks+' blank row(s) skipped'):'')
     + (c.fxLive?'  · live: updates when the data changes':(random?'  · random values: re-run to regenerate':''));
 }
-/* ---- live formulas: columns with c.fxLive recompute whenever the other (input) columns change ---- */
+
+/* ---- live formulas: supports same-sheet AND cross-sheet reactive recalculation ---- */
 let lastInputSig = null;
-function psfRecalcLive(){
-  const live = []; columns.forEach((c,i)=>{ if(c.fxLive && c.fx) live.push(i); });
+function psfRecalcSheetIdx(si){
+  const targetCols = (si === activeSheetIdx) ? columns : (sheets[si] && sheets[si].columns);
+  if(!targetCols || !targetCols.length) return false;
+  const live = []; targetCols.forEach((c,i)=>{ if(c && c.fxLive && c.fx) live.push(i); });
   if(!live.length) return false;
+  const origCols = columns, origNumRows = numRows, origActive = activeSheetIdx;
   let changed = false;
-  for(let pass=0; pass<Math.min(live.length,6); pass++){
-    let ch = false;
-    for(const i of live){
-      let comp; try{ comp = psfCompile(columns[i].name+' = '+columns[i].fx, i); }catch(e){ continue; }
-      const res = psfEvaluate(comp, 0, columns[i].fxRange||null), c = columns[i];
-      const nv = psfMerge(c, res.out);
-      if(nv.length!==c.values.length || nv.some((v,k)=>v!==c.values[k])){ c.values = nv; ch = true; }
+  if(si !== origActive){
+    columns = targetCols;
+    numRows = sheets[si].numRows || __psMax([0, ...targetCols.map(c=>c.values.length)]);
+    activeSheetIdx = si;
+  }
+  try{
+    for(let pass = 0; pass < Math.min(live.length, 6); pass++){
+      let ch = false;
+      for(const i of live){
+        let comp; try{ comp = psfCompile(columns[i].name + ' = ' + columns[i].fx, i); }catch(e){ continue; }
+        const res = psfEvaluate(comp, 0, columns[i].fxRange || null), c = columns[i];
+        if(res.out.length > numRows){
+          numRows = res.out.length;
+          if(sheets[si]) sheets[si].numRows = numRows;
+          columns.forEach(col=>{ while(col.values.length < numRows) col.values.push(''); });
+        }
+        const nv = psfMerge(c, res.out);
+        if(nv.length !== c.values.length || nv.some((v,k)=>v !== c.values[k])){ c.values = nv; ch = true; }
+      }
+      if(!ch) break; changed = true;
     }
-    if(!ch) break; changed = true;
+  } finally {
+    if(si !== origActive){
+      columns = origCols;
+      numRows = origNumRows;
+      activeSheetIdx = origActive;
+    }
   }
   return changed;
+}
+function psfRecalcLive(){
+  let anyChanged = false;
+  for(let si = 0; si < sheets.length; si++){
+    if(si === activeSheetIdx) continue;
+    const sc = sheets[si] && sheets[si].columns;
+    if(sc && sc.some(c => c && c.fxLive && c.fx && c.fx.indexOf('!') >= 0)){
+      if(psfRecalcSheetIdx(si)) anyChanged = true;
+    }
+  }
+  if(psfRecalcSheetIdx(activeSheetIdx)) anyChanged = true;
+  return anyChanged;
 }
 let _fxRecalcT = null;
 function psTriggerLiveFxRecalc(immediate){
   const run = ()=>{
     try{
-      if(PS_REACTIVE.inLiveFx || !columns.some(c=>c.fxLive && c.fx)) return;
+      if(PS_REACTIVE.inLiveFx) return;
+      const hasAnyLive = sheets.some((s, si)=>{
+        const cs = (si === activeSheetIdx) ? columns : (s && s.columns);
+        return cs && cs.some(c => c && c.fxLive && c.fx);
+      });
+      if(!hasAnyLive) return;
       const ae = document.activeElement;
       if(ae && ae.matches && ae.matches('#psFxIn, #promptModal input, #promptModal select')) return;
-      let tot = 0; columns.forEach(c=>tot += c.values.length); if(tot > 200000) return;
-      const sig = columns.map(c=>c.fxLive ? '~' : (c.name + '|' + c.values.join('\u0001'))).join('\u0002');
+      let tot = 0;
+      sheets.forEach((s, si)=>{
+        const cs = (si === activeSheetIdx) ? columns : (s && s.columns);
+        if(cs) cs.forEach(c=>{ tot += c.values.length; });
+      });
+      if(tot > 250000) return;
+      const sig = sheets.map((s, si)=>{
+        const cs = (si === activeSheetIdx) ? columns : (s && s.columns);
+        return (s ? s.name : '') + ':' + (cs || []).map(c=>c.fxLive ? ('~'+c.name) : (c.name + '|' + c.values.join('\u0001'))).join('\u0002');
+      }).join('\u0003');
       if(sig === lastInputSig) return;
       lastInputSig = sig;
       PS_REACTIVE.inLiveFx = true;
@@ -3407,23 +4156,25 @@ PS_REACTIVE.onDirty(['sheet','cols'], ()=>{ if(!PS_REACTIVE.inLiveFx) psTriggerL
   const wrap = document.getElementById('sheetWrap'); if(!wrap || document.getElementById('psFxBar')) return;
   const bar = document.createElement('div'); bar.id='psFxBar';
   bar.innerHTML = '<span class="nm" id="psFxName" title="Selected column">A</span><span class="fxl">ƒx</span>'+
-    '<input class="fxin" id="psFxIn" autocomplete="off" spellcheck="false" placeholder="Select a column, then type an equation like  C = A + B  or  D = sin(A*B)/C  and press Enter">'+
+    '<input class="fxin" id="psFxIn" autocomplete="off" spellcheck="false" placeholder="e.g. C = A + B,  B = lag(A, 1),  C = Sheet1!B * 2,  D = datediff(A, A[1], \'days\')">'+
     '<button class="btn" id="psFxGo" title="Calculate and fill the column (Enter)">Fill</button>'+
     '<label title="Recalculate automatically when the other columns change"><input type="checkbox" id="psFxLiveCk" checked> live</label>'+
+    '<button class="btn" id="psFreezeBtn" title="Freeze left columns so they stay pinned while scrolling horizontally">❄ Freeze</button>'+
     '<button class="btn" id="psFxStatsBtn" title="Toggle pinned column summary row (Mean ± SD, N, Min–Max)">Σ Stats</button>'+
-    '<button class="btn" id="psFxMore" title="Open Set Column Values dialog with function catalog, Col(A) syntax &amp; history (Ctrl+Q)">…</button>';
+    '<button class="btn" id="psFxMore" title="Open Set Column Values dialog with function catalog, Cross-sheet syntax &amp; history (Ctrl+Q)">…</button>';
   wrap.parentNode.insertBefore(bar, wrap);
   const inp = document.getElementById('psFxIn'), nm = document.getElementById('psFxName'), ck = document.getElementById('psFxLiveCk');
   let lastKey = null;
   const curCi = ()=>{ const f=selFocus||selAnchor; const ci=f?f.ci:0; return columns[ci]?ci:-1; };
   const sync = (force)=>{
     const ci = curCi(); if(ci<0) return; const c = columns[ci];
-    const key = ci+'|'+c.name+'|'+(c.fx||'')+'|'+c.fxLive+'|'+columns.length;
+    const key = ci+'|'+c.name+'|'+(c.fx||'')+'|'+c.fxLive+'|'+columns.length+'|'+psGetFrozenCols();
     if(!force && key===lastKey) return; lastKey = key;
     nm.textContent = c.name;
     inp.value = c.fx ? (c.name+' = '+c.fx) : '';
     ck.checked = c.fx ? !!c.fxLive : true;
     inp.classList.remove('bad'); inp.title='';
+    psApplyFrozenColumns();
   };
   const validate = ()=>{
     const t = inp.value.trim(); if(!t){ inp.classList.remove('bad'); inp.title=''; return; }
@@ -3448,6 +4199,57 @@ PS_REACTIVE.onDirty(['sheet','cols'], ()=>{ if(!PS_REACTIVE.inLiveFx) psTriggerL
   });
   document.getElementById('psFxGo').onclick = go;
   document.getElementById('psFxMore').onclick = ()=>{ if(window.__psIcons&&window.__psIcons.fx) window.__psIcons.fx(inp.value.trim()||undefined); };
+
+  const fBtn = document.getElementById('psFreezeBtn');
+  if(fBtn){
+    fBtn.onclick = (e)=>{
+      e.stopPropagation();
+      const prev = document.getElementById('psFreezeMenuPop');
+      if(prev){ prev.remove(); return; }
+      const pop = document.createElement('div');
+      pop.id = 'psFreezeMenuPop';
+      pop.setAttribute('role', 'menu');
+      const curF = psGetFrozenCols();
+      const addOpt = (label, val, cur) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.setAttribute('role', 'menuitem');
+        if(cur) b.className = 'cur';
+        b.innerHTML = '<span>' + psEsc(label) + '</span><span>' + (cur ? '✓' : '') + '</span>';
+        b.onclick = ()=>{ pop.remove(); psSetFrozenCols(val); };
+        pop.appendChild(b);
+      };
+      addOpt('Unfreeze all columns (0)', 0, curF === 0);
+      const maxPick = Math.min(Math.max(0, columns.length - 1), 6);
+      for(let k = 1; k <= maxPick; k++){
+        addOpt('Freeze A–' + columns[k - 1].name + ' (' + k + ' col' + (k > 1 ? 's' : '') + ')', k, curF === k);
+      }
+      const selC = curCi();
+      if(selC >= maxPick && selC < columns.length - 1){
+        addOpt('Freeze through ' + columns[selC].name + ' (' + (selC + 1) + ' cols)', selC + 1, curF === selC + 1);
+      }
+      document.body.appendChild(pop);
+      const rect = fBtn.getBoundingClientRect();
+      pop.style.left = Math.min(window.innerWidth - 210, Math.max(4, rect.left)) + 'px';
+      pop.style.top = Math.min(window.innerHeight - 240, Math.max(4, rect.bottom + 3)) + 'px';
+      const dismiss = (ev)=>{ if(!ev.target || !ev.target.closest || (!ev.target.closest('#psFreezeMenuPop') && !ev.target.closest('#psFreezeBtn'))){ pop.remove(); document.removeEventListener('mousedown', dismiss, true); } };
+      setTimeout(()=>document.addEventListener('mousedown', dismiss, true), 0);
+    };
+  }
+  const mFreeze = document.getElementById('mFreezeCols');
+  if(mFreeze){
+    mFreeze.onclick = ()=>{
+      const maxF = Math.max(0, columns.length - 1);
+      const curF = psGetFrozenCols();
+      const opts = ['<option value="0"' + (curF===0?' selected':'') + '>None (0 frozen columns)</option>']
+        .concat(columns.slice(0, maxF).map((c, i)=>'<option value="' + (i+1) + '"' + (curF===i+1?' selected':'') + '>Through ' + psEsc(c.name) + ' (' + (i+1) + ' column' + (i>0?'s':'') + ')</option>')).join('');
+      showPrompt('Freeze Left Columns', '<label>Keep columns pinned during horizontal scroll:<br><select class="num" style="width:100%" id="pFreezeCount">' + opts + '</select></label><p class="small">Frozen columns stay visible on the left alongside row numbers.</p>', ()=>{
+        psSetFrozenCols(+document.getElementById('pFreezeCount').value);
+      });
+    };
+  }
+  window.addEventListener('resize', ()=>{ clearTimeout(window.__psFreezeResT); window.__psFreezeResT = setTimeout(()=>{ try{ psApplyFrozenColumns(); }catch(_){} }, 80); });
+
   const sBtn = document.getElementById('psFxStatsBtn');
   if(sBtn){
     const syncSBtn = ()=>{
@@ -3466,7 +4268,7 @@ PS_REACTIVE.onDirty(['sheet','cols'], ()=>{ if(!PS_REACTIVE.inLiveFx) psTriggerL
   PS_REACTIVE.onDirty(['sel','sheet','cols','fx'], ()=>{ if(document.activeElement!==inp) sync(false); });
   sync(true);
 })();
-window.psfCompile = psfCompile; window.psfEvaluate = psfEvaluate; window.psfApply = psfApply;
+window.psfCompile = psfCompile; window.psfEvaluate = psfEvaluate; window.psfApply = psfApply; window.psGetFrozenCols = psGetFrozenCols; window.psSetFrozenCols = psSetFrozenCols; window.psApplyFrozenColumns = psApplyFrozenColumns; window.psTriggerLiveFxRecalc = psTriggerLiveFxRecalc; window.psfRecalcLive = psfRecalcLive;
 
 function buildGraphTypeUI(){
   const menu = document.getElementById('graphTypeMenu');
@@ -3518,13 +4320,18 @@ function buildDatasetsForStandard(gtype){
     if(yCis.some(ci=>fin(columns[ci].values[r]))) keep.push(r);
   }
   const filterRows = !(gtype==='scatter'||gtype==='bubble');
+  const isDateColCheck = col => {
+    if(!col || !Array.isArray(col.values)) return false;
+    const sample = col.values.filter(v => v !== undefined && String(v).trim() !== '').slice(0, 20);
+    return sample.length > 0 && sample.every(v => !!psParseDateTime(v));
+  };
   let xy = false;
   if(lineFamily && yCis.length > 0){
     let anyPoint = false, allPairedFinite = true;
     for(const ci of yCis){
       const px = getXColForY(ci);
       const xvArr = columns[px] ? columns[px].values : [];
-      if(columns[px] && (columns[px].type==='none' || columns[px].type==='disregard')){ allPairedFinite = false; break; }
+      if(columns[px] && (columns[px].type==='none' || columns[px].type==='disregard' || isDateColCheck(columns[px]))){ allPairedFinite = false; break; }
       for(let r=0; r<columns[ci].values.length; r++){
         if(_psRowMasked(r)) continue;
         if(fin(columns[ci].values[r])){
@@ -3772,8 +4579,10 @@ function resetChartZoom(){
   window._psZoomStack = [];
   window._psMarqueeBox = null;
   psUpdateZoomBackBtn();
-  ['x','y','y1'].forEach(axisId=>{
-    if(chart.options.scales[axisId]){ delete chart.options.scales[axisId].min; delete chart.options.scales[axisId].max; }
+  Object.keys(chart.options.scales || {}).forEach(axisId=>{
+    if(axisId === 'x' || /^y\d*$/.test(axisId)){
+      delete chart.options.scales[axisId].min; delete chart.options.scales[axisId].max;
+    }
   });
   chart.update(); // let Chart.js auto-recompute the full-extent scale range from the raw data first...
   if(resampleDynamicFitCurves()) chart.update(); // ...then resample any fit curves against that now-restored full range
@@ -3787,36 +4596,85 @@ document.getElementById('resetZoomBtn').onclick = resetChartZoom;
   let marqueeState = null;
   let pinchState = null;
 
+  function computeZoomedBounds(sc, pixVal, zoomFactor){
+    if(!sc || !sc.getValueForPixel) return null;
+    const anchor = sc.getValueForPixel(pixVal);
+    if(anchor === null || !isFinite(anchor) || !isFinite(sc.min) || !isFinite(sc.max)) return null;
+    if(sc.type === 'logarithmic'){
+      if(!(anchor > 0) || !(sc.min > 0) || !(sc.max > 0)) return null;
+      const lMin = Math.log10(sc.min), lMax = Math.log10(sc.max), lA = Math.log10(anchor);
+      const nMin = Math.pow(10, lA - (lA - lMin) * zoomFactor);
+      const nMax = Math.pow(10, lA + (lMax - lA) * zoomFactor);
+      if(!(nMin > 0) || !isFinite(nMax) || nMax <= nMin) return null;
+      return [nMin, nMax];
+    }
+    const nMin = anchor - (anchor - sc.min) * zoomFactor;
+    const nMax = anchor + (sc.max - anchor) * zoomFactor;
+    if(!isFinite(nMin) || !isFinite(nMax) || (nMax - nMin) < 1e-12) return null;
+    return [nMin, nMax];
+  }
   function zoomAtPoint(mx, my, zoomFactor, pushHistory){
     const xScale = chart.scales.x, yScale = chart.scales.y;
-    if(!xScale || !yScale || !xScale.getValueForPixel) return false;
-    const xVal = xScale.getValueForPixel(mx), yVal = yScale.getValueForPixel(my);
-    if(xVal===null || yVal===null || !isFinite(xVal) || !isFinite(yVal)) return false;
-    const newXMin = xVal - (xVal-xScale.min)*zoomFactor, newXMax = xVal + (xScale.max-xVal)*zoomFactor;
-    const newYMin = yVal - (yVal-yScale.min)*zoomFactor, newYMax = yVal + (yScale.max-yVal)*zoomFactor;
-    if(newXMax-newXMin < 1e-9 || newYMax-newYMin < 1e-9) return false;
+    const xb = computeZoomedBounds(xScale, mx, zoomFactor);
+    const yb = computeZoomedBounds(yScale, my, zoomFactor);
+    if(!xb || !yb) return false;
     if(pushHistory) psPushZoomState();
-    chart.options.scales.x.min = newXMin; chart.options.scales.x.max = newXMax;
-    chart.options.scales.y.min = newYMin; chart.options.scales.y.max = newYMax;
-    resampleDynamicFitCurves([newXMin, newXMax]);
+    chart.options.scales.x.min = xb[0]; chart.options.scales.x.max = xb[1];
+    chart.options.scales.y.min = yb[0]; chart.options.scales.y.max = yb[1];
+    Object.keys(chart.scales || {}).forEach(k=>{
+      if(k !== 'y' && /^y\d+$/.test(k) && chart.options.scales[k]){
+        const b = computeZoomedBounds(chart.scales[k], my, zoomFactor);
+        if(b){ chart.options.scales[k].min = b[0]; chart.options.scales[k].max = b[1]; }
+      }
+    });
+    resampleDynamicFitCurves([xb[0], xb[1]]);
     return true;
   }
   function beginPan(clientX, clientY){
     const xScale = chart.scales.x, yScale = chart.scales.y;
     if(!xScale || !yScale) return null;
-    return { startX:clientX, startY:clientY, xMin:xScale.min, xMax:xScale.max, yMin:yScale.min, yMax:yScale.max, pixLeft:xScale.left, pixRight:xScale.right, pixTop:yScale.top, pixBottom:yScale.bottom };
+    const yScales = {};
+    Object.keys(chart.scales || {}).forEach(k=>{
+      if(k === 'y' || /^y\d+$/.test(k)){
+        const sc = chart.scales[k];
+        if(sc && isFinite(sc.min) && isFinite(sc.max)){
+          yScales[k] = { min:sc.min, max:sc.max, type:sc.type, top:sc.top, bottom:sc.bottom };
+        }
+      }
+    });
+    return {
+      startX:clientX, startY:clientY,
+      xMin:xScale.min, xMax:xScale.max, xType:xScale.type, pixLeft:xScale.left, pixRight:xScale.right,
+      yMin:yScale.min, yMax:yScale.max, pixTop:yScale.top, pixBottom:yScale.bottom,
+      yScales
+    };
   }
   function applyPan(state, clientX, clientY){
     const dxPix = clientX - state.startX, dyPix = clientY - state.startY;
-    const pixPerXUnit = (state.pixRight-state.pixLeft) / (state.xMax-state.xMin || 1);
-    const pixPerYUnit = (state.pixBottom-state.pixTop) / (state.yMax-state.yMin || 1);
-    const dxData = dxPix / pixPerXUnit;
-    const dyData = dyPix / pixPerYUnit;
-    chart.options.scales.x.min = state.xMin - dxData;
-    chart.options.scales.x.max = state.xMax - dxData;
-    chart.options.scales.y.min = state.yMin + dyData;
-    chart.options.scales.y.max = state.yMax + dyData;
-    resampleDynamicFitCurves([state.xMin - dxData, state.xMax - dxData]);
+    const pixW = Math.max(1, state.pixRight - state.pixLeft);
+    let nxMin, nxMax;
+    if(state.xType === 'logarithmic' && state.xMin > 0 && state.xMax > 0){
+      const xf = Math.pow(state.xMax / state.xMin, -dxPix / pixW);
+      nxMin = state.xMin * xf; nxMax = state.xMax * xf;
+    } else {
+      const dxData = dxPix * ((state.xMax - state.xMin) / pixW);
+      nxMin = state.xMin - dxData; nxMax = state.xMax - dxData;
+    }
+    chart.options.scales.x.min = nxMin;
+    chart.options.scales.x.max = nxMax;
+    Object.keys(state.yScales || {}).forEach(k=>{
+      const ys = state.yScales[k], opt = chart.options.scales && chart.options.scales[k];
+      if(!ys || !opt) return;
+      const pixH = Math.max(1, ys.bottom - ys.top);
+      if(ys.type === 'logarithmic' && ys.min > 0 && ys.max > 0){
+        const yf = Math.pow(ys.max / ys.min, dyPix / pixH);
+        opt.min = ys.min * yf; opt.max = ys.max * yf;
+      } else {
+        const dyData = dyPix * ((ys.max - ys.min) / pixH);
+        opt.min = ys.min + dyData; opt.max = ys.max + dyData;
+      }
+    });
+    resampleDynamicFitCurves([nxMin, nxMax]);
   }
   const relPos = (e)=>{
     const rect = canvas.getBoundingClientRect();
@@ -5857,7 +6715,7 @@ function serializeProject(){
     version: 3,
     activeSheetIdx,
     sheets: sheets.map(s=>{
-      const out = {name:s.name, numRows:s.numRows, columns:s.columns, folder:s.folder||'', src:s.src||'', excludedRows:Array.isArray(s.excludedRows)?s.excludedRows:[], locked:!!s.locked};
+      const out = {name:s.name, numRows:s.numRows, columns:s.columns, folder:s.folder||'', src:s.src||'', excludedRows:Array.isArray(s.excludedRows)?s.excludedRows:[], locked:!!s.locked, frozenCols:Math.max(0, Math.floor(+s.frozenCols||0))};
       if(s.isMatrix){ out.isMatrix = true; if(s.matrix) out.matrix = _psCloneSafe(s.matrix); }
       return out;
     }),
@@ -5868,7 +6726,8 @@ function serializeProject(){
     activeGraphIdx,
     graphs: _psCloneSafe(graphs),
     activeReportIdx,
-    reports: _psCloneSafe(reports)
+    reports: _psCloneSafe(reports),
+    layoutComposer: (window.PS_LAYOUT_COMPOSE_PRO && typeof window.PS_LAYOUT_COMPOSE_PRO.serializeState === 'function') ? window.PS_LAYOUT_COMPOSE_PRO.serializeState() : null
   };
 }
 function saveProject(){
@@ -5881,7 +6740,7 @@ function restoreProjectFromObject(proj){
   if(!proj || !Array.isArray(proj.sheets) || !proj.sheets.length) throw new Error('Not a valid PlotStudio project file.');
   window._psExplicitProjectLoaded = true;
   sheets = proj.sheets.map(s=>{
-    const out = {name:s.name||'Sheet', numRows:s.numRows||0, columns:s.columns||[], folder:s.folder||'', src:s.src||'', excludedRows:Array.isArray(s.excludedRows)?s.excludedRows:[], locked:!!s.locked};
+    const out = {name:s.name||'Sheet', numRows:s.numRows||0, columns:s.columns||[], folder:s.folder||'', src:s.src||'', excludedRows:Array.isArray(s.excludedRows)?s.excludedRows:[], locked:!!s.locked, frozenCols:Math.max(0, Math.floor(+s.frozenCols||0))};
     if(s.isMatrix){ out.isMatrix = true; if(s.matrix) out.matrix = _psCloneSafe(s.matrix); }
     return out;
   });
@@ -5922,6 +6781,9 @@ function restoreProjectFromObject(proj){
     activeReportIdx = -1;
   }
   applyGraphToUI(activeGraphIdx);
+  if(window.PS_LAYOUT_COMPOSE_PRO && typeof window.PS_LAYOUT_COMPOSE_PRO.restoreState === 'function'){
+    try{ window.PS_LAYOUT_COMPOSE_PRO.restoreState(proj.layoutComposer || null); }catch(_){}
+  }
   renderNamedRangeList();
   renderReportTabs();
   renderActiveReportSheet();
@@ -6124,7 +6986,7 @@ document.addEventListener('keydown', e=>{
   if(isTextField && ctrlOrMeta && (e.key.toLowerCase()==='z' || e.key.toLowerCase()==='y')) return;
   if(ctrlOrMeta && e.key.toLowerCase()==='z' && !e.shiftKey){ e.preventDefault(); doUndo(); }
   else if(ctrlOrMeta && (e.key.toLowerCase()==='y' || (e.shiftKey && e.key.toLowerCase()==='z'))){ e.preventDefault(); doRedo(); }
-  else if(ctrlOrMeta && e.key.toLowerCase()==='s'){ e.preventDefault(); saveProject(); }
+  else if(ctrlOrMeta && !e.shiftKey && !e.altKey && e.key.toLowerCase()==='s'){ e.preventDefault(); saveProject(); }
 });
 initFillHandle();
 updateUndoRedoUI();
@@ -11802,21 +12664,25 @@ window.__psIcons=(function(){
     const esc = t=>String(t).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
     const start = typeof prefill==='string' ? prefill : (c0.fx ? c0.name+' = '+c0.fx : '');
     const colOpts = columns.map((k,i)=>'<option value="'+i+'"'+(i===ci0?' selected':'')+'>'+psEsc(k.name)+(k.longName?' — '+esc(k.longName):'')+'</option>').join('');
-    const chips = ['C = A + B','C = Col(B) * 2','A = linspace(0, 10)','B = seq(1, 0.5)','D = sin(A*B)/C','B = A^2','B = A - mean(A)','B = cumsum(A)','B = zscore(A)','B = round(A/3,2)','B = if(A>5, 1, 0)']
+    const chips = ['C = A + B','B = lag(A, 1)','B = movavg(A, 3)','B = pctchange(A)','B = Sheet1!B * 2','B = datediff(A, A[1], "days")','A = linspace(0, 10)','B = zscore(A)','B = rollstd(A, 3)','B = if(A>5, 1, 0)']
       .map(x=>'<button type="button" class="btn pfx-chip" style="padding:1px 6px;margin:2px 3px 0 0;font-size:11px">'+esc(x)+'</button>').join('');
     const FN = [
-      ['Sequences',['linspace(0,10)','seq(1,0.5)','Col(A)']],
+      ['Sequences & Refs',['linspace(0,10)','seq(1,0.5)','Col(A)','Sheet1!B',"'Sheet 2'!Col(A)"]],
+      ['Date / Time',['datediff(A, A[1], "days")','dateadd(A, 7, "days")','datefmt(A, "YYYY-MM-DD")','year(A)','month(A)','day(A)','hour(A)','minute(A)','second(A)','weekday(A)','dayofyear(A)','epoch(A)','date(2026,11,28)','today()','now()']],
+      ['Vector / Rolling / Signal',['lag(A,1)','lead(A,1)','diff(A)','diff2(A)','pctchange(A)','cumsum(A)','cumprod(A)','cummin(A)','cummax(A)','movavg(A,3)','rollsum(A,3)','rollstd(A,3)','rollmin(A,3)','rollmax(A,3)','rollmedian(A,3)','ema(A,0.25)','interp(A)','rank(A)','zscore(A)','normalize(A,0,1)']],
+      ['Whole column / Pairwise',['sum(A)','mean(A)','median(A)','std(A)','var(A)','iqr(A)','mad(A)','geomean(A)','rms(A)','count(A)','min(A)','max(A)','first(A)','last(A)','percentile(A,90)','corr(A,B)','cov(A,B)','dot(A,B)']],
       ['Math',['sin(','cos(','tan(','asin(','acos(','atan(','atan2(y,x)','sinh(','cosh(','tanh(','exp(','ln(','log(','log2(','sqrt(','cbrt(','abs(','pow(a,b)','mod(a,b)','sq(','inv(','fact(','erf(','hypot(a,b)']],
-      ['Rounding',['round(x,2)','floor(','ceil(','trunc(','sign(','clamp(x,lo,hi)']],
+      ['Rounding & Missing',['round(x,2)','floor(','ceil(','trunc(','sign(','clamp(x,lo,hi)','coalesce(A,0)','isnan(A)','isempty(A)']],
       ['Angles',['sind(','cosd(','tand(','rad(','deg(']],
-      ['Logic / compare',['if(cond,a,b)','min(a,b)','max(a,b)']],
-      ['Whole column',['sum(A)','mean(A)','median(A)','std(A)','var(A)','count(A)','min(A)','max(A)','first(A)','last(A)','percentile(A,90)']],
-      ['Row by row',['cumsum(A)','cumprod(A)','diff(A)','rank(A)','zscore(A)','normalize(A)','movavg(A,3)','lag(A,1)','lead(A,1)']],
-      ['Random',['rand()','randn()']],
-      ['Constants / rows',['pi','e','i','n']]
+      ['Logic & Strings',['if(cond,a,b)','min(a,b)','max(a,b)','streq(A,"txt")','contains(A,"txt")','concat(A,"_",B)','upper(A)','lower(A)']],
+      ['Random & Constants',['rand()','randn()','pi','e','i','n']]
     ];
     const fnOpts = '<option value="">Insert function…</option>'+FN.map(g=>'<optgroup label="'+g[0]+'">'+g[1].map(f=>'<option>'+esc(f)+'</option>').join('')+'</optgroup>').join('');
-    const colInsOpts = '<option value="">Insert column…</option>'+columns.map(k=>'<option>'+esc(k.name)+'</option>').join('');
+    const otherSheetOpts = sheets.filter((s,idx)=>idx!==activeSheetIdx && s && s.columns).map(s=>{
+      const q = /^[A-Za-z_][A-Za-z0-9_.-]*$/.test(s.name) ? s.name : ("'"+s.name+"'");
+      return '<optgroup label="Sheet: '+esc(s.name)+'">'+s.columns.map(k=>'<option value="'+esc(q+'!'+k.name)+'">'+esc(q+'!'+k.name)+' — '+esc(k.longName||k.name)+'</option>').join('')+'</optgroup>';
+    }).join('');
+    const colInsOpts = '<option value="">Insert column…</option><optgroup label="Active sheet">'+columns.map(k=>'<option>'+esc(k.name)+'</option>').join('')+'</optgroup>'+otherSheetOpts;
     const hist = psfHistory();
     const histOpts = '<option value="">Recent equations…</option>'+hist.map(h=>'<option>'+esc(h)+'</option>').join('');
     showPrompt('Set Column Values (equation)',

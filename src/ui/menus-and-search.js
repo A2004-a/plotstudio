@@ -227,7 +227,7 @@
   const report=(title,head,rows,note)=>{
     if(!replaying){ reportLog.unshift({title,head,rows,note}); if(reportLog.length>20) reportLog.pop(); }
     showPrompt(title,
-      '<div style="overflow:auto;max-height:55vh"><table style="border-collapse:collapse;font:12px Arial"><tr>'+head.map(h=>'<th style="border:1px solid #aaa;padding:3px 7px;background:#eee">'+h+'</th>').join('')+'</tr>'+
+      '<div style="overflow:auto;max-height:55vh"><table style="border-collapse:collapse;font:12px Arial"><tr>'+head.map(h=>'<th style="border:1px solid var(--border,#aaa);padding:3px 7px;background:var(--panel-2,#eee);color:var(--ink,#111)">'+h+'</th>').join('')+'</tr>'+
       rows.map(r=>'<tr>'+r.map(x=>'<td style="border:1px solid #ccc;padding:3px 7px;text-align:right">'+x+'</td>').join('')+'</tr>').join('')+'</table></div>'+(note?'<div class="small" style="margin-top:6px">'+note+'</div>':'')+
       '<div style="margin-top:8px"><button type="button" class="btn" id="pRepCopy">Copy table</button> <button type="button" class="btn" id="pRepCsv">Download CSV</button></div>',()=>{});
     const plain=x=>String(x).replace(/<[^>]*>/g,'').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>');

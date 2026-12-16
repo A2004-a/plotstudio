@@ -45,9 +45,9 @@
    if(!(e.ctrlKey||e.metaKey)||e.altKey) return;
    const t=e.target; if(!(t&&t.closest&&t.closest('#sheet td input[data-ci]'))) return;
    const k=e.key.toLowerCase();
-   if(k==='d'&&!e.shiftKey){e.preventDefault();down();}
-   else if(k==='d'&&e.shiftKey){e.preventDefault();series();}
-   else if(k==='r'&&!e.shiftKey){e.preventDefault();right();}
+   if(k==='d'&&!e.shiftKey){e.preventDefault();e.stopImmediatePropagation();down();}
+   else if(k==='d'&&e.shiftKey){e.preventDefault();e.stopImmediatePropagation();series();}
+   else if(k==='r'&&!e.shiftKey){e.preventDefault();e.stopImmediatePropagation();right();}
  },true);
  /* add to the cell context menu */
  new MutationObserver(ms=>{ms.forEach(m=>m.addedNodes.forEach(n=>{

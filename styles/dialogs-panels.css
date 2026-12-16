@@ -330,7 +330,7 @@ html[data-hc] body{--bg:#fff;--panel:#fff;--panel-2:#fff;--border:#000;--ink:#00
 html[data-hc] body[data-theme="dark"]{--bg:#000;--panel:#000;--panel-2:#000;--border:#fff;--ink:#fff;--ink-dim:#eee;--accent:#ffd400;--accent-2:#ffd400;--grid-head:#1a1a1a;--row-alt:#000;--sel:#004a99}
 html[data-hc] *:focus-visible{outline:3px solid #ff8c00!important;outline-offset:2px!important}
 html[data-hc] button,html[data-hc] input,html[data-hc] select,html[data-hc] textarea{border:1.5px solid var(--border)!important}
-html[data-hc] body[data-theme="dark"] #titlebar,html[data-hc] body[data-theme="dark"] .btn.primary{color:#000}
+html[data-hc] body[data-theme="dark"] #titlebar,html[data-hc] body[data-theme="dark"] .btn.primary{background:var(--accent,#ffd400);color:#000}
 html[data-rm] *,html[data-rm] *::before,html[data-rm] *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
 
 /* [ps-step219] */
