@@ -220,7 +220,7 @@
     const d=!!(opt&&opt.dark), T=spPal(d), W = 450, H = 280, pad = { l: 112, r: 22, t: 18, b: 36 };
     const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
     const allX = fo.studies.flatMap(s => [s.lo, s.hi]).concat([fo.reCI[0], fo.reCI[1], 0]);
-    const xLo = Math.min(...allX), xHi = Math.max(...allX), sp = Math.max(1e-9, xHi - xLo);
+    const xLo = __psMin(allX), xHi = __psMax(allX), sp = Math.max(1e-9, xHi - xLo);
     const px = v => pad.l + ((v - (xLo - 0.08 * sp)) / (1.16 * sp)) * pw;
     const rowsTotal = fo.studies.length + 1;
     const rowH = ph / Math.max(2, rowsTotal);
@@ -351,7 +351,7 @@
 
     $('psSpPpRun').onclick = () => {
       try{
-        const idxs = ($('psSpPpCols').value || '').split(/[,\s]+/).map(Number).filter(Number.isFinite);
+        const idxs = ($('psSpPpCols').value || '').trim().split(/[,\s]+/).filter(Boolean).map(Number).filter(Number.isFinite);
         if(idxs.length < 6) throw new Error('Specify 6 column indices (Ca, Mg, NaK, Cl, SO4, HCO3).');
         const pp = piperPro(getNumCol(idxs[0]), getNumCol(idxs[1]), getNumCol(idxs[2]), getNumCol(idxs[3]), getNumCol(idxs[4]), getNumCol(idxs[5]));
         renderKpis('psSpPpKpis', [['Water Samples', String(pp.n), 'ps-sp2-ok'], ['Primary Facies', pp.samples[0].facies]]);
@@ -370,7 +370,7 @@
       try{
         const cols = window.columns || [];
         const obs = getNumCol(Number($('psSpTyRef').value)).filter(Number.isFinite);
-        const modIdxs = ($('psSpTyMods').value || '').split(/[,\s]+/).map(Number).filter(Number.isFinite);
+        const modIdxs = ($('psSpTyMods').value || '').trim().split(/[,\s]+/).filter(Boolean).map(Number).filter(Number.isFinite);
         const mods = modIdxs.map(ci => getNumCol(ci).slice(0, obs.length));
         const names = modIdxs.map(ci => (cols[ci] && (cols[ci].longName || cols[ci].name)) || 'Model');
         const ty = taylorPro(obs, mods, names);

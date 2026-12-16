@@ -272,10 +272,37 @@
       const hp = butterPassZeroPhase(ySrc, 'highpass', fLow, fs, order);
       yFiltUni = butterPassZeroPhase(hp, 'lowpass', fHigh, fs, order);
     } else {
-      // Zero-phase bandstop = LP(fLow) + HP(fHigh) (complementary split)
-      const fL = Math.max(fs * 1e-4, Math.min(fLow, fHigh - Math.max(fs * 2e-4, 0.002 * fNyq))), fH = Math.min(fNyq * 0.995, Math.max(fHigh, fL + Math.max(fs * 2e-4, 0.002 * fNyq))); const wa1 = Math.tan(Math.PI * fL / fs), wa2 = Math.tan(Math.PI * fH / fs), bwA = Math.max(1e-8, wa2 - wa1), w02 = wa1 * wa2, denB = 1 + w02 + bwA;
-      const secBS = { b0: (1 + w02) / denB, b1: 2 * (w02 - 1) / denB, b2: (1 + w02) / denB, a1: 2 * (w02 - 1) / denB, a2: (1 + w02 - bwA) / denB };
-      const passes = Math.max(1, Math.round(order / 4)); const padLen = Math.min(ySrc.length - 1, Math.max(12, order * 6)); const { arr: bsArr, pad: bsPad } = reflectPad(ySrc, padLen); let curBs = bsArr; for(let p=0;p<passes;p++) curBs = applyBiquadForward(curBs, secBS); curBs = curBs.slice().reverse(); for(let p=0;p<passes;p++) curBs = applyBiquadForward(curBs, secBS); curBs = curBs.slice().reverse(); yFiltUni = Array.from({length: ySrc.length}, (_, i) => curBs[bsPad + i]);
+      // Zero-phase Butterworth bandstop via exact LP->BS complex pole-zero bilinear cascade
+      const fL = Math.max(fs * 1e-4, Math.min(fLow, fHigh - Math.max(fs * 2e-4, 0.002 * fNyq)));
+      const fH = Math.min(fNyq * 0.995, Math.max(fHigh, fL + Math.max(fs * 2e-4, 0.002 * fNyq)));
+      const w1 = Math.tan(Math.PI * fL / fs), w2 = Math.tan(Math.PI * fH / fs);
+      const bw = Math.max(1e-8, w2 - w1), w02 = w1 * w2;
+      const Nlp = clamp(Math.round(order / 2) * 2, 2, 8), Mlp = Nlp >> 1;
+      const secsBS = [];
+      for(let k = 0; k < Mlp; k++){
+        const ang = Math.PI * (2 * k + Nlp + 1) / (2 * Nlp);
+        const pkRe = Math.cos(ang), pkIm = Math.sin(ang); // |pk| = 1, pkRe < 0
+        // Solve s^2 - B * conj(pk) * s + w02 = 0 (since 1/pk = conj(pk))
+        const bRe = bw * pkRe, bIm = -bw * pkIm;
+        const dRe = bRe * bRe - bIm * bIm - 4 * w02, dIm = 2 * bRe * bIm;
+        const dMag = Math.hypot(dRe, dIm);
+        const sqRe = Math.sqrt(0.5 * (dMag + dRe)), sqIm = (dIm >= 0 ? 1 : -1) * Math.sqrt(0.5 * Math.max(0, dMag - dRe));
+        const r1Re = 0.5 * (bRe + sqRe), r1Im = 0.5 * (bIm + sqIm);
+        const r2Re = 0.5 * (bRe - sqRe), r2Im = 0.5 * (bIm - sqIm);
+        for(const [sr, si] of [[r1Re, r1Im], [r2Re, r2Im]]){
+          const c1 = Math.max(1e-12, -2 * sr), c0 = sr * sr + si * si;
+          const den = 1 + c1 + c0;
+          secsBS.push({ b0: (1 + w02) / den, b1: 2 * (w02 - 1) / den, b2: (1 + w02) / den, a1: 2 * (c0 - 1) / den, a2: (1 - c1 + c0) / den });
+        }
+      }
+      const padLen = Math.min(ySrc.length - 1, Math.max(16, Nlp * 8));
+      const { arr: bsArr, pad: bsPad } = reflectPad(ySrc, padLen);
+      let curBs = bsArr;
+      for(let sIdx = 0; sIdx < secsBS.length; sIdx++) curBs = applyBiquadForward(curBs, secsBS[sIdx]);
+      curBs = curBs.slice().reverse();
+      for(let sIdx = 0; sIdx < secsBS.length; sIdx++) curBs = applyBiquadForward(curBs, secsBS[sIdx]);
+      curBs = curBs.slice().reverse();
+      yFiltUni = Array.from({length: ySrc.length}, (_, i) => curBs[bsPad + i]);
     }
 
     let yFiltered = yFiltUni;
@@ -357,6 +384,8 @@
     const prep = prepareSeries(xsIn, ysIn);
     const x = prep.x, y = prep.y, n = y.length;
     const method = opts.method || 'savgol'; // savgol | hampel | gaussian | loess | wavelet | movavg
+    const useUni = prep.resampled && (method === 'savgol' || method === 'gaussian' || method === 'wavelet' || method === 'movavg');
+    const ySrc = useUni ? prep.yUni : y;
     let win = parseInt(opts.window || 7, 10);
     if(win % 2 === 0) win++;
     win = clamp(win, 3, Math.max(3, Math.min(n | 1, 99)));
@@ -368,13 +397,13 @@
       const nSig = Math.max(1, parseFloat(opts.nsigma) || 3);
       for(let i=0;i<n;i++){
         const nbrs = [];
-        for(let j=Math.max(0,i-halfW); j<=Math.min(n-1,i+halfW); j++) if(j !== i) nbrs.push(y[j]);
+        for(let j=Math.max(0,i-halfW); j<=Math.min(n-1,i+halfW); j++) if(j !== i) nbrs.push(ySrc[j]);
         const med = medianOf(nbrs);
         const mad = 1.4826 * medianOf(nbrs.map(v => Math.abs(v - med)));
-        if(mad > 1e-18 && Math.abs(y[i] - med) > nSig * mad){
+        if(mad > 1e-18 && Math.abs(ySrc[i] - med) > nSig * mad){
           out[i] = med; spikesFixed++;
         } else {
-          out[i] = y[i];
+          out[i] = ySrc[i];
         }
       }
     } else if(method === 'savgol'){
@@ -387,7 +416,7 @@
           if(idx < 0) idx = -idx;
           if(idx >= n) idx = 2 * n - 2 - idx;
           idx = clamp(idx, 0, n - 1);
-          sum += weights[k + halfW] * y[idx];
+          sum += weights[k + halfW] * ySrc[idx];
         }
         out[i] = sum;
       }
@@ -399,7 +428,7 @@
         let s = 0;
         for(let k=-halfW;k<=halfW;k++){
           let idx = clamp(i + k, 0, n - 1);
-          s += (weights[k + halfW] / wSum) * y[idx];
+          s += (weights[k + halfW] / wSum) * ySrc[idx];
         }
         out[i] = s;
       }
@@ -429,7 +458,7 @@
       const c = new Float64Array(M);
       for(let i=0;i<M;i++){
         const idx = i < n ? i : Math.max(0, 2 * n - 2 - i);
-        c[i] = y[clamp(idx, 0, n - 1)];
+        c[i] = ySrc[clamp(idx, 0, n - 1)];
       }
       const levels = clamp(parseInt(opts.levels || 3, 10), 1, Math.max(1, Math.floor(Math.log2(M)) - 1));
       const invSqrt2 = Math.SQRT1_2;
@@ -466,11 +495,14 @@
     } else {
       for(let i=0;i<n;i++){
         let s=0, cnt=0;
-        for(let j=Math.max(0,i-halfW);j<=Math.min(n-1,i+halfW);j++){ s+=y[j]; cnt++; }
+        for(let j=Math.max(0,i-halfW);j<=Math.min(n-1,i+halfW);j++){ s+=ySrc[j]; cnt++; }
         out[i] = s / cnt;
       }
     }
 
+    if(useUni){
+      out = x.map(pchipBuild(prep.xUni, out));
+    }
     const residual = y.map((v, i) => v - out[i]);
     const noiseRms = Math.sqrt(residual.reduce((s,v)=>s+v*v, 0) / n);
     return { method, window: win, x, y, ySmoothed: out, residual, noiseRms, spikesFixed };
@@ -554,44 +586,48 @@
         baseline = x.map(fn);
       }
     } else if(method === 'snip'){
-      const mmY = minMax(y);
+      const yU = prep.yUni, mmY = minMax(yU);
       const shift = mmY.mn;
-      let v = y.map(q => Math.log(Math.log(Math.sqrt(Math.max(0, q - shift + 1)) + 1) + 1));
+      let v = yU.map(q => Math.log(Math.log(Math.sqrt(Math.max(0, q - shift + 1)) + 1) + 1));
       const win = clamp(parseInt(opts.win || Math.max(8, Math.round(n/12)), 10), 2, Math.max(2, (n>>1)-1));
       for(let m=win;m>=1;m--){
         const nv = v.slice();
         for(let i=m;i<n-m;i++){ const a = 0.5*(v[i-m] + v[i+m]); if(a < nv[i]) nv[i] = a; }
         v = nv;
       }
-      baseline = v.map(q => { const e = Math.exp(Math.exp(q) - 1) - 1; return e*e - 1 + shift; });
+      const z = v.map(q => { const e = Math.exp(Math.exp(q) - 1) - 1; return e*e - 1 + shift; });
+      baseline = prep.resampled ? x.map(pchipBuild(prep.xUni, z)) : z;
     } else if(method === 'rolling'){
+      const yU = prep.yUni;
       const h = clamp(parseInt(opts.win || Math.max(5, Math.round(n/14)), 10) >> 1, 1, n>>1);
-      const er = new Array(n), op = new Array(n);
-      for(let i=0;i<n;i++){ let mn=Infinity; for(let j=Math.max(0,i-h);j<=Math.min(n-1,i+h);j++) if(y[j]<mn) mn=y[j]; er[i]=mn; }
+      const er = new Array(n), op = new Array(n), z = new Array(n);
+      for(let i=0;i<n;i++){ let mn=Infinity; for(let j=Math.max(0,i-h);j<=Math.min(n-1,i+h);j++) if(yU[j]<mn) mn=yU[j]; er[i]=mn; }
       for(let i=0;i<n;i++){ let mx=-Infinity; for(let j=Math.max(0,i-h);j<=Math.min(n-1,i+h);j++) if(er[j]>mx) mx=er[j]; op[i]=mx; }
-      for(let i=0;i<n;i++){ let s=0,c=0; for(let j=Math.max(0,i-h);j<=Math.min(n-1,i+h);j++){ s+=op[j]; c++; } baseline[i]=s/c; }
+      for(let i=0;i<n;i++){ let s=0,c=0; for(let j=Math.max(0,i-h);j<=Math.min(n-1,i+h);j++){ s+=op[j]; c++; } z[i]=s/c; }
+      baseline = prep.resampled ? x.map(pchipBuild(prep.xUni, z)) : z;
     } else if(method === 'asls'){
-      const pAsym = clamp(parseFloat(opts.p || 0.01), 1e-4, 0.5);
-      let w = new Array(n).fill(1), z = y.slice();
+      const yU = prep.yUni, pAsym = clamp(parseFloat(opts.p || 0.01), 1e-4, 0.5);
+      let w = new Array(n).fill(1), z = yU.slice();
       for(let it=0;it<maxIt;it++){
-        z = whitSolve(y, w, lam);
+        z = whitSolve(yU, w, lam);
         let ch = 0;
-        for(let i=0;i<n;i++){ const wn = y[i] > z[i] ? pAsym : 1 - pAsym; if(wn !== w[i]) ch++; w[i] = wn; }
+        for(let i=0;i<n;i++){ const wn = yU[i] > z[i] ? pAsym : 1 - pAsym; if(wn !== w[i]) ch++; w[i] = wn; }
         if(!ch) break;
       }
-      baseline = z;
+      baseline = prep.resampled ? x.map(pchipBuild(prep.xUni, z)) : z;
     } else if(method === 'airpls'){
-      let w = new Array(n).fill(1), z = y.slice();
-      const ay = y.reduce((s,v)=>s+Math.abs(v), 0) || 1;
+      const yU = prep.yUni;
+      let w = new Array(n).fill(1), z = yU.slice();
+      const ay = yU.reduce((s,v)=>s+Math.abs(v), 0) || 1;
       for(let it=1;it<=maxIt;it++){
-        z = whitSolve(y, w, lam);
+        z = whitSolve(yU, w, lam);
         let s = 0, mxn = 0;
-        for(let i=0;i<n;i++){ const d = y[i] - z[i]; if(d < 0){ s += -d; mxn = Math.max(mxn, -d); } }
+        for(let i=0;i<n;i++){ const d = yU[i] - z[i]; if(d < 0){ s += -d; mxn = Math.max(mxn, -d); } }
         if(s < 0.001 * ay || it === maxIt) break;
-        for(let i=0;i<n;i++){ const d2 = y[i] - z[i]; w[i] = d2 >= 0 ? 0 : Math.exp(clamp(it * (-d2) / Math.max(1e-18, s), -50, 50)); }
+        for(let i=0;i<n;i++){ const d2 = yU[i] - z[i]; w[i] = d2 >= 0 ? 0 : Math.exp(clamp(it * (-d2) / Math.max(1e-18, s), -50, 50)); }
         w[0] = Math.exp(clamp(it * mxn / Math.max(1e-18, s), -50, 50)); w[n-1] = w[0];
       }
-      baseline = z;
+      baseline = prep.resampled ? x.map(pchipBuild(prep.xUni, z)) : z;
     } else {
       // arPLS on uniform grid
       const yU = prep.yUni;
@@ -861,7 +897,8 @@
       const rx = (sx.mx - sx.mn) || 1, ry = (sy.mx - sy.mn) || 1;
       const px = v => pad + ((v - sx.mn) / rx) * (W - 2*pad);
       const py = v => H - pad - ((v - sy.mn) / ry) * (H - 2*pad);
-      ctx.strokeStyle = '#cbd5e1'; ctx.strokeRect(pad, pad, W - 2*pad, H - 2*pad);
+      const dk = document.documentElement.getAttribute('data-theme') === 'dark' || document.body.getAttribute('data-theme') === 'dark';
+      ctx.strokeStyle = dk ? '#475569' : '#cbd5e1'; ctx.strokeRect(pad, pad, W - 2*pad, H - 2*pad);
       seriesList.forEach((ys, sIdx) => {
         ctx.strokeStyle = colors[sIdx % colors.length];
         ctx.lineWidth = sIdx === 0 ? 1.2 : 2.1;

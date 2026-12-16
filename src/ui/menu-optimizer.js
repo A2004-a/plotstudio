@@ -199,6 +199,7 @@
       mExportSvg: '🖼 Graph as SVG (Vector)',
       mExportPdf: '📕 Graph as PDF',
       mExportCsv: '📄 Worksheet as CSV',
+      mExportXlsx: '📗 Workbook (.xlsx)…',
       mExportReport: '📝 Generate Report (HTML/PDF)…',
       mPageLayoutFile: '🧩 Multi-Graph Page Layout…',
       mSaveTemplate: '🎨 Save Graph as Template…',
@@ -214,7 +215,7 @@
     ]);
     const expSub = makeSubmenu('mFileExportSub', '📤 Export & Print…', [
       $('mExportPng'), $('mExportSquare'), $('mExportA4'), $('mExportSvg'), $('mExportPdf'), hr(),
-      $('mExportCsv'), $('mExportReport'), $('mPageLayoutFile')
+      $('mExportCsv'), $('mExportXlsx'), $('mExportReport'), $('mPageLayoutFile')
     ]);
     const tplSub = makeSubmenu('mFileTplSub', '🎨 Templates…', [
       $('mSaveTemplate'), $('mApplyTemplate')

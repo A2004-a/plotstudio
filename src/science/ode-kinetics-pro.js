@@ -463,23 +463,26 @@
 
   /* ---- SVG Renderers ---- */
   const PALETTE = ['#1d4ed8', '#dc2626', '#059669', '#7c3aed', '#d97706', '#0891b2'];
+  function odePal(){ const dk = document.documentElement.dataset.theme === 'dark'; return { bg: dk ? '#181e27' : '#ffffff', frame: dk ? '#94a3b8' : '#334155', grid: dk ? '#2a3444' : '#e2e8f0', txt: dk ? '#e2e8f0' : '#334155' }; }
   function svgWrap(w, h, inner){
-    return '<svg viewBox="0 0 '+w+' '+h+'" width="'+w+'" height="'+h+'" xmlns="http://www.w3.org/2000/svg"><rect x="0" y="0" width="'+w+'" height="'+h+'" fill="#fff"/>'+inner+'</svg>';
+    const p = odePal();
+    return '<svg viewBox="0 0 '+w+' '+h+'" width="'+w+'" height="'+h+'" xmlns="http://www.w3.org/2000/svg"><rect x="0" y="0" width="'+w+'" height="'+h+'" fill="'+p.bg+'"/>'+inner+'</svg>';
   }
 
   function renderSimSvg(sim, species, phaseMode){
     const W = 460, H = 250, pad = { l: 48, r: 16, t: 18, b: 36 };
     const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
-    let out = '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="#334155"/>';
+    const _p1 = odePal();
+    let out = '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="'+_p1.frame+'"/>';
     if(phaseMode && sim.y.length >= 2){
       const x = sim.y[0], y = sim.y[1];
-      const xLo = Math.min(...x), xHi = Math.max(...x), yLo = Math.min(...y), yHi = Math.max(...y);
+      const xLo = __psMin(x), xHi = __psMax(x), yLo = __psMin(y), yHi = __psMax(y);
       const px = v => pad.l + ((v - xLo) / Math.max(1e-9, xHi - xLo)) * pw;
       const py = v => pad.t + ph * (1 - (v - yLo) / Math.max(1e-9, yHi - yLo));
       out += '<polyline fill="none" stroke="#9a3412" stroke-width="2" points="'+x.map((xv, i) => px(xv).toFixed(1)+','+py(y[i]).toFixed(1)).join(' ')+'"/>';
       out += '<circle cx="'+px(x[0]).toFixed(1)+'" cy="'+py(y[0]).toFixed(1)+'" r="4" fill="#059669"/>';
       out += '<circle cx="'+px(x[x.length-1]).toFixed(1)+'" cy="'+py(y[y.length-1]).toFixed(1)+'" r="4" fill="#dc2626"/>';
-      out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="9.5" text-anchor="middle" fill="#334155">Phase Portrait: '+esc(species[1])+' vs '+esc(species[0])+'</text>';
+      out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="9.5" text-anchor="middle" fill="'+odePal().txt+'">Phase Portrait: '+esc(species[1])+' vs '+esc(species[0])+'</text>';
     } else {
       const xLo = sim.t[0], xHi = sim.t[sim.t.length - 1];
       let yLo = Infinity, yHi = -Infinity;
@@ -492,7 +495,7 @@
         out += '<polyline fill="none" stroke="'+col+'" stroke-width="2" points="'+sim.t.map((tv, i) => px(tv).toFixed(1)+','+py(arr[i]).toFixed(1)).join(' ')+'"/>';
         out += '<text x="'+(pad.l+pw-8-si*44)+'" y="'+(pad.t+14)+'" font-size="9.5" font-weight="700" fill="'+col+'">'+esc(species[si])+'</text>';
       });
-      out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="9.5" text-anchor="middle" fill="#334155">Adaptive '+sim.method.toUpperCase()+' ('+sim.acceptedSteps+' steps, '+sim.rejectedSteps+' rejected)</text>';
+      out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="9.5" text-anchor="middle" fill="'+odePal().txt+'">Adaptive '+sim.method.toUpperCase()+' ('+sim.acceptedSteps+' steps, '+sim.rejectedSteps+' rejected)</text>';
     }
     return svgWrap(W, H, out);
   }
@@ -509,14 +512,15 @@
     const sp = Math.max(1e-9, yHi - yLo);
     const px = v => pad.l + ((v - xLo) / Math.max(1e-9, xHi - xLo)) * pw;
     const py = v => pad.t + ph * (1 - (v - (yLo - 0.08 * sp)) / (1.16 * sp));
-    let out = '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="#334155"/>';
+    const _p1 = odePal();
+    let out = '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="'+_p1.frame+'"/>';
     fitRes.obsSeries.forEach((s, k) => {
       const col = PALETTE[s.speciesIdx % PALETTE.length];
       const curve = fitRes.sim.t.map((tv, i) => px(tv).toFixed(1)+','+py(fitRes.sim.y[s.speciesIdx][i]).toFixed(1)).join(' ');
       out += '<polyline fill="none" stroke="'+col+'" stroke-width="2" points="'+curve+'"/>';
-      s.values.forEach((yv, i) => out += '<circle cx="'+px(fitRes.tExp[i]).toFixed(1)+'" cy="'+py(yv).toFixed(1)+'" r="3.6" fill="#fff" stroke="'+col+'" stroke-width="1.8"/>');
+      s.values.forEach((yv, i) => out += '<circle cx="'+px(fitRes.tExp[i]).toFixed(1)+'" cy="'+py(yv).toFixed(1)+'" r="3.6" fill="'+odePal().bg+'" stroke="'+col+'" stroke-width="1.8"/>');
     });
-    out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="9.5" text-anchor="middle" fill="#334155">ODE Parameter Fit (R2='+fitRes.r2.toFixed(5)+', RMSE='+fmt(fitRes.rmse,4)+')</text>';
+    out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="9.5" text-anchor="middle" fill="'+odePal().txt+'">ODE Parameter Fit (R2='+fitRes.r2.toFixed(5)+', RMSE='+fmt(fitRes.rmse,4)+')</text>';
     return svgWrap(W, H, out);
   }
 
@@ -592,7 +596,7 @@
 
     const parseSpec = () => {
       const species = $('psOkSpecies').value.split(/[,\s]+/).map(s => s.trim()).filter(Boolean);
-      const y0 = $('psOkY0').value.split(/[,\s]+/).map(Number);
+      const y0 = $('psOkY0').value.trim().split(/[,\s]+/).filter(Boolean).map(Number);
       const eqs = $('psOkEqs').value.split(/[\n;]+/).map(s => s.trim()).filter(Boolean);
       if(species.length === 0 || species.length !== y0.length || species.length !== eqs.length){
         throw new Error('Species count ('+species.length+'), y0 count ('+y0.length+'), and equations ('+eqs.length+') must match.');
@@ -602,7 +606,7 @@
         const parts = kv.split('=');
         if(parts.length === 2){ pNames.push(parts[0].trim()); pVals.push(Number(parts[1])); }
       });
-      const sp = ($('psOkSpan').value || '0,12,80').split(/[,\s]+/).map(Number);
+      const sp = ($('psOkSpan').value || '0,12,80').trim().split(/[,\s]+/).filter(Boolean).map(Number);
       return {
         species, y0, equations: eqs, paramNames: pNames, paramInit: pVals,
         t0: Number.isFinite(sp[0]) ? sp[0] : 0, t1: Number.isFinite(sp[1]) ? sp[1] : 12, nOut: Math.max(15, Math.round(sp[2] || 80)),

@@ -965,13 +965,20 @@
   }
 
   /* ---- SVG Visualizers ---- */
+  function mvPal(){
+    const dk = typeof document !== 'undefined' && (document.documentElement.getAttribute('data-theme') === 'dark' || document.body.getAttribute('data-theme') === 'dark');
+    return dk
+      ? { bg: '#181e27', ink: '#e2e8f0', dim: '#94a3b8', frame: '#475569', grid: '#283242', blue: '#60a5fa', red: '#f87171', teal: '#2dd4bf', warn: '#fbbf24', loadTxt: '#fca5a5' }
+      : { bg: '#ffffff', ink: '#334155', dim: '#475569', frame: '#334155', grid: '#e2e8f0', blue: '#2563eb', red: '#dc2626', teal: '#0f766e', warn: '#f59e0b', loadTxt: '#991b1b' };
+  }
   function buildBoxSvg(w, h, inner){
+    const p = mvPal();
     return '<svg viewBox="0 0 '+w+' '+h+'" xmlns="http://www.w3.org/2000/svg">' +
-      '<rect x="0" y="0" width="'+w+'" height="'+h+'" fill="#fff"/>' + inner + '</svg>';
+      '<rect x="0" y="0" width="'+w+'" height="'+h+'" fill="'+p.bg+'"/>' + inner + '</svg>';
   }
 
   function renderPcaBiplotSvg(res, groups, viewMode){
-    const W = 450, H = 250, pad = { l: 44, r: 18, t: 22, b: 36 };
+    const mp = mvPal(), W = 450, H = 250, pad = { l: 44, r: 18, t: 22, b: 36 };
     const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
     let out = '';
 
@@ -980,63 +987,63 @@
       const barW = Math.max(12, Math.min(34, (pw / m) * 0.56));
       const xAt = i => pad.l + (i + 0.5) * (pw / m);
       const yAt = v => pad.t + ph * (1 - Math.max(0, Math.min(100, v)) / 100);
-      out += '<line x1="'+pad.l+'" y1="'+(pad.t+ph)+'" x2="'+(pad.l+pw)+'" y2="'+(pad.t+ph)+'" stroke="#334155"/>';
-      out += '<line x1="'+pad.l+'" y1="'+pad.t+'" x2="'+pad.l+'" y2="'+(pad.t+ph)+'" stroke="#334155"/>';
+      out += '<line x1="'+pad.l+'" y1="'+(pad.t+ph)+'" x2="'+(pad.l+pw)+'" y2="'+(pad.t+ph)+'" stroke="'+mp.frame+'"/>';
+      out += '<line x1="'+pad.l+'" y1="'+pad.t+'" x2="'+pad.l+'" y2="'+(pad.t+ph)+'" stroke="'+mp.frame+'"/>';
       for(let g = 0; g <= 100; g += 25){
         const yg = yAt(g);
-        out += '<line x1="'+pad.l+'" y1="'+yg.toFixed(1)+'" x2="'+(pad.l+pw)+'" y2="'+yg.toFixed(1)+'" stroke="#e2e8f0" stroke-dasharray="3,2"/>';
-        out += '<text x="'+(pad.l-5)+'" y="'+(yg+3).toFixed(1)+'" font-size="9.5" text-anchor="end" fill="#475569">'+g+'%</text>';
+        out += '<line x1="'+pad.l+'" y1="'+yg.toFixed(1)+'" x2="'+(pad.l+pw)+'" y2="'+yg.toFixed(1)+'" stroke="'+mp.grid+'" stroke-dasharray="3,2"/>';
+        out += '<text x="'+(pad.l-5)+'" y="'+(yg+3).toFixed(1)+'" font-size="9.5" text-anchor="end" fill="'+mp.dim+'">'+g+'%</text>';
       }
       let cumPts = '', bsPts = '';
       for(let i = 0; i < m; i++){
         const xc = xAt(i), yv = yAt(res.varPct[i]);
-        out += '<rect x="'+(xc - barW/2).toFixed(1)+'" y="'+yv.toFixed(1)+'" width="'+barW.toFixed(1)+'" height="'+(pad.t + ph - yv).toFixed(1)+'" fill="#3b82f6" opacity="0.82"/>';
-        out += '<text x="'+xc.toFixed(1)+'" y="'+(pad.t+ph+13)+'" font-size="9.5" text-anchor="middle" fill="#334155">PC'+(i+1)+'</text>';
+        out += '<rect x="'+(xc - barW/2).toFixed(1)+'" y="'+yv.toFixed(1)+'" width="'+barW.toFixed(1)+'" height="'+(pad.t + ph - yv).toFixed(1)+'" fill="'+mp.blue+'" opacity="0.82"/>';
+        out += '<text x="'+xc.toFixed(1)+'" y="'+(pad.t+ph+13)+'" font-size="9.5" text-anchor="middle" fill="'+mp.ink+'">PC'+(i+1)+'</text>';
         cumPts += (i ? ' ' : '') + xc.toFixed(1) + ',' + yAt(res.cumVarPct[i]).toFixed(1);
         bsPts += (i ? ' ' : '') + xc.toFixed(1) + ',' + yAt(res.brokenStickPct[i]).toFixed(1);
       }
-      out += '<polyline fill="none" stroke="#dc2626" stroke-width="2" points="'+cumPts+'"/>';
-      out += '<polyline fill="none" stroke="#0f766e" stroke-width="1.5" stroke-dasharray="4,3" points="'+bsPts+'"/>';
-      out += '<text x="'+(pad.l+6)+'" y="'+(pad.t+10)+'" font-size="9.5" fill="#dc2626">Red: Cumul % Var</text>';
-      out += '<text x="'+(pad.l+115)+'" y="'+(pad.t+10)+'" font-size="9.5" fill="#0f766e">Teal: Broken-Stick</text>';
+      out += '<polyline fill="none" stroke="'+mp.red+'" stroke-width="2" points="'+cumPts+'"/>';
+      out += '<polyline fill="none" stroke="'+mp.teal+'" stroke-width="1.5" stroke-dasharray="4,3" points="'+bsPts+'"/>';
+      out += '<text x="'+(pad.l+6)+'" y="'+(pad.t+10)+'" font-size="9.5" fill="'+mp.red+'">Red: Cumul % Var</text>';
+      out += '<text x="'+(pad.l+115)+'" y="'+(pad.t+10)+'" font-size="9.5" fill="'+mp.teal+'">Teal: Broken-Stick</text>';
       return buildBoxSvg(W, H, out);
     }
 
     if(viewMode === 't2q'){
-      const tMax = Math.max(res.t2Crit99 * 1.15, Math.max.apply(null, res.hotellingT2) * 1.1, 1);
-      const qMax = Math.max((Number.isFinite(res.qCrit95) ? res.qCrit95 : 1) * 1.3, Math.max.apply(null, res.qResidual) * 1.1, 0.05);
+      const tMax = Math.max(res.t2Crit99 * 1.15, __psMax(res.hotellingT2) * 1.1, 1);
+      const qMax = Math.max((Number.isFinite(res.qCrit95) ? res.qCrit95 : 1) * 1.3, __psMax(res.qResidual) * 1.1, 0.05);
       const px = v => pad.l + (v / tMax) * pw;
       const py = v => pad.t + ph * (1 - v / qMax);
-      out += '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="#334155"/>';
+      out += '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="'+mp.frame+'"/>';
       const x95 = px(res.t2Crit95), x99 = px(res.t2Crit99);
-      out += '<line x1="'+x95.toFixed(1)+'" y1="'+pad.t+'" x2="'+x95.toFixed(1)+'" y2="'+(pad.t+ph)+'" stroke="#f59e0b" stroke-dasharray="4,3"/>';
-      if(x99 <= pad.l + pw) out += '<line x1="'+x99.toFixed(1)+'" y1="'+pad.t+'" x2="'+x99.toFixed(1)+'" y2="'+(pad.t+ph)+'" stroke="#dc2626" stroke-dasharray="4,3"/>';
+      out += '<line x1="'+x95.toFixed(1)+'" y1="'+pad.t+'" x2="'+x95.toFixed(1)+'" y2="'+(pad.t+ph)+'" stroke="'+mp.warn+'" stroke-dasharray="4,3"/>';
+      if(x99 <= pad.l + pw) out += '<line x1="'+x99.toFixed(1)+'" y1="'+pad.t+'" x2="'+x99.toFixed(1)+'" y2="'+(pad.t+ph)+'" stroke="'+mp.red+'" stroke-dasharray="4,3"/>';
       if(Number.isFinite(res.qCrit95)){
         const yq = py(res.qCrit95);
-        out += '<line x1="'+pad.l+'" y1="'+yq.toFixed(1)+'" x2="'+(pad.l+pw)+'" y2="'+yq.toFixed(1)+'" stroke="#0f766e" stroke-dasharray="4,3"/>';
+        out += '<line x1="'+pad.l+'" y1="'+yq.toFixed(1)+'" x2="'+(pad.l+pw)+'" y2="'+yq.toFixed(1)+'" stroke="'+mp.teal+'" stroke-dasharray="4,3"/>';
       }
       for(let i = 0; i < res.n; i++){
         const xi = px(res.hotellingT2[i]), yi = py(res.qResidual[i]);
         const isOut = res.hotellingT2[i] > res.t2Crit95 || res.qResidual[i] > res.qCrit95;
-        out += '<circle cx="'+xi.toFixed(1)+'" cy="'+yi.toFixed(1)+'" r="'+(isOut?4.2:3)+'" fill="'+(isOut?'#dc2626':'#2563eb')+'" opacity="0.85"/>';
-        if(isOut) out += '<text x="'+(xi+5).toFixed(1)+'" y="'+(yi+3).toFixed(1)+'" font-size="8.5" fill="#991b1b">#'+(i+1)+'</text>';
+        out += '<circle cx="'+xi.toFixed(1)+'" cy="'+yi.toFixed(1)+'" r="'+(isOut?4.2:3)+'" fill="'+(isOut?mp.red:mp.blue)+'" opacity="0.85"/>';
+        if(isOut) out += '<text x="'+(xi+5).toFixed(1)+'" y="'+(yi+3).toFixed(1)+'" font-size="8.5" fill="'+mp.loadTxt+'">#'+(i+1)+'</text>';
       }
-      out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="10" text-anchor="middle" fill="#334155">Hotelling T\u00b2 (95% / 99% bounds)</text>';
-      out += '<text x="12" y="'+(pad.t+ph/2)+'" font-size="10" text-anchor="middle" fill="#334155" transform="rotate(-90 12 '+(pad.t+ph/2)+')">Q-Residual (SPE)</text>';
+      out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="10" text-anchor="middle" fill="'+mp.ink+'">Hotelling T\u00b2 (95% / 99% bounds)</text>';
+      out += '<text x="12" y="'+(pad.t+ph/2)+'" font-size="10" text-anchor="middle" fill="'+mp.ink+'" transform="rotate(-90 12 '+(pad.t+ph/2)+')">Q-Residual (SPE)</text>';
       return buildBoxSvg(W, H, out);
     }
 
     // Default: 2D Biplot (Scores + Scaled Loadings)
     const sx = res.scores.map(r => r[0]), sy = res.scores.map(r => res.p > 1 ? r[1] : 0);
     const lx = res.loadings.map(r => r[0]), ly = res.loadings.map(r => res.p > 1 ? r[1] : 0);
-    const maxS = Math.max(1e-6, ...sx.map(Math.abs), ...sy.map(Math.abs)) * 1.18;
-    const maxL = Math.max(1e-6, ...lx.map(Math.abs), ...ly.map(Math.abs));
+    const maxS = Math.max(1e-6, __psMax(sx.map(Math.abs)), __psMax(sy.map(Math.abs))) * 1.18;
+    const maxL = Math.max(1e-6, __psMax(lx.map(Math.abs)), __psMax(ly.map(Math.abs)));
     const loadScale = (maxS * 0.78) / maxL;
     const px = v => pad.l + ((v + maxS) / (2 * maxS)) * pw;
     const py = v => pad.t + ph * (1 - (v + maxS) / (2 * maxS));
-    out += '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="#334155"/>';
-    out += '<line x1="'+px(0).toFixed(1)+'" y1="'+pad.t+'" x2="'+px(0).toFixed(1)+'" y2="'+(pad.t+ph)+'" stroke="#cbd5e1" stroke-dasharray="3,2"/>';
-    out += '<line x1="'+pad.l+'" y1="'+py(0).toFixed(1)+'" x2="'+(pad.l+pw)+'" y2="'+py(0).toFixed(1)+'" stroke="#cbd5e1" stroke-dasharray="3,2"/>';
+    out += '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="'+mp.frame+'"/>';
+    out += '<line x1="'+px(0).toFixed(1)+'" y1="'+pad.t+'" x2="'+px(0).toFixed(1)+'" y2="'+(pad.t+ph)+'" stroke="'+mp.grid+'" stroke-dasharray="3,2"/>';
+    out += '<line x1="'+pad.l+'" y1="'+py(0).toFixed(1)+'" x2="'+(pad.l+pw)+'" y2="'+py(0).toFixed(1)+'" stroke="'+mp.grid+'" stroke-dasharray="3,2"/>';
     const uniqG = Array.from(new Set(groups));
     for(let i = 0; i < res.n; i++){
       const gi = Math.max(0, uniqG.indexOf(groups[i]));
@@ -1045,66 +1052,66 @@
     const cx0 = px(0), cy0 = py(0);
     for(let j = 0; j < res.p; j++){
       const ex = px(lx[j] * loadScale), ey = py(ly[j] * loadScale);
-      out += '<line x1="'+cx0.toFixed(1)+'" y1="'+cy0.toFixed(1)+'" x2="'+ex.toFixed(1)+'" y2="'+ey.toFixed(1)+'" stroke="#b91c1c" stroke-width="1.4"/>';
-      out += '<text x="'+(ex + (ex >= cx0 ? 4 : -4)).toFixed(1)+'" y="'+(ey - 2).toFixed(1)+'" font-size="9" font-weight="600" text-anchor="'+(ex >= cx0 ? 'start' : 'end')+'" fill="#991b1b">'+esc(res.colNames[j].slice(0,12))+'</text>';
+      out += '<line x1="'+cx0.toFixed(1)+'" y1="'+cy0.toFixed(1)+'" x2="'+ex.toFixed(1)+'" y2="'+ey.toFixed(1)+'" stroke="'+mp.red+'" stroke-width="1.4"/>';
+      out += '<text x="'+(ex + (ex >= cx0 ? 4 : -4)).toFixed(1)+'" y="'+(ey - 2).toFixed(1)+'" font-size="9" font-weight="600" text-anchor="'+(ex >= cx0 ? 'start' : 'end')+'" fill="'+mp.loadTxt+'">'+esc(res.colNames[j].slice(0,12))+'</text>';
     }
-    out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="10" text-anchor="middle" fill="#334155">PC1 ('+res.varPct[0].toFixed(1)+'%)</text>';
-    out += '<text x="12" y="'+(pad.t+ph/2)+'" font-size="10" text-anchor="middle" fill="#334155" transform="rotate(-90 12 '+(pad.t+ph/2)+')">PC2 ('+(res.varPct[1] ? res.varPct[1].toFixed(1) : '0')+'%)</text>';
+    out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="10" text-anchor="middle" fill="'+mp.ink+'">PC1 ('+res.varPct[0].toFixed(1)+'%)</text>';
+    out += '<text x="12" y="'+(pad.t+ph/2)+'" font-size="10" text-anchor="middle" fill="'+mp.ink+'" transform="rotate(-90 12 '+(pad.t+ph/2)+')">PC2 ('+(res.varPct[1] ? res.varPct[1].toFixed(1) : '0')+'%)</text>';
     return buildBoxSvg(W, H, out);
   }
 
   function renderMlrDiagSvg(y, mod, viewMode){
-    const W = 450, H = 250, pad = { l: 46, r: 18, t: 20, b: 36 };
+    const mp = mvPal(), W = 450, H = 250, pad = { l: 46, r: 18, t: 20, b: 36 };
     const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
     let out = '';
     if(viewMode === 'cooks'){
-      const maxC = Math.max(mod.cookThresh * 2, ...mod.cooksD, 0.05);
+      const maxC = Math.max(mod.cookThresh * 2, __psMax(mod.cooksD), 0.05);
       const px = i => pad.l + ((i + 0.5) / mod.n) * pw;
       const py = v => pad.t + ph * (1 - v / maxC);
-      out += '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="#334155"/>';
+      out += '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="'+mp.frame+'"/>';
       const yt = py(mod.cookThresh);
-      out += '<line x1="'+pad.l+'" y1="'+yt.toFixed(1)+'" x2="'+(pad.l+pw)+'" y2="'+yt.toFixed(1)+'" stroke="#dc2626" stroke-dasharray="4,3"/>';
+      out += '<line x1="'+pad.l+'" y1="'+yt.toFixed(1)+'" x2="'+(pad.l+pw)+'" y2="'+yt.toFixed(1)+'" stroke="'+mp.red+'" stroke-dasharray="4,3"/>';
       for(let i = 0; i < mod.n; i++){
         const xi = px(i), yi = py(mod.cooksD[i]), hi = mod.cooksD[i] > mod.cookThresh;
-        out += '<line x1="'+xi.toFixed(1)+'" y1="'+(pad.t+ph)+'" x2="'+xi.toFixed(1)+'" y2="'+yi.toFixed(1)+'" stroke="'+(hi?'#dc2626':'#2563eb')+'" stroke-width="2"/>';
-        out += '<circle cx="'+xi.toFixed(1)+'" cy="'+yi.toFixed(1)+'" r="2.8" fill="'+(hi?'#dc2626':'#2563eb')+'"/>';
+        out += '<line x1="'+xi.toFixed(1)+'" y1="'+(pad.t+ph)+'" x2="'+xi.toFixed(1)+'" y2="'+yi.toFixed(1)+'" stroke="'+(hi?mp.red:mp.blue)+'" stroke-width="2"/>';
+        out += '<circle cx="'+xi.toFixed(1)+'" cy="'+yi.toFixed(1)+'" r="2.8" fill="'+(hi?mp.red:mp.blue)+'"/>';
       }
-      out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="10" text-anchor="middle" fill="#334155">Observation (4/n = '+mod.cookThresh.toFixed(3)+')</text>';
-      out += '<text x="13" y="'+(pad.t+ph/2)+'" font-size="10" text-anchor="middle" fill="#334155" transform="rotate(-90 13 '+(pad.t+ph/2)+')">Cook\'s D</text>';
+      out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="10" text-anchor="middle" fill="'+mp.ink+'">Observation (4/n = '+mod.cookThresh.toFixed(3)+')</text>';
+      out += '<text x="13" y="'+(pad.t+ph/2)+'" font-size="10" text-anchor="middle" fill="'+mp.ink+'" transform="rotate(-90 13 '+(pad.t+ph/2)+')">Cook\'s D</text>';
       return buildBoxSvg(W, H, out);
     }
     if(viewMode === 'resid'){
-      const xLo = Math.min(...mod.yhat), xHi = Math.max(...mod.yhat);
+      const xLo = __psMin(mod.yhat), xHi = __psMax(mod.yhat);
       const xr = Math.max(1e-9, xHi - xLo);
-      const rMax = Math.max(1e-6, ...mod.resid.map(Math.abs)) * 1.15;
+      const rMax = Math.max(1e-6, __psMax(mod.resid.map(Math.abs))) * 1.15;
       const px = v => pad.l + ((v - xLo) / xr) * pw;
       const py = v => pad.t + ph * (1 - (v + rMax) / (2 * rMax));
-      out += '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="#334155"/>';
-      out += '<line x1="'+pad.l+'" y1="'+py(0).toFixed(1)+'" x2="'+(pad.l+pw)+'" y2="'+py(0).toFixed(1)+'" stroke="#dc2626" stroke-dasharray="4,3"/>';
+      out += '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="'+mp.frame+'"/>';
+      out += '<line x1="'+pad.l+'" y1="'+py(0).toFixed(1)+'" x2="'+(pad.l+pw)+'" y2="'+py(0).toFixed(1)+'" stroke="'+mp.red+'" stroke-dasharray="4,3"/>';
       for(let i = 0; i < mod.n; i++){
-        out += '<circle cx="'+px(mod.yhat[i]).toFixed(1)+'" cy="'+py(mod.resid[i]).toFixed(1)+'" r="3.2" fill="#0f766e" opacity="0.82"/>';
+        out += '<circle cx="'+px(mod.yhat[i]).toFixed(1)+'" cy="'+py(mod.resid[i]).toFixed(1)+'" r="3.2" fill="'+mp.teal+'" opacity="0.82"/>';
       }
-      out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="10" text-anchor="middle" fill="#334155">Fitted Values</text>';
-      out += '<text x="13" y="'+(pad.t+ph/2)+'" font-size="10" text-anchor="middle" fill="#334155" transform="rotate(-90 13 '+(pad.t+ph/2)+')">Residuals</text>';
+      out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="10" text-anchor="middle" fill="'+mp.ink+'">Fitted Values</text>';
+      out += '<text x="13" y="'+(pad.t+ph/2)+'" font-size="10" text-anchor="middle" fill="'+mp.ink+'" transform="rotate(-90 13 '+(pad.t+ph/2)+')">Residuals</text>';
       return buildBoxSvg(W, H, out);
     }
     // Predicted vs Observed
-    const lo = Math.min(...y, ...mod.yhat), hi = Math.max(...y, ...mod.yhat);
+    const lo = Math.min(__psMin(y), __psMin(mod.yhat)), hi = Math.max(__psMax(y), __psMax(mod.yhat));
     const sp = Math.max(1e-9, hi - lo);
     const px = v => pad.l + ((v - lo) / sp) * pw;
     const py = v => pad.t + ph * (1 - (v - lo) / sp);
-    out += '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="#334155"/>';
-    out += '<line x1="'+pad.l+'" y1="'+(pad.t+ph)+'" x2="'+(pad.l+pw)+'" y2="'+pad.t+'" stroke="#dc2626" stroke-dasharray="4,3"/>';
+    out += '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="'+mp.frame+'"/>';
+    out += '<line x1="'+pad.l+'" y1="'+(pad.t+ph)+'" x2="'+(pad.l+pw)+'" y2="'+pad.t+'" stroke="'+mp.red+'" stroke-dasharray="4,3"/>';
     for(let i = 0; i < mod.n; i++){
-      out += '<circle cx="'+px(y[i]).toFixed(1)+'" cy="'+py(mod.yhat[i]).toFixed(1)+'" r="3.3" fill="#2563eb" opacity="0.82"/>';
+      out += '<circle cx="'+px(y[i]).toFixed(1)+'" cy="'+py(mod.yhat[i]).toFixed(1)+'" r="3.3" fill="'+mp.blue+'" opacity="0.82"/>';
     }
-    out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="10" text-anchor="middle" fill="#334155">Observed Y (R\u00b2='+mod.r2.toFixed(3)+', Q\u00b2='+mod.pressR2.toFixed(3)+')</text>';
-    out += '<text x="13" y="'+(pad.t+ph/2)+'" font-size="10" text-anchor="middle" fill="#334155" transform="rotate(-90 13 '+(pad.t+ph/2)+')">Predicted Y</text>';
+    out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="10" text-anchor="middle" fill="'+mp.ink+'">Observed Y (R\u00b2='+mod.r2.toFixed(3)+', Q\u00b2='+mod.pressR2.toFixed(3)+')</text>';
+    out += '<text x="13" y="'+(pad.t+ph/2)+'" font-size="10" text-anchor="middle" fill="'+mp.ink+'" transform="rotate(-90 13 '+(pad.t+ph/2)+')">Predicted Y</text>';
     return buildBoxSvg(W, H, out);
   }
 
   function renderClusterSvg(res, rowLabels, viewMode){
-    const W = 450, H = 250, pad = { l: 42, r: 16, t: 18, b: 32 };
+    const mp = mvPal(), W = 450, H = 250, pad = { l: 42, r: 16, t: 18, b: 32 };
     const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
     let out = '';
 
@@ -1112,37 +1119,37 @@
       const items = res.silhouette.map((s, i) => ({ s, c: res.activeLabels[i] })).sort((a, b) => a.c - b.c || b.s - a.s);
       const bh = Math.max(1.5, ph / items.length);
       const px = v => pad.l + ((Math.max(-0.5, Math.min(1, v)) + 0.5) / 1.5) * pw;
-      out += '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="#334155"/>';
-      out += '<line x1="'+px(0).toFixed(1)+'" y1="'+pad.t+'" x2="'+px(0).toFixed(1)+'" y2="'+(pad.t+ph)+'" stroke="#475569"/>';
+      out += '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="'+mp.frame+'"/>';
+      out += '<line x1="'+px(0).toFixed(1)+'" y1="'+pad.t+'" x2="'+px(0).toFixed(1)+'" y2="'+(pad.t+ph)+'" stroke="'+mp.dim+'"/>';
       const xm = px(res.meanSilhouette);
-      out += '<line x1="'+xm.toFixed(1)+'" y1="'+pad.t+'" x2="'+xm.toFixed(1)+'" y2="'+(pad.t+ph)+'" stroke="#dc2626" stroke-dasharray="4,3"/>';
+      out += '<line x1="'+xm.toFixed(1)+'" y1="'+pad.t+'" x2="'+xm.toFixed(1)+'" y2="'+(pad.t+ph)+'" stroke="'+mp.red+'" stroke-dasharray="4,3"/>';
       items.forEach((it, idx) => {
         const y0 = pad.t + idx * bh;
         const x0 = px(0), x1 = px(it.s);
         out += '<rect x="'+Math.min(x0, x1).toFixed(1)+'" y="'+y0.toFixed(1)+'" width="'+Math.max(1, Math.abs(x1 - x0)).toFixed(1)+'" height="'+Math.max(1, bh - 0.6).toFixed(1)+'" fill="'+PAL[it.c % PAL.length]+'"/>';
       });
-      out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="10" text-anchor="middle" fill="#334155">Silhouette Width (mean = '+res.meanSilhouette.toFixed(3)+')</text>';
+      out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="10" text-anchor="middle" fill="'+mp.ink+'">Silhouette Width (mean = '+res.meanSilhouette.toFixed(3)+')</text>';
       return buildBoxSvg(W, H, out);
     }
 
     if(viewMode === 'elbow'){
       const sw = res.sweep;
-      const wMax = Math.max(...sw.map(r => r.wcss), 1);
+      const wMax = Math.max(__psMax(sw.map(r => r.wcss)), 1);
       const px = i => pad.l + (sw.length > 1 ? (i / (sw.length - 1)) * pw : pw / 2);
       const pyW = v => pad.t + ph * (1 - v / wMax);
       const pyS = v => pad.t + ph * (1 - Math.max(0, v));
-      out += '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="#334155"/>';
+      out += '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="'+mp.frame+'"/>';
       let ptsW = '', ptsS = '';
       sw.forEach((r, i) => {
         const x = px(i);
         ptsW += (i ? ' ' : '') + x.toFixed(1) + ',' + pyW(r.wcss).toFixed(1);
         ptsS += (i ? ' ' : '') + x.toFixed(1) + ',' + pyS(r.meanSil).toFixed(1);
-        out += '<text x="'+x.toFixed(1)+'" y="'+(pad.t+ph+13)+'" font-size="9.5" text-anchor="middle" fill="#334155">k='+r.k+'</text>';
+        out += '<text x="'+x.toFixed(1)+'" y="'+(pad.t+ph+13)+'" font-size="9.5" text-anchor="middle" fill="'+mp.ink+'">k='+r.k+'</text>';
       });
-      out += '<polyline fill="none" stroke="#2563eb" stroke-width="2" points="'+ptsW+'"/>';
-      out += '<polyline fill="none" stroke="#0f766e" stroke-width="2" stroke-dasharray="4,2" points="'+ptsS+'"/>';
-      out += '<text x="'+(pad.l+8)+'" y="'+(pad.t+12)+'" font-size="9.5" fill="#2563eb">Blue: WCSS (Elbow)</text>';
-      out += '<text x="'+(pad.l+135)+'" y="'+(pad.t+12)+'" font-size="9.5" fill="#0f766e">Teal: Silhouette (opt k='+res.optimalK+')</text>';
+      out += '<polyline fill="none" stroke="'+mp.blue+'" stroke-width="2" points="'+ptsW+'"/>';
+      out += '<polyline fill="none" stroke="'+mp.teal+'" stroke-width="2" stroke-dasharray="4,2" points="'+ptsS+'"/>';
+      out += '<text x="'+(pad.l+8)+'" y="'+(pad.t+12)+'" font-size="9.5" fill="'+mp.blue+'">Blue: WCSS (Elbow)</text>';
+      out += '<text x="'+(pad.l+135)+'" y="'+(pad.t+12)+'" font-size="9.5" fill="'+mp.teal+'">Teal: Silhouette (opt k='+res.optimalK+')</text>';
       return buildBoxSvg(W, H, out);
     }
 
@@ -1152,13 +1159,13 @@
     ord.forEach((lf, i) => xPos.set(lf, pad.l + ((i + 0.5) / ord.length) * pw));
     const maxH = Math.max(1e-6, res.hc.root.height * 1.08);
     const yAt = h => pad.t + ph * (1 - h / maxH);
-    out += '<line x1="'+pad.l+'" y1="'+pad.t+'" x2="'+pad.l+'" y2="'+(pad.t+ph)+'" stroke="#334155"/>';
-    out += '<line x1="'+pad.l+'" y1="'+(pad.t+ph)+'" x2="'+(pad.l+pw)+'" y2="'+(pad.t+ph)+'" stroke="#cbd5e1"/>';
+    out += '<line x1="'+pad.l+'" y1="'+pad.t+'" x2="'+pad.l+'" y2="'+(pad.t+ph)+'" stroke="'+mp.frame+'"/>';
+    out += '<line x1="'+pad.l+'" y1="'+(pad.t+ph)+'" x2="'+(pad.l+pw)+'" y2="'+(pad.t+ph)+'" stroke="'+mp.grid+'"/>';
     (function drawNd(nd){
       if(nd.leaf) return { x: xPos.get(nd.id), y: pad.t + ph, c: PAL[res.hcLabels[nd.id] % PAL.length] };
       const L = drawNd(nd.left), R = drawNd(nd.right);
       const y = yAt(nd.height);
-      const col = L.c === R.c ? L.c : '#334155';
+      const col = L.c === R.c ? L.c : mp.ink;
       out += '<path d="M'+L.x.toFixed(1)+','+L.y.toFixed(1)+' V'+y.toFixed(1)+' H'+R.x.toFixed(1)+' V'+R.y.toFixed(1)+'" fill="none" stroke="'+col+'" stroke-width="1.4"/>';
       return { x: 0.5 * (L.x + R.x), y, c: col };
     })(res.hc.root);
@@ -1167,20 +1174,20 @@
         out += '<text x="'+xPos.get(lf).toFixed(1)+'" y="'+(pad.t+ph+11)+'" font-size="7.5" text-anchor="middle" fill="'+PAL[res.hcLabels[lf] % PAL.length]+'">'+esc(String(rowLabels[lf]||'').slice(0,5))+'</text>';
       });
     }
-    out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-4)+'" font-size="9.5" text-anchor="middle" fill="#334155">Dendrogram (Cophenetic r = '+res.hc.copheneticR.toFixed(3)+', k = '+res.chosenK+')</text>';
+    out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-4)+'" font-size="9.5" text-anchor="middle" fill="'+mp.ink+'">Dendrogram (Cophenetic r = '+res.hc.copheneticR.toFixed(3)+', k = '+res.chosenK+')</text>';
     return buildBoxSvg(W, H, out);
   }
 
   function renderCorrHeatSvg(res){
-    const W = 450, H = 250, p = res.p;
+    const mp = mvPal(), W = 450, H = 250, p = res.p;
     const m = Math.min(p, 10);
     const pad = { l: 64, r: 12, t: 22, b: 14 };
     const sz = Math.min((W - pad.l - pad.r) / m, (H - pad.t - pad.b) / m);
     let out = '';
     for(let i = 0; i < m; i++){
       const x0 = pad.l + i * sz, y0 = pad.t + i * sz;
-      out += '<text x="'+(x0+sz/2).toFixed(1)+'" y="'+(pad.t-5)+'" font-size="9" text-anchor="middle" fill="#334155">'+esc(res.colNames[i].slice(0,7))+'</text>';
-      out += '<text x="'+(pad.l-4)+'" y="'+(y0+sz/2+3).toFixed(1)+'" font-size="9" text-anchor="end" fill="#334155">'+esc(res.colNames[i].slice(0,9))+'</text>';
+      out += '<text x="'+(x0+sz/2).toFixed(1)+'" y="'+(pad.t-5)+'" font-size="9" text-anchor="middle" fill="'+mp.ink+'">'+esc(res.colNames[i].slice(0,7))+'</text>';
+      out += '<text x="'+(pad.l-4)+'" y="'+(y0+sz/2+3).toFixed(1)+'" font-size="9" text-anchor="end" fill="'+mp.ink+'">'+esc(res.colNames[i].slice(0,9))+'</text>';
       for(let j = 0; j < m; j++){
         const r = res.R[i][j], pv = res.P[i][j];
         const intensity = Math.min(1, Math.abs(r));
@@ -1188,31 +1195,31 @@
           ? 'rgb(' + Math.round(255 - 190 * intensity) + ',' + Math.round(255 - 110 * intensity) + ',255)'
           : 'rgb(255,' + Math.round(255 - 175 * intensity) + ',' + Math.round(255 - 175 * intensity) + ')';
         const cx = pad.l + j * sz, cy = pad.t + i * sz;
-        out += '<rect x="'+cx.toFixed(1)+'" y="'+cy.toFixed(1)+'" width="'+sz.toFixed(1)+'" height="'+sz.toFixed(1)+'" fill="'+fill+'" stroke="#cbd5e1" stroke-width="0.6"/>';
+        out += '<rect x="'+cx.toFixed(1)+'" y="'+cy.toFixed(1)+'" width="'+sz.toFixed(1)+'" height="'+sz.toFixed(1)+'" fill="'+fill+'" stroke="'+mp.grid+'" stroke-width="0.6"/>';
         const star = (i !== j && pv < 0.001) ? '***' : (i !== j && pv < 0.01) ? '**' : (i !== j && pv < 0.05) ? '*' : '';
-        out += '<text x="'+(cx+sz/2).toFixed(1)+'" y="'+(cy+sz/2+3).toFixed(1)+'" font-size="'+(sz>34?8.8:7.5)+'" text-anchor="middle" fill="'+(intensity>0.65?'#0f172a':'#334155')+'">'+r.toFixed(2)+star+'</text>';
+        out += '<text x="'+(cx+sz/2).toFixed(1)+'" y="'+(cy+sz/2+3).toFixed(1)+'" font-size="'+(sz>34?8.8:7.5)+'" text-anchor="middle" fill="#0f172a">'+r.toFixed(2)+star+'</text>';
       }
     }
     return buildBoxSvg(W, H, out);
   }
 
   function renderLdaSvg(res){
-    const W = 450, H = 250, pad = { l: 42, r: 18, t: 18, b: 36 };
+    const mp = mvPal(), W = 450, H = 250, pad = { l: 42, r: 18, t: 18, b: 36 };
     const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
     let out = '';
     const sx = res.ldScores.map(r => r[0]);
     const sy = res.ldScores.map((r, i) => res.nAxes > 1 ? r[1] : ((res.gIdx[i] - (res.G - 1) / 2) * 0.6));
-    const xMin = Math.min(...sx), xMax = Math.max(...sx), xr = Math.max(1e-6, xMax - xMin);
-    const yMin = Math.min(...sy) - 0.3, yMax = Math.max(...sy) + 0.3, yr = Math.max(1e-6, yMax - yMin);
+    const xMin = __psMin(sx), xMax = __psMax(sx), xr = Math.max(1e-6, xMax - xMin);
+    const yMin = __psMin(sy) - 0.3, yMax = __psMax(sy) + 0.3, yr = Math.max(1e-6, yMax - yMin);
     const px = v => pad.l + ((v - xMin) / xr) * pw;
     const py = v => pad.t + ph * (1 - (v - yMin) / yr);
-    out += '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="#334155"/>';
+    out += '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="'+mp.frame+'"/>';
     for(let i = 0; i < res.n; i++){
       const c = PAL[res.gIdx[i] % PAL.length];
       out += '<circle cx="'+px(sx[i]).toFixed(1)+'" cy="'+py(sy[i]).toFixed(1)+'" r="3.4" fill="'+c+'" opacity="0.82"/>';
     }
-    out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="10" text-anchor="middle" fill="#334155">LD1 ('+res.ldVarPct[0].toFixed(1)+'%, LOO-CV = '+(res.looAcc*100).toFixed(1)+'%)</text>';
-    out += '<text x="13" y="'+(pad.t+ph/2)+'" font-size="10" text-anchor="middle" fill="#334155" transform="rotate(-90 13 '+(pad.t+ph/2)+')">'+(res.nAxes>1?'LD2 ('+res.ldVarPct[1].toFixed(1)+'%)':'Group')+'</text>';
+    out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="10" text-anchor="middle" fill="'+mp.ink+'">LD1 ('+res.ldVarPct[0].toFixed(1)+'%, LOO-CV = '+(res.looAcc*100).toFixed(1)+'%)</text>';
+    out += '<text x="13" y="'+(pad.t+ph/2)+'" font-size="10" text-anchor="middle" fill="'+mp.ink+'" transform="rotate(-90 13 '+(pad.t+ph/2)+')">'+(res.nAxes>1?'LD2 ('+res.ldVarPct[1].toFixed(1)+'%)':'Group')+'</text>';
     return buildBoxSvg(W, H, out);
   }
 

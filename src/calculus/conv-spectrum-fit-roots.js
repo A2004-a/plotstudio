@@ -308,10 +308,10 @@
   function draw(cv,xs,ys,res){ var W=cv.width,H=cv.height,c=cv.getContext('2d'),L=46,Rr=8,T=8,B=20,i,x0=xs[0],x1=xs[xs.length-1],y0=Infinity,y1=-Infinity;
     ys.forEach(function(v){ if(isFinite(v)){ y0=Math.min(y0,v); y1=Math.max(y1,v); } }); if(y1===y0){ y1+=1; y0-=1; } var pd=(y1-y0)*0.06; y0-=pd; y1+=pd;
     var sx=function(v){return L+(v-x0)/(x1-x0||1)*(W-L-Rr);},sy=function(v){return H-B-(v-y0)/(y1-y0)*(H-T-B);};
-    c.fillStyle='#fff'; c.fillRect(0,0,W,H); c.strokeStyle='#ddd'; c.fillStyle='#444'; c.font='10px sans-serif';
+    var _rtDk=document.documentElement.dataset.theme==='dark'; c.fillStyle=_rtDk?'#181e27':'#fff'; c.fillRect(0,0,W,H); c.strokeStyle=_rtDk?'#2a3444':'#ddd'; c.fillStyle=_rtDk?'#cbd5e1':'#444'; c.font='10px sans-serif';
     for(i=0;i<=4;i++){ var gy=T+(H-T-B)*i/4,gx=L+(W-L-Rr)*i/4; c.beginPath(); c.moveTo(L,gy); c.lineTo(W-Rr,gy); c.stroke(); c.fillText(fm(y1-(y1-y0)*i/4).slice(0,8),1,gy+3); c.fillText(fm(x0+(x1-x0)*i/4).slice(0,7),gx-12,H-6); }
-    if(y0<0&&y1>0){ c.strokeStyle='#999'; c.beginPath(); c.moveTo(L,sy(0)); c.lineTo(W-Rr,sy(0)); c.stroke(); }
-    c.strokeStyle='#3b6fb6'; c.lineWidth=1.6; c.beginPath(); xs.forEach(function(v,j){ if(!isFinite(ys[j])){ return; } if(j===0||!isFinite(ys[j-1])) c.moveTo(sx(v),sy(ys[j])); else c.lineTo(sx(v),sy(ys[j])); }); c.stroke();
+    if(y0<0&&y1>0){ c.strokeStyle=_rtDk?'#64748b':'#999'; c.beginPath(); c.moveTo(L,sy(0)); c.lineTo(W-Rr,sy(0)); c.stroke(); }
+    c.strokeStyle=_rtDk?'#60a5fa':'#3b6fb6'; c.lineWidth=1.6; c.beginPath(); xs.forEach(function(v,j){ if(!isFinite(ys[j])){ return; } if(j===0||!isFinite(ys[j-1])) c.moveTo(sx(v),sy(ys[j])); else c.lineTo(sx(v),sy(ys[j])); }); c.stroke();
     [['roots','#2a9d8f'],['max','#d62828'],['min','#6a4c93'],['infl','#e9a100']].forEach(function(k){ c.fillStyle=k[1]; res[k[0]].forEach(function(p){ if(p.y>=y0&&p.y<=y1){ c.beginPath(); c.arc(sx(p.x),sy(p.y),4,0,6.2832); c.fill(); } }); }); }
   var last={mode:'data',method:'spline',level:'0',f:'x^3-3*x',params:'',a:'-3',b:'3',N:'4000',roots:true,ext:true,infl:true,w:true};
   function open(){ var yi0=Math.max(0,H2.cur()),xi0=H2.xcol(yi0),g=function(k){return last[k];},row='display:flex;gap:8px;flex-wrap:wrap;margin:5px 0;align-items:flex-end',

@@ -238,9 +238,9 @@
       simplex = order.map(i => simplex[i]);
       vals = order.map(i => vals[i]);
       if(it % 4 === 0) historyF.push({ iter: it, f: vals[0] });
-      const spread = Math.max(...vals) - vals[0];
+      const spread = (typeof __psMax==='function'?__psMax(vals):Math.max.apply(null,vals)) - vals[0];
       if(it > 10 && spread < tol){
-        const maxDist = Math.max(...simplex.slice(1).map(v => Math.hypot(...v.map((c, j) => c - simplex[0][j]))));
+        const maxDist = (a => typeof __psMax==='function'?__psMax(a):Math.max.apply(null,a))(simplex.slice(1).map(v => Math.hypot.apply(null, v.map((c, j) => c - simplex[0][j]))));
         if(maxDist < tol) break;
       }
 
@@ -306,7 +306,7 @@
 
     // Utopia distance in min-max normalized space
     const mins = [], maxs = [];
-    for(let j = 0; j < m; j++){ const arr = pts.map(p => p.vals[j]); mins.push(Math.min(...arr)); maxs.push(Math.max(...arr)); }
+    for(let j = 0; j < m; j++){ const arr = pts.map(p => p.vals[j]); mins.push(typeof __psMin==='function'?__psMin(arr):Math.min.apply(null,arr)); maxs.push(typeof __psMax==='function'?__psMax(arr):Math.max.apply(null,arr)); }
     pts.forEach(p => {
       let d2 = 0;
       for(let j = 0; j < m; j++){
@@ -322,38 +322,45 @@
   }
 
   /* ---- SVG Renderers ---- */
+  function osPal(){
+    const dk = typeof document !== 'undefined' && (document.documentElement.getAttribute('data-theme') === 'dark' || document.body.getAttribute('data-theme') === 'dark');
+    return dk
+      ? { bg: '#181e27', ink: '#e2e8f0', frame: '#475569', nm: '#c084fc', muted: '#64748b', pareto: '#f87171', ok: '#34d399' }
+      : { bg: '#ffffff', ink: '#334155', frame: '#334155', nm: '#7e22ce', muted: '#94a3b8', pareto: '#dc2626', ok: '#059669' };
+  }
   function svgWrap(w, h, inner){
-    return '<svg viewBox="0 0 '+w+' '+h+'" width="'+w+'" height="'+h+'" xmlns="http://www.w3.org/2000/svg"><rect x="0" y="0" width="'+w+'" height="'+h+'" fill="#fff"/>'+inner+'</svg>';
+    const p = osPal();
+    return '<svg viewBox="0 0 '+w+' '+h+'" width="'+w+'" height="'+h+'" xmlns="http://www.w3.org/2000/svg"><rect x="0" y="0" width="'+w+'" height="'+h+'" fill="'+p.bg+'"/>'+inner+'</svg>';
   }
 
   function renderNmSvg(nm){
-    const W = 450, H = 250, pad = { l: 48, r: 16, t: 18, b: 36 };
+    const p = osPal(), W = 450, H = 250, pad = { l: 48, r: 16, t: 18, b: 36 };
     const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
-    const fs = nm.historyF.map(h => h.f), yLo = Math.min(...fs), yHi = Math.max(...fs), sp = Math.max(1e-9, yHi - yLo);
+    const fs = nm.historyF.map(h => h.f), yLo = __psMin(fs), yHi = __psMax(fs), sp = Math.max(1e-9, yHi - yLo);
     const px = i => pad.l + (i / Math.max(1, nm.historyF.length - 1)) * pw;
     const py = f => pad.t + ph * (1 - (f - (yLo - 0.08 * sp)) / (1.16 * sp));
-    let out = '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="#334155"/>';
-    out += '<polyline fill="none" stroke="#7e22ce" stroke-width="2" points="'+nm.historyF.map((h, i) => px(i).toFixed(1)+','+py(h.f).toFixed(1)).join(' ')+'"/>';
-    out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="9.5" text-anchor="middle" fill="#334155">Nelder-Mead Convergence (min f = '+fmt(nm.fOpt,4)+')</text>';
+    let out = '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="'+p.frame+'"/>';
+    out += '<polyline fill="none" stroke="'+p.nm+'" stroke-width="2" points="'+nm.historyF.map((h, i) => px(i).toFixed(1)+','+py(h.f).toFixed(1)).join(' ')+'"/>';
+    out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="9.5" text-anchor="middle" fill="'+p.ink+'">Nelder-Mead Convergence (min f = '+fmt(nm.fOpt,4)+')</text>';
     return svgWrap(W, H, out);
   }
 
   function renderParetoSvg(pr){
-    const W = 450, H = 250, pad = { l: 48, r: 16, t: 18, b: 36 };
+    const op = osPal(), W = 450, H = 250, pad = { l: 48, r: 16, t: 18, b: 36 };
     const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
     const xs = pr.pts.map(p => p.vals[0]), ys = pr.pts.map(p => p.vals[1]);
-    const xLo = Math.min(...xs), xHi = Math.max(...xs), yLo = Math.min(...ys), yHi = Math.max(...ys);
+    const xLo = __psMin(xs), xHi = __psMax(xs), yLo = __psMin(ys), yHi = __psMax(ys);
     const spX = Math.max(1e-9, xHi - xLo), spY = Math.max(1e-9, yHi - yLo);
     const px = v => pad.l + ((v - (xLo - 0.08 * spX)) / (1.16 * spX)) * pw;
     const py = v => pad.t + ph * (1 - (v - (yLo - 0.08 * spY)) / (1.16 * spY));
-    let out = '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="#334155"/>';
-    pr.pts.forEach(p => { if(p.rank > 1) out += '<circle cx="'+px(p.vals[0]).toFixed(1)+'" cy="'+py(p.vals[1]).toFixed(1)+'" r="3.4" fill="#94a3b8"/>'; });
+    let out = '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="'+op.frame+'"/>';
+    pr.pts.forEach(p => { if(p.rank > 1) out += '<circle cx="'+px(p.vals[0]).toFixed(1)+'" cy="'+py(p.vals[1]).toFixed(1)+'" r="3.4" fill="'+op.muted+'"/>'; });
     if(pr.paretoFront.length > 1){
-      out += '<polyline fill="none" stroke="#dc2626" stroke-width="2" points="'+pr.paretoFront.map(p=>px(p.vals[0]).toFixed(1)+','+py(p.vals[1]).toFixed(1)).join(' ')+'"/>';
+      out += '<polyline fill="none" stroke="'+op.pareto+'" stroke-width="2" points="'+pr.paretoFront.map(p=>px(p.vals[0]).toFixed(1)+','+py(p.vals[1]).toFixed(1)).join(' ')+'"/>';
     }
-    pr.paretoFront.forEach(p => out += '<circle cx="'+px(p.vals[0]).toFixed(1)+'" cy="'+py(p.vals[1]).toFixed(1)+'" r="4.5" fill="#dc2626"/>');
-    if(pr.bestUtopia) out += '<circle cx="'+px(pr.bestUtopia.vals[0]).toFixed(1)+'" cy="'+py(pr.bestUtopia.vals[1]).toFixed(1)+'" r="6" fill="none" stroke="#059669" stroke-width="2"/>';
-    out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="9.5" text-anchor="middle" fill="#334155">Pareto Frontier ('+pr.paretoFront.length+' Non-Dominated, Green=Utopia Best)</text>';
+    pr.paretoFront.forEach(p => out += '<circle cx="'+px(p.vals[0]).toFixed(1)+'" cy="'+py(p.vals[1]).toFixed(1)+'" r="4.5" fill="'+op.pareto+'"/>');
+    if(pr.bestUtopia) out += '<circle cx="'+px(pr.bestUtopia.vals[0]).toFixed(1)+'" cy="'+py(pr.bestUtopia.vals[1]).toFixed(1)+'" r="6" fill="none" stroke="'+op.ok+'" stroke-width="2"/>';
+    out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="9.5" text-anchor="middle" fill="'+op.ink+'">Pareto Frontier ('+pr.paretoFront.length+' Non-Dominated, Green=Utopia Best)</text>';
     return svgWrap(W, H, out);
   }
 

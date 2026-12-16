@@ -159,7 +159,7 @@
       let svg;
       if(pts.length >= 2){
         const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
-        const xLo = Math.min(...xs), xHi = Math.max(...xs), yLo = Math.min(...ys), yHi = Math.max(...ys);
+        const xLo = (typeof __psMin==='function'?__psMin(xs):Math.min.apply(null,xs)), xHi = (typeof __psMax==='function'?__psMax(xs):Math.max.apply(null,xs)), yLo = (typeof __psMin==='function'?__psMin(ys):Math.min.apply(null,ys)), yHi = (typeof __psMax==='function'?__psMax(ys):Math.max.apply(null,ys));
         const spY = Math.max(1e-9, yHi - yLo);
         const px = v => pad.l + ((v - xLo) / Math.max(1e-9, xHi - xLo)) * pw;
         const py = v => pad.t + ph * (1 - (v - (yLo - 0.08 * spY)) / (1.16 * spY));
@@ -168,7 +168,7 @@
         if(t && t.showGrid && t.showGrid !== 'off'){
           for(let g = 1; g < 4; g++){
             const gy = pad.t + (g / 4) * ph;
-            inner += '<line x1="'+pad.l+'" y1="'+gy.toFixed(1)+'" x2="'+(pad.l+pw)+'" y2="'+gy.toFixed(1)+'" stroke="#cbd5e1" stroke-dasharray="3,2"/>';
+            inner += '<line x1="'+pad.l+'" y1="'+gy.toFixed(1)+'" x2="'+(pad.l+pw)+'" y2="'+gy.toFixed(1)+'" stroke="'+(bg==='#181e27'?'#2a3444':'#cbd5e1')+'" stroke-dasharray="3,2"/>';
           }
         }
         inner += '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="'+ink+'" stroke-width="'+(t&&t.boxFrame?1.5:1)+'"/>';

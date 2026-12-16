@@ -31,8 +31,8 @@
         if(op==='d1'||op==='all') ds.push({label:'d/dx',data:pts(x,d1),yAxisID:'y2',borderColor:'#d62728',showLine:true,pointRadius:0,borderWidth:1.6});
         if(op==='d2') ds.push({label:'d²/dx²',data:pts(x,d2),yAxisID:'y2',borderColor:'#9467bd',showLine:true,pointRadius:0,borderWidth:1.6});
         if(op==='int'||op==='all') ds.push({label:'∫ dx',data:pts(x,I),yAxisID:'y2',borderColor:'#2ca02c',borderDash:[6,4],showLine:true,pointRadius:0,borderWidth:1.6});
-        switchView('graph'); try{ if(chart) chart.destroy(); }catch(_){}
-        chart=new Chart($('mainChart').getContext('2d'),{type:'scatter',data:{datasets:ds},options:{responsive:true,maintainAspectRatio:false,animation:false,scales:{x:{type:'linear',title:{display:true,text:xi>=0?(columns[xi].longName||columns[xi].name):'Row'}},y:{position:'left',title:{display:true,text:yname}},y2:{position:'right',grid:{drawOnChartArea:false},title:{display:true,text:op==='int'?'∫ y dx':op==='d2'?'d²y/dx²':op==='d1'?'dy/dx':'dy/dx  /  ∫ y dx'}}}}});
+        switchView('graph');
+        psMountMainChart({type:'scatter',data:{datasets:ds},options:{responsive:true,maintainAspectRatio:false,animation:false,scales:{x:{type:'linear',title:{display:true,text:xi>=0?(columns[xi].longName||columns[xi].name):'Row'}},y:{position:'left',title:{display:true,text:yname}},y2:{position:'right',grid:{drawOnChartArea:false},title:{display:true,text:op==='int'?'∫ y dx':op==='d2'?'d²y/dx²':op==='d1'?'dy/dx':'dy/dx  /  ∫ y dx'}}}}});
         let mi=0,ma=0; d1.forEach((q,i)=>{ if(q>d1[ma]) ma=i; if(q<d1[mi]) mi=i; });
         setStatus('Area '+(+area.toPrecision(6))+' between X='+(+a.toPrecision(5))+' and '+(+b.toPrecision(5))+(w?' (smoothed, window '+w+')':'')+'; steepest rise '+(+d1[ma].toPrecision(4))+' at X='+(+x[ma].toPrecision(4))+', steepest fall '+(+d1[mi].toPrecision(4))+' at X='+(+x[mi].toPrecision(4))+'.'); });
   });
@@ -65,8 +65,8 @@
           if(a.length<3){ M[i].push(NaN);P[i].push(NaN);N[i].push(a.length); continue; } const c=corr(spear?rank(a):a,spear?rank(b):b); M[i].push(i===j?1:c.r); P[i].push(i===j?0:c.p); N[i].push(a.length); } }
         const names=cols.map(ci=>columns[ci].longName||columns[ci].name);
         if($('cmW').checked) H2.addCols(names.map((nm,j)=>['r: '+nm,M.map(row=>row[j]),'none']).concat(names.map((nm,j)=>['p: '+nm,P.map(row=>row[j]),'none'])));
-        switchView('graph'); try{ if(chart) chart.destroy(); }catch(_){}
-        chart=new Chart($('mainChart').getContext('2d'),{type:'scatter',data:{datasets:[{label:'',data:[]}]},options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{display:false},title:{display:true,text:(spear?'Spearman ρ':'Pearson r')+' correlation matrix'+(st?'   (* p<.05  ** p<.01  *** p<.001)':'')}},scales:{x:{display:false,min:0,max:1},y:{display:false,min:0,max:1}}},
+        switchView('graph');
+        psMountMainChart({type:'scatter',data:{datasets:[{label:'',data:[]}]},options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{display:false},title:{display:true,text:(spear?'Spearman ρ':'Pearson r')+' correlation matrix'+(st?'   (* p<.05  ** p<.01  *** p<.001)':'')}},scales:{x:{display:false,min:0,max:1},y:{display:false,min:0,max:1}}},
           plugins:[{id:'psCorr',afterDraw(c){ const ca=c.chartArea, ctx=c.ctx, lab=Math.min(110,ca.width*.2), S=Math.min((ca.width-lab)/k,(ca.height-lab)/k), x0=ca.left+lab, y0=ca.top+lab*.2; ctx.save(); ctx.textAlign='center'; ctx.textBaseline='middle';
             const ink=getComputedStyle(document.body).color||'#222'; const sh=t=>t.length>14?t.slice(0,13)+'…':t;
             for(let i=0;i<k;i++){ ctx.fillStyle=ink; ctx.font='11px Arial'; ctx.textAlign='right'; ctx.fillText(sh(names[i]),x0-6,y0+(i+.5)*S); ctx.save(); ctx.translate(x0+(i+.5)*S,y0+k*S+8); ctx.rotate(Math.PI/4); ctx.textAlign='left'; ctx.fillText(sh(names[i]),0,0); ctx.restore();
@@ -107,11 +107,12 @@
           H2.addCols(Array.from({length:m},(_,c)=>['PC'+(c+1)+' score',full(sc.map(s=>s[c]))]).concat(Array.from({length:m},(_,c)=>['PC'+(c+1)+' loading',names.map((_,j)=>E.vec[c][j]),'none']))); }
         const groups={}, gl=[]; rows.forEach((q,i)=>{ const key=gi>=0?String(columns[gi].values[q.r]).trim():'data'; if(!groups[key]){ groups[key]=[]; gl.push(key); } groups[key].push({x:sc[i][0],y:sc[i][1]}); });
         const PAL=['#1f77b4','#d62728','#2ca02c','#ff7f0e','#9467bd','#8c564b','#e377c2','#17becf'];
-        switchView('graph'); try{ if(chart) chart.destroy(); }catch(_){}
+        switchView('graph');
         const mx=__psMax(sc.map(s=>Math.hypot(s[0],s[1]))), L=E.vec.slice(0,2);
-        chart=new Chart($('mainChart').getContext('2d'),{type:'scatter',data:{datasets:gl.map((g,i)=>({label:g,data:groups[g],backgroundColor:PAL[i%PAL.length]+'cc',borderColor:PAL[i%PAL.length],pointRadius:4}))},options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{title:{display:true,text:'PCA biplot ('+(std?'correlation':'covariance')+')'},legend:{display:gi>=0}},scales:{x:{type:'linear',title:{display:true,text:'PC1 ('+pct[0].toFixed(1)+'%)'}},y:{type:'linear',title:{display:true,text:'PC2 ('+pct[1].toFixed(1)+'%)'}}}},
-          plugins:[{id:'psPca',afterDatasetsDraw(c){ const X=c.scales.x,Y=c.scales.y,ctx=c.ctx, sf=mx*.85/__psMax(names.map((_,j)=>Math.hypot(L[0][j],L[1][j]))||[1]), ox=X.getPixelForValue(0), oy=Y.getPixelForValue(0); ctx.save(); ctx.strokeStyle='rgba(0,0,0,.25)'; ctx.setLineDash([4,4]); ctx.beginPath(); ctx.moveTo(X.left,oy); ctx.lineTo(X.right,oy); ctx.moveTo(ox,Y.top); ctx.lineTo(ox,Y.bottom); ctx.stroke(); ctx.setLineDash([]);
-            names.forEach((nm,j)=>{ const tx=X.getPixelForValue(L[0][j]*sf), ty=Y.getPixelForValue(L[1][j]*sf), a=Math.atan2(ty-oy,tx-ox); ctx.strokeStyle='#b22'; ctx.fillStyle='#b22'; ctx.lineWidth=1.5; ctx.beginPath(); ctx.moveTo(ox,oy); ctx.lineTo(tx,ty); ctx.stroke(); ctx.beginPath(); ctx.moveTo(tx,ty); ctx.lineTo(tx-9*Math.cos(a-.4),ty-9*Math.sin(a-.4)); ctx.lineTo(tx-9*Math.cos(a+.4),ty-9*Math.sin(a+.4)); ctx.fill(); ctx.font='12px Arial'; ctx.textAlign=tx>=ox?'left':'right'; ctx.fillText(nm,tx+(tx>=ox?6:-6),ty); }); ctx.restore(); }}]});
+        const dkPca=document.body.getAttribute('data-theme')==='dark';
+        psMountMainChart({type:'scatter',data:{datasets:gl.map((g,i)=>({label:g,data:groups[g],backgroundColor:PAL[i%PAL.length]+'cc',borderColor:PAL[i%PAL.length],pointRadius:4}))},options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{title:{display:true,text:'PCA biplot ('+(std?'correlation':'covariance')+')'},legend:{display:gi>=0}},scales:{x:{type:'linear',title:{display:true,text:'PC1 ('+pct[0].toFixed(1)+'%)'}},y:{type:'linear',title:{display:true,text:'PC2 ('+pct[1].toFixed(1)+'%)'}}}},
+          plugins:[{id:'psPca',afterDatasetsDraw(c){ const X=c.scales.x,Y=c.scales.y,ctx=c.ctx, sf=mx*.85/__psMax(names.map((_,j)=>Math.hypot(L[0][j],L[1][j]))||[1]), ox=X.getPixelForValue(0), oy=Y.getPixelForValue(0); ctx.save(); ctx.strokeStyle=dkPca?'rgba(148,163,184,.35)':'rgba(0,0,0,.25)'; ctx.setLineDash([4,4]); ctx.beginPath(); ctx.moveTo(X.left,oy); ctx.lineTo(X.right,oy); ctx.moveTo(ox,Y.top); ctx.lineTo(ox,Y.bottom); ctx.stroke(); ctx.setLineDash([]);
+            names.forEach((nm,j)=>{ const tx=X.getPixelForValue(L[0][j]*sf), ty=Y.getPixelForValue(L[1][j]*sf), a=Math.atan2(ty-oy,tx-ox); ctx.strokeStyle=dkPca?'#f87171':'#b22'; ctx.fillStyle=dkPca?'#f87171':'#b22'; ctx.lineWidth=1.5; ctx.beginPath(); ctx.moveTo(ox,oy); ctx.lineTo(tx,ty); ctx.stroke(); ctx.beginPath(); ctx.moveTo(tx,ty); ctx.lineTo(tx-9*Math.cos(a-.4),ty-9*Math.sin(a-.4)); ctx.lineTo(tx-9*Math.cos(a+.4),ty-9*Math.sin(a+.4)); ctx.fill(); ctx.font='12px Arial'; ctx.textAlign=tx>=ox?'left':'right'; ctx.fillText(nm,tx+(tx>=ox?6:-6),ty); }); ctx.restore(); }}]});
         let cum=0, rowsH=E.val.map((v,i)=>{ cum+=pct[i]; return '<tr><td>PC'+(i+1)+'</td><td>'+(+v.toPrecision(5))+'</td><td>'+pct[i].toFixed(2)+'%</td><td>'+cum.toFixed(2)+'%</td><td style="text-align:left"><span style="display:inline-block;height:9px;width:'+Math.round(pct[i]*2)+'px;background:#1f77b4"></span></td></tr>'; }).join('');
         const ld='<tr><th></th>'+E.vec.slice(0,Math.min(k,4)).map((_,c)=>'<th>PC'+(c+1)+'</th>').join('')+'</tr>'+names.map((nm,j)=>'<tr><td style="text-align:left">'+esc(nm)+'</td>'+E.vec.slice(0,Math.min(k,4)).map(v=>'<td>'+v[j].toFixed(3)+'</td>').join('')+'</tr>').join('');
         showStub('PCA — explained variance (scree) and loadings','<div style="overflow:auto;max-height:60vh;font:12px Consolas,monospace"><table style="border-collapse:collapse" cellpadding="3"><tr><th>PC</th><th>Eigenvalue</th><th>Variance</th><th>Cumulative</th><th>Scree</th></tr>'+rowsH+'</table><br><b>Loadings</b><table style="border-collapse:collapse" cellpadding="3">'+ld+'</table><p class="small">n = '+n+' complete rows. Kaiser rule (eigenvalue &gt; 1) keeps '+E.val.filter(v=>v>1).length+' component(s) on a correlation matrix.</p></div>');
@@ -175,9 +176,9 @@
         const cx=[],cy=[]; for(let i=0;i<300;i++){ const xx=sx.mn+(sx.mx-sx.mn)*i/299; cx.push(xx); cy.push(m.f(best.p,xx)); }
         if(window.psPauseLivePlot) window.psPauseLivePlot(1800);
         const defs=[]; if($('nfC').checked){ defs.push(['Fit X',cx,'X'],['Fit Y',cy]); } if($('nfR').checked){ const o=new Array(numRows).fill(''); pr.rows.forEach((r,i)=>o[r]=resU[i]); defs.push(['Residual',o,'none']); } if(defs.length) H2.addCols(defs);
-        switchView('graph'); try{ if(chart) chart.destroy(); }catch(_){}
+        switchView('graph');
         const predictFn=x=>m.f(best.p,x);
-        chart=new Chart($('mainChart').getContext('2d'),{type:'scatter',data:{datasets:[{label:columns[y].longName||columns[y].name,data:pr.x.map((x,i)=>({x,y:pr.y[i]})),backgroundColor:'#1f77b4',pointRadius:4},{label:m.n.split('  ')[0]+' fit (R² = '+r2.toFixed(4)+')',data:cx.map((x,i)=>({x,y:cy[i]})),showLine:true,pointRadius:0,borderColor:'#d62728',borderWidth:2.2,_isDynamicFit:true,_fitFn:predictFn,_fitN:300}]},options:{responsive:true,maintainAspectRatio:false,animation:false,scales:{x:{type:'linear',title:{display:true,text:xi>=0?(columns[xi].longName||columns[xi].name):'Row'}},y:{type:'linear',title:{display:true,text:columns[y].longName||columns[y].name}}}}});
+        psMountMainChart({type:'scatter',data:{datasets:[{label:columns[y].longName||columns[y].name,data:pr.x.map((x,i)=>({x,y:pr.y[i]})),backgroundColor:'#1f77b4',pointRadius:4},{label:m.n.split('  ')[0]+' fit (R² = '+r2.toFixed(4)+')',data:cx.map((x,i)=>({x,y:cy[i]})),showLine:true,pointRadius:0,borderColor:'#d62728',borderWidth:2.2,_isDynamicFit:true,_fitFn:predictFn,_fitN:300}]},options:{responsive:true,maintainAspectRatio:false,animation:false,scales:{x:{type:'linear',title:{display:true,text:xi>=0?(columns[xi].longName||columns[xi].name):'Row'}},y:{type:'linear',title:{display:true,text:columns[y].longName||columns[y].name}}}}}, {keepResid:true});
         chart._psProtected=true;
         window._lastFit={xs:pr.x,ys:pr.y,ws:ei>=0?w:null,predictFn,type:$('nfM').value,modelLabel:m.n.split('  ')[0],r2,paramNames:m.P.map(p=>p.split(' ')[0]),params:best.p.slice(),se,kFree:k,stats:{n,k,dof:df,ssRes:ssU,ssResW:best.sse,r2,adjR2:ar2,rmse:rmseU,chi2Red:mse,aic,aicc}};
         window._lastFitModel={f:m.f,p:best.p.slice()};
@@ -191,12 +192,13 @@
         setTimeout(()=>{
           const nfc=document.getElementById('nfResidCv');
           if(!nfc) return;
+          const dkNf=document.body.getAttribute('data-theme')==='dark';
           const nctx=nfc.getContext('2d'), NW=nfc.width, NH=nfc.height, pdL=34, pdR=8, pdT=8, pdB=16, pw=NW-pdL-pdR, ph=NH-pdT-pdB;
           const xlo=__psMin(pr.x), xhi=__psMax(pr.x), xrg=(xhi-xlo)||1, rmx=Math.max(rmseU*2.2,__psMax(resU.map(Math.abs)),1e-12);
-          nctx.clearRect(0,0,NW,NH); nctx.fillStyle='#f8fafc'; nctx.fillRect(0,0,NW,NH);
+          nctx.clearRect(0,0,NW,NH); nctx.fillStyle=dkNf?'#141920':'#f8fafc'; nctx.fillRect(0,0,NW,NH);
           nctx.strokeStyle='#94a3b8'; nctx.setLineDash([4,3]); const y0=pdT+ph/2; nctx.beginPath(); nctx.moveTo(pdL,y0); nctx.lineTo(pdL+pw,y0); nctx.stroke(); nctx.setLineDash([]);
-          nctx.fillStyle='#1f6feb'; pr.x.forEach((xv,i)=>{ const px=pdL+((xv-xlo)/xrg)*pw, py=pdT+((rmx-resU[i])/(2*rmx))*ph; nctx.beginPath(); nctx.arc(px,py,2.8,0,Math.PI*2); nctx.fill(); });
-          nctx.fillStyle='#334155'; nctx.font='9.5px Consolas,monospace'; nctx.fillText('Residuals',pdL+4,pdT+10);
+          nctx.fillStyle=dkNf?'#60a5fa':'#1f6feb'; pr.x.forEach((xv,i)=>{ const px=pdL+((xv-xlo)/xrg)*pw, py=pdT+((rmx-resU[i])/(2*rmx))*ph; nctx.beginPath(); nctx.arc(px,py,2.8,0,Math.PI*2); nctx.fill(); });
+          nctx.fillStyle=dkNf?'#cbd5e1':'#334155'; nctx.font='9.5px Consolas,monospace'; nctx.fillText('Residuals',pdL+4,pdT+10);
         }, 40);
         setStatus(m.n.split('  ')[0]+' fit: R² = '+r2.toFixed(4)+', '+m.P.map((nm,i)=>nm.split(' ')[0]+' = '+(+best.p[i].toPrecision(4))).join(', ')+'.'); });
   });
@@ -232,10 +234,11 @@
         const cx=[]; const mn=x[0], mx=x[n-1]; for(let i=0;i<400;i++) cx.push(mn+(mx-mn)*i/399);
         const tot_=cx.map(xx=>f(best.p,xx)), comps=ord.map(q=>cx.map(xx=>base(xx)+pk(sh,q,xx)));
         if($('mpW').checked){ const defs=[['Peak #',ord.map((_,i)=>i+1),'none'],['Centre',ord.map(q=>q[1]),'none'],['Height',ord.map(q=>q[0]),'none'],['FWHM',ord.map(q=>fwhm(sh,q)),'none'],['Area',ar2,'none'],['Area %',ar2.map(a=>100*Math.abs(a)/tot),'none'],['Fit X',cx,'X'],['Fit total',tot_]]; comps.forEach((c,i)=>defs.push(['Peak '+(i+1),c])); defs.push(['Residual',v.map((q,i)=>q-f(best.p,x[i])),'none']); H2.addCols(defs); }
-        switchView('graph'); try{ if(chart) chart.destroy(); }catch(_){}
-        const ds=[{label:columns[y].longName||columns[y].name,data:x.map((q,i)=>({x:q,y:v[i]})),backgroundColor:'#1f77b4',pointRadius:3.5},{label:'Fit (R² = '+r2.toFixed(4)+')',data:cx.map((q,i)=>({x:q,y:tot_[i]})),showLine:true,pointRadius:0,borderColor:'#111',borderWidth:2.2}];
+        switchView('graph');
+        const dkMp=document.body.getAttribute('data-theme')==='dark';
+        const ds=[{label:columns[y].longName||columns[y].name,data:x.map((q,i)=>({x:q,y:v[i]})),backgroundColor:'#1f77b4',pointRadius:3.5},{label:'Fit (R² = '+r2.toFixed(4)+')',data:cx.map((q,i)=>({x:q,y:tot_[i]})),showLine:true,pointRadius:0,borderColor:dkMp?'#f8fafc':'#111',borderWidth:2.2}];
         comps.forEach((c,i)=>ds.push({label:'Peak '+(i+1),data:cx.map((q,j)=>({x:q,y:c[j]})),showLine:true,pointRadius:0,borderWidth:1,borderColor:PAL[i%6],backgroundColor:PAL[i%6]+'33',fill:{target:{value:bl==='n'?0:Math.min(base(mn),base(mx))}}}));
-        chart=new Chart($('mainChart').getContext('2d'),{type:'scatter',data:{datasets:ds},options:{responsive:true,maintainAspectRatio:false,animation:false,scales:{x:{type:'linear',title:{display:true,text:xi>=0?(columns[xi].longName||columns[xi].name):'Row'}},y:{type:'linear',title:{display:true,text:columns[y].longName||columns[y].name}}}}});
+        psMountMainChart({type:'scatter',data:{datasets:ds},options:{responsive:true,maintainAspectRatio:false,animation:false,scales:{x:{type:'linear',title:{display:true,text:xi>=0?(columns[xi].longName||columns[xi].name):'Row'}},y:{type:'linear',title:{display:true,text:columns[y].longName||columns[y].name}}}}}, {keepResid:true});
         const rows=ord.map((q,i)=>{ const ci=P[i].cIdx; return '<tr><td>'+(i+1)+'</td><td>'+(+q[1].toPrecision(6))+' ± '+(isFinite(se[ci])?(+se[ci].toPrecision(2)):'n/a')+'</td><td>'+(+q[0].toPrecision(5))+'</td><td>'+(+fwhm(sh,q).toPrecision(5))+'</td><td>'+(+ar2[i].toPrecision(5))+'</td><td>'+(100*Math.abs(ar2[i])/tot).toFixed(1)+'%</td></tr>'; }).join('');
         showStub('Multi-peak fit — '+N+' × '+({g:'Gaussian',l:'Lorentzian',pv:'pseudo-Voigt'})[sh],'<div style="font:12px Consolas,monospace"><table cellpadding="4" style="border-collapse:collapse"><tr><th>#</th><th>Centre (± SE)</th><th>Height</th><th>FWHM</th><th>Area</th><th>Area %</th></tr>'+rows+'</table><br>R² = '+r2.toFixed(5)+', RMSE = '+Math.sqrt(mse).toPrecision(4)+', n = '+n+', parameters = '+k+'<br>Centre SE: '+P.map(o=>{ const i=o.cIdx; return (+best.p[i].toPrecision(5))+' ± '+(isFinite(se[i])?(+se[i].toPrecision(2)):'n/a'); }).join(' | ')+'</div>');
         setStatus('Multi-peak fit: '+N+' peak(s), R² = '+r2.toFixed(4)+'; centres '+ord.map(q=>+q[1].toPrecision(5)).join(', ')+'.'); });
@@ -265,9 +268,9 @@
         let dwn=0; for(let i=1;i<n;i++) dwn+=(res[i]-res[i-1])**2; const dw=dwn/(sse||1), m3=res.reduce((s,v)=>s+v**3,0)/n, m4=res.reduce((s,v)=>s+v**4,0)/n, v2=sse/n, sk=m3/Math.pow(v2,1.5), ku=m4/(v2*v2), jb=n/6*(sk*sk+(ku-3)**2/4), jbp=Math.exp(-jb/2);
         const hot=cook.map((c,i)=>c>thr||Math.abs(sr[i])>3);
         if($('rdW').checked){ const o=a=>{ const t=new Array(numRows).fill(''); pr.rows.forEach((r,i)=>t[r]=a[i]); return t; }; H2.addCols([['Fitted',o(fit),'none'],['Residual',o(res),'none'],['Studentised resid.',o(sr),'none'],['Leverage',o(h),'none'],["Cook's D",o(cook),'none']]); }
-        switchView('graph'); try{ if(chart) chart.destroy(); }catch(_){}
+        switchView('graph');
         const ord=sr.map((v,i)=>i).sort((a,b)=>sr[a]-sr[b]), qx=new Array(n), qy=new Array(n); ord.forEach((i,r)=>{ qx[i]=probit((r+1-.375)/(n+.25)); qy[i]=sr[i]; });
-        chart=new Chart($('mainChart').getContext('2d'),{type:'scatter',data:{datasets:[{label:'',data:[]}]},options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{display:false}},scales:{x:{display:false},y:{display:false}}},
+        psMountMainChart({type:'scatter',data:{datasets:[{label:'',data:[]}]},options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{display:false}},scales:{x:{display:false},y:{display:false}}},
           plugins:[{id:'psDiag',afterDraw(c){ const ca=c.chartArea, ctx=c.ctx, w=ca.width/2, hh=ca.height/2, B=(i,j)=>({x:ca.left+i*w,y:ca.top+j*hh,w:w,h:hh});
             panel(ctx,B(0,0),'Residuals vs fitted',fit,res,{hline:0,xl:'fitted',yl:'residual',hot}); panel(ctx,B(1,0),'Normal Q-Q (studentised)',qx,qy,{diag:1,sq:1,xl:'theoretical quantiles',yl:'studentised residual',hot}); panel(ctx,B(0,1),'Scale-location',fit,sr.map(v=>Math.sqrt(Math.abs(v))),{xl:'fitted',yl:'√|studentised residual|',yMin:0,hot}); panel(ctx,B(1,1),'Leverage vs studentised residual',h,sr,{hline:0,xl:'leverage',yl:'studentised residual',hot}); }}]});
         const inf=hot.map((q,i)=>q?i+1:0).filter(Boolean);

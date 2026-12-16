@@ -47,13 +47,13 @@
   }
   function plot(o){
     const S=build(o); if(!S.length) return setStatus('No numeric data for the box plot.');
-    switchView('graph'); try{ if(chart) chart.destroy(); }catch(_){}
+    switchView('graph');
     const cv=$('mainChart'), horiz=o.horiz, ink=getComputedStyle(document.body).getPropertyValue('--ink-dim')||'#555';
     let lo=__psMin(S.map(s=>o.points||o.whisker==='minmax'?s.min:Math.min(s.lo,s.out.length?s.out[0]:s.lo))), hi=__psMax(S.map(s=>o.points||o.whisker==='minmax'?s.max:Math.max(s.hi,s.out.length?s.out[s.out.length-1]:s.hi)));
     if(o.mean){ lo=Math.min(lo,__psMin(S.map(s=>s.mean))); hi=Math.max(hi,__psMax(S.map(s=>s.mean))); }
     const pad=(hi-lo||1)*.08, vAx={min:lo-pad,max:hi+pad,title:{display:true,text:o.title||'Value',color:ink},ticks:{color:ink}};
     const iAx={ticks:{color:ink},grid:{display:false}};
-    chart=new Chart(cv.getContext('2d'),{type:'bar',data:{labels:S.map(s=>s.name),datasets:[{label:'box',data:S.map(()=>null)}]},
+    psMountMainChart({type:'bar',data:{labels:S.map(s=>s.name),datasets:[{label:'box',data:S.map(()=>null)}]},
       options:{indexAxis:horiz?'y':'x',responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{display:false},tooltip:{enabled:false}},scales:horiz?{x:vAx,y:iAx}:{x:iAx,y:vAx}},
       plugins:[{id:'psBoxProDraw',afterDatasetsDraw(c){ draw(c,o,S); }}]});
     window._psBoxPro=o; window._psBoxStats=S;
@@ -123,10 +123,10 @@
         if((o.rule==='width'||o.rule==='count')&&!(o.val>0)) return setStatus('Type a positive bin '+(o.rule==='width'?'width':'count')+'.');
         const H=compute(v,o), f=o.axis==='count'?1:o.axis==='pct'?100/H.n:1/(H.n*H.w);
         if($('hsW').checked) H2.addCols([['Bin start',Array.from({length:H.k},(_,i)=>H.st+i*H.w)],['Bin center',Array.from({length:H.k},(_,i)=>H.st+(i+.5)*H.w)],['Count',H.counts],['Percent',H.counts.map(c=>c*100/H.n)]]);
-        switchView('graph'); try{ if(chart) chart.destroy(); }catch(_){}
+        switchView('graph');
         const ink=getComputedStyle(document.body).getPropertyValue('--ink-dim')||'#555', top=__psMax(H.counts)*f;
         let peak=top; if(o.normal&&H.sd>0) peak=Math.max(peak,H.n*H.w*f/(H.sd*2.5066283));
-        chart=new Chart($('mainChart').getContext('2d'),{type:'scatter',data:{datasets:[{label:'h',data:[],pointRadius:0}]},
+        psMountMainChart({type:'scatter',data:{datasets:[{label:'h',data:[],pointRadius:0}]},
           options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{display:false},tooltip:{enabled:false}},
             scales:{x:{type:'linear',min:H.st-H.w*(o.normal?1:0.3),max:H.st+(H.k+(o.normal?1:0.3))*H.w,title:{display:true,text:columns[ci].longName||columns[ci].name,color:ink},ticks:{color:ink}},
                     y:{min:0,max:peak*1.1,title:{display:true,text:o.axis==='count'?'Count':o.axis==='pct'?'Percent (%)':'Density',color:ink},ticks:{color:ink}}}},
@@ -171,12 +171,12 @@
     ctx.restore(); }
   function plot(o){
     const G=groups(o); if(!G.length) return setStatus('No numeric data.');
-    switchView('graph'); try{ if(chart) chart.destroy(); }catch(_){}
+    switchView('graph');
     const ink=getComputedStyle(document.body).getPropertyValue('--ink-dim')||'#555'; let lo=Infinity,hi=-Infinity;
     G.forEach(g=>{ lo=Math.min(lo,g.m-g.e,o.points?__psMin(g.v):g.m); hi=Math.max(hi,g.m+g.e,o.points?__psMax(g.v):g.m); });
     if(o.style!=='strip'){ lo=Math.min(lo,0); hi=Math.max(hi,0); } const pad=(hi-lo||1)*.08;
     const vAx={min:lo-(o.style!=='strip'&&lo===0?0:pad),max:hi+pad,title:{display:true,text:o.title||'Value',color:ink},ticks:{color:ink}}, iAx={ticks:{color:ink},grid:{display:false}};
-    chart=new Chart($('mainChart').getContext('2d'),{type:'bar',data:{labels:G.map(g=>g.name),datasets:[{label:'d',data:G.map(()=>null)}]},
+    psMountMainChart({type:'bar',data:{labels:G.map(g=>g.name),datasets:[{label:'d',data:G.map(()=>null)}]},
       options:{indexAxis:o.horiz?'y':'x',responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{display:false},tooltip:{enabled:false}},scales:o.horiz?{x:vAx,y:iAx}:{x:iAx,y:vAx}},
       plugins:[{id:'psDotProDraw',afterDatasetsDraw(c){ draw(c,o,G); }}]});
     const f=v=>+Number(v).toPrecision(4); setStatus(G.map(g=>g.name+': mean '+f(g.m)+(g.e?' ± '+f(g.e):'')+' (n='+g.n+')').join('; ').slice(0,230));
@@ -234,9 +234,9 @@
         let sxx=0,sxy=0,syy=0; for(let i=0;i<n;i++){ sxx+=(d.x[i]-mxv)**2; sxy+=(d.x[i]-mxv)*(d.y[i]-myv); syy+=(d.y[i]-myv)**2; }
         const fit=$('mgF').checked&&sxx>0?{b:sxy/sxx,a:myv-sxy/sxx*mxv,r:sxy/Math.sqrt(sxx*syy||1)}:null;
         const ext=a=>{ const lo=__psMin(a), hi=__psMax(a), p=(hi-lo||1)*.05; return [lo-p,hi+p]; }, ex=ext(d.x), ey=ext(d.y);
-        switchView('graph'); try{ if(chart) chart.destroy(); }catch(_){}
+        switchView('graph');
         const ink=getComputedStyle(document.body).getPropertyValue('--ink-dim')||'#555', M=o.size+10;
-        chart=new Chart($('mainChart').getContext('2d'),{type:'scatter',data:{datasets:[{label:'data',data:d.x.map((v,i)=>({x:v,y:d.y[i]})),backgroundColor:o.color+'AA',borderColor:o.color,pointRadius:parseFloat($('mgP').value)||4}]},
+        psMountMainChart({type:'scatter',data:{datasets:[{label:'data',data:d.x.map((v,i)=>({x:v,y:d.y[i]})),backgroundColor:o.color+'AA',borderColor:o.color,pointRadius:parseFloat($('mgP').value)||4}]},
           options:{responsive:true,maintainAspectRatio:false,animation:false,layout:{padding:{top:M,right:M}},plugins:{legend:{display:false}},
             scales:{x:{type:'linear',min:ex[0],max:ex[1],title:{display:true,text:columns[x]?(columns[x].longName||columns[x].name):'Row',color:ink},ticks:{color:ink}},y:{min:ey[0],max:ey[1],title:{display:true,text:columns[y].longName||columns[y].name,color:ink},ticks:{color:ink}}}},
           plugins:[plugin(o,d.x,d.y,fit),{id:'psMarginalTxt',afterDatasetsDraw(c){ if(!fit) return; const T=window._psInkSet?window._psInkSet():(()=>{const dk=document.body.getAttribute('data-theme')==='dark';return{dark:dk,ink:dk?'#e2e8f0':'#222',dim:dk?'#94a3b8':'#444',paper:dk?'#1e242c':'#fff',border:dk?'#475569':'#bbb',cardBg:dk?'rgba(26,32,42,.92)':'rgba(255,255,255,.9)'};})();; const ca=c.chartArea, ctx=c.ctx, t='y = '+(+fit.a.toPrecision(4))+' + '+(+fit.b.toPrecision(4))+'x   r = '+fit.r.toFixed(3)+'   n = '+n; ctx.save(); ctx.font='12px Arial,sans-serif'; ctx.fillStyle=T.cardBg; const w=ctx.measureText(t).width+12; ctx.fillRect(ca.left+6,ca.bottom-24,w,20); ctx.fillStyle=T.ink; ctx.textBaseline='middle'; ctx.fillText(t,ca.left+12,ca.bottom-14); ctx.restore(); }}]});
@@ -284,9 +284,9 @@
           if(mode==='exp') eq.push('y = '+fm(Math.exp(b0))+'·exp('+fm(b1)+'·x)'); else if(mode==='pow') eq.push('y = '+fm(Math.exp(b0))+'·x^'+fm(b1)); else eq.push('y = '+fm(b0)+' + '+fm(b1)+'·x'); eq.push('slope/exponent SE = '+fm(se1)); }
         else eq.push('polynomial degree '+deg+' (fitted on centred, scaled x)');
         const T=[eq[0],'R² = '+r2.toFixed(4)+'  adj R² = '+ar2.toFixed(4),'RMSE = '+fm(rmse)+'  n = '+xs.length+'  df = '+F.df,(deg===1||log?eq[1]:''),Math.round(lvl*100)+'% bands'].filter(Boolean);
-        switchView('graph'); try{ if(chart) chart.destroy(); }catch(_){}
+        switchView('graph');
         const ink=getComputedStyle(document.body).getPropertyValue('--ink-dim')||'#555';
-        chart=new Chart($('mainChart').getContext('2d'),{type:'scatter',data:{datasets:[{label:'data',data:xs.map((v,i)=>({x:v,y:ys[i]})),backgroundColor:'#1f77b4',pointRadius:4},{label:'fit',type:'line',data:curve.map(c=>({x:c.x,y:c.f})),borderColor:'#d62728',borderWidth:2.5,pointRadius:0,fill:false}]},
+        psMountMainChart({type:'scatter',data:{datasets:[{label:'data',data:xs.map((v,i)=>({x:v,y:ys[i]})),backgroundColor:'#1f77b4',pointRadius:4},{label:'fit',type:'line',data:curve.map(c=>({x:c.x,y:c.f})),borderColor:'#d62728',borderWidth:2.5,pointRadius:0,fill:false}]},
           options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{display:false}},scales:{x:{type:'linear',title:{display:true,text:columns[x]?(columns[x].longName||columns[x].name):'Row',color:ink},ticks:{color:ink}},y:{title:{display:true,text:columns[y].longName||columns[y].name,color:ink},ticks:{color:ink}}}},
           plugins:[{id:'psFitBands',beforeDatasetsDraw(c){ const X=c.scales.x,Y=c.scales.y,ca=c.chartArea,ctx=c.ctx; ctx.save(); ctx.beginPath(); ctx.rect(ca.left,ca.top,ca.right-ca.left,ca.bottom-ca.top); ctx.clip();
               const band=(lk,hk,col,al)=>{ ctx.beginPath(); curve.forEach((p,i)=>{ const px=X.getPixelForValue(p.x), py=Y.getPixelForValue(p[hk]); i?ctx.lineTo(px,py):ctx.moveTo(px,py); }); for(let i=curve.length-1;i>=0;i--) ctx.lineTo(X.getPixelForValue(curve[i].x),Y.getPixelForValue(curve[i][lk])); ctx.closePath(); ctx.globalAlpha=al; ctx.fillStyle=col; ctx.fill(); ctx.globalAlpha=1; };

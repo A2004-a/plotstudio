@@ -68,6 +68,20 @@ for (const href of cssRefs) {
   const css = fs.readFileSync(path.join(REPO_ROOT, href), 'utf8');
   assert(css.trim().length > 0, 'Empty CSS file: ' + href);
   assert(!/<\/style/i.test(css), 'Unexpected </style in CSS file: ' + href);
+  const stripped = css
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/"(?:\\.|[^"\\])*"/g, '""')
+    .replace(/'(?:\\.|[^'\\])*'/g, "''");
+  let depth = 0;
+  for (let i = 0; i < stripped.length; i++) {
+    const ch = stripped[i];
+    if (ch === '{') depth++;
+    else if (ch === '}') {
+      depth--;
+      assert(depth >= 0, 'Unmatched closing brace in CSS file: ' + href);
+    }
+  }
+  assert(depth === 0, 'Unbalanced braces (' + depth + ') in CSS file: ' + href);
 }
 
 const browserScriptSet = new Set(jsRefs);

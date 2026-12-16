@@ -42,14 +42,15 @@
         const A=analyze(xs,ys,o), P=A.peaks; if(!P.length) return setStatus('No peaks found — lower the height or prominence thresholds, or reduce smoothing.');
         if($('pkW').checked) H2.addCols([['Peak #',P.map(p=>p.k)],['Position',P.map(p=>p.x)],['Height',P.map(p=>p.h)],['FWHM',P.map(p=>p.fwhm)],['Area',P.map(p=>p.area)],['Area %',P.map(p=>p.pct)],['Centroid',P.map(p=>p.cen)],['Prominence',P.map(p=>p.prom)]]);
         if($('pkC').checked){ const full=new Array(numRows).fill(NaN); d.rows.forEach((r,k)=>{ full[r]=ys.length?A.c[idx.indexOf(k)]:NaN; }); H2.addCols([['Baseline-corrected',full]]); }
-        switchView('graph'); try{ if(chart) chart.destroy(); }catch(_){}
+        switchView('graph');
         const ink=getComputedStyle(document.body).getPropertyValue('--ink-dim')||'#555';
-        chart=new Chart($('mainChart').getContext('2d'),{type:'scatter',data:{datasets:[{label:'data',type:'line',data:xs.map((v,i)=>({x:v,y:ys[i]})),borderColor:'#1f77b4',borderWidth:1.6,pointRadius:0,fill:false},{label:'baseline',type:'line',data:xs.map((v,i)=>({x:v,y:A.base[i]})),borderColor:'#888',borderDash:[6,4],borderWidth:1.4,pointRadius:0,fill:false}]},
+        const dkPk=document.body.getAttribute('data-theme')==='dark';
+        psMountMainChart({type:'scatter',data:{datasets:[{label:'data',type:'line',data:xs.map((v,i)=>({x:v,y:ys[i]})),borderColor:'#1f77b4',borderWidth:1.6,pointRadius:0,fill:false},{label:'baseline',type:'line',data:xs.map((v,i)=>({x:v,y:A.base[i]})),borderColor:'#888',borderDash:[6,4],borderWidth:1.4,pointRadius:0,fill:false}]},
           options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{display:true,labels:{color:ink}}},scales:{x:{type:'linear',title:{display:true,text:columns[x]?(columns[x].longName||columns[x].name):'Row',color:ink},ticks:{color:ink}},y:{title:{display:true,text:columns[y].longName||columns[y].name,color:ink},ticks:{color:ink}}}},
-          plugins:[{id:'psPeaks',afterDatasetsDraw(c){ const X=c.scales.x,Y=c.scales.y,ctx=c.ctx,ca=c.chartArea; ctx.save(); ctx.beginPath(); ctx.rect(ca.left,ca.top-14,ca.right-ca.left,ca.bottom-ca.top+14); ctx.clip();
+          plugins:[{id:'psPeaks',afterDatasetsDraw(c){ const X=c.scales.x,Y=c.scales.y,ctx=c.ctx,ca=c.chartArea,pkInk=dkPk?'#e2e8f0':'#222'; ctx.save(); ctx.beginPath(); ctx.rect(ca.left,ca.top-14,ca.right-ca.left,ca.bottom-ca.top+14); ctx.clip();
             P.forEach((p,k)=>{ ctx.beginPath(); for(let j=p.L;j<=p.R;j++){ const px=X.getPixelForValue(xs[j]),py=Y.getPixelForValue(ys[j]); j===p.L?ctx.moveTo(px,py):ctx.lineTo(px,py); } for(let j=p.R;j>=p.L;j--) ctx.lineTo(X.getPixelForValue(xs[j]),Y.getPixelForValue(A.base[j])); ctx.closePath(); ctx.globalAlpha=.25; ctx.fillStyle=['#ff7f0e','#2ca02c','#9467bd','#d62728','#17becf'][k%5]; ctx.fill(); ctx.globalAlpha=1;
-              const by=A.base[p.i], hy=Y.getPixelForValue(by+p.half), tx=X.getPixelForValue(p.xl), rx=X.getPixelForValue(p.xr); ctx.strokeStyle='#222'; ctx.lineWidth=1.2; ctx.beginPath(); ctx.moveTo(tx,hy); ctx.lineTo(rx,hy); ctx.stroke();
-              const tp=X.getPixelForValue(p.x), ty=Y.getPixelForValue(by+p.h); ctx.fillStyle='#222'; ctx.beginPath(); ctx.moveTo(tp,ty-4); ctx.lineTo(tp-4,ty-11); ctx.lineTo(tp+4,ty-11); ctx.closePath(); ctx.fill(); ctx.font='11px Arial,sans-serif'; ctx.textAlign='center'; ctx.fillText('#'+p.k+'  '+fm(p.x),tp,ty-15); });
+              const by=A.base[p.i], hy=Y.getPixelForValue(by+p.half), tx=X.getPixelForValue(p.xl), rx=X.getPixelForValue(p.xr); ctx.strokeStyle=pkInk; ctx.lineWidth=1.2; ctx.beginPath(); ctx.moveTo(tx,hy); ctx.lineTo(rx,hy); ctx.stroke();
+              const tp=X.getPixelForValue(p.x), ty=Y.getPixelForValue(by+p.h); ctx.fillStyle=pkInk; ctx.beginPath(); ctx.moveTo(tp,ty-4); ctx.lineTo(tp-4,ty-11); ctx.lineTo(tp+4,ty-11); ctx.closePath(); ctx.fill(); ctx.font='11px Arial,sans-serif'; ctx.textAlign='center'; ctx.fillText('#'+p.k+'  '+fm(p.x),tp,ty-15); });
             ctx.restore(); }}]});
         const rows='<table style="border-collapse:collapse;font:12px Consolas,monospace"><tr>'+['#','Position','Height','FWHM','Area','Area %','Centroid'].map(h=>'<th style="border:1px solid #9fc4d6;padding:2px 6px">'+h+'</th>').join('')+'</tr>'+P.map(p=>'<tr>'+[p.k,fm(p.x),fm(p.h),fm(p.fwhm),fm(p.area),p.pct.toFixed(1),fm(p.cen)].map(v=>'<td style="border:1px solid #9fc4d6;padding:2px 6px;text-align:right">'+v+'</td>').join('')+'</tr>').join('')+'</table>';
         setStatus(P.length+' peak(s) found. Positions: '+P.map(p=>fm(p.x)).join(', ').slice(0,160));
@@ -101,9 +102,9 @@
         else { const N=Math.max(10,Math.min(5000,parseInt($('siN').value)||300)), f=m==='spline'?natSpline(xs,ys):m==='pchip'?pchip(xs,ys):(t=>{ let i=0,lo=0,hi=xs.length-2; while(lo<=hi){ const q=(lo+hi)>>1; if(xs[q]<=t){ i=q; lo=q+1; } else hi=q-1; } return ys[i]+(ys[i+1]-ys[i])*(t-xs[i])/(xs[i+1]-xs[i]); });
           rx=Array.from({length:N},(_,i)=>xs[0]+(xs[xs.length-1]-xs[0])*i/(N-1)); ry=rx.map(f); label=({spline:'Cubic spline',pchip:'PCHIP',lin:'Linear'})[m]+' interpolation ('+N+' points)'; }
         if($('siWr').checked) H2.addCols(m==='spline'||m==='pchip'||m==='lin'?[['Interp X',rx],['Interp Y',ry]]:[['Smoothed X',rx],['Smoothed Y',ry]]);
-        switchView('graph'); try{ if(chart) chart.destroy(); }catch(_){}
+        switchView('graph');
         const ink=getComputedStyle(document.body).getPropertyValue('--ink-dim')||'#555';
-        chart=new Chart($('mainChart').getContext('2d'),{type:'scatter',data:{datasets:[{label:'original data',data:xs.map((v,i)=>({x:v,y:ys[i]})),backgroundColor:'#1f77b480',borderColor:'#1f77b4',pointRadius:3},{label:label,type:'line',data:rx.map((v,i)=>({x:v,y:ry[i]})),borderColor:'#d62728',borderWidth:2.4,pointRadius:0,fill:false}]},
+        psMountMainChart({type:'scatter',data:{datasets:[{label:'original data',data:xs.map((v,i)=>({x:v,y:ys[i]})),backgroundColor:'#1f77b480',borderColor:'#1f77b4',pointRadius:3},{label:label,type:'line',data:rx.map((v,i)=>({x:v,y:ry[i]})),borderColor:'#d62728',borderWidth:2.4,pointRadius:0,fill:false}]},
           options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{labels:{color:ink}}},scales:{x:{type:'linear',title:{display:true,text:columns[x]?(columns[x].longName||columns[x].name):'Row',color:ink},ticks:{color:ink}},y:{title:{display:true,text:columns[y].longName||columns[y].name,color:ink},ticks:{color:ink}}}}});
         let rms=''; if(rx===xs){ rms=' Residual RMS = '+(+Math.sqrt(ys.reduce((s,v,i)=>s+(v-ry[i])**2,0)/ys.length).toPrecision(4))+'.'; }
         setStatus(label+': '+ry.length+' points.'+rms); });
@@ -143,8 +144,8 @@
     ctx.strokeStyle=T.ink; ctx.lineWidth=1.8; ctx.beginPath(); ctx.moveTo(top[0],top[1]); ctx.lineTo(L[0],L[1]); ctx.lineTo(Rr[0],Rr[1]); ctx.closePath(); ctx.stroke(); ctx.font='bold 12px Arial,sans-serif'; ctx.fillStyle=T.ink; ctx.textAlign='center';
     ctx.fillText(o.names[0]+' (%)',top[0],top[1]-12); ctx.textAlign='right'; ctx.fillText(o.names[1]+' (%)',L[0]+10,L[1]+28); ctx.textAlign='left'; ctx.fillText(o.names[2]+' (%)',Rr[0]-10,Rr[1]+28);
     ctx.fillStyle=o.color+'CC'; ctx.strokeStyle=T.paper; ctx.lineWidth=.8; o.pts.forEach(p=>{ const q=P(p[0],p[1],p[2]); ctx.beginPath(); ctx.arc(q[0],q[1],o.size,0,6.2832); ctx.fill(); ctx.stroke(); }); ctx.restore(); }
-  function mk(draw,o){ switchView('graph'); try{ if(chart) chart.destroy(); }catch(_){}
-    chart=new Chart($('mainChart').getContext('2d'),{type:'scatter',data:{datasets:[{data:[],pointRadius:0}]},options:{responsive:true,maintainAspectRatio:false,animation:false,layout:{padding:10},plugins:{legend:{display:false},tooltip:{enabled:false}},scales:{x:{display:false,min:0,max:1},y:{display:false,min:0,max:1}}},plugins:[{id:'psRadial',afterDraw(c){ draw(c,o); }}]}); }
+  function mk(draw,o){ switchView('graph');
+    psMountMainChart({type:'scatter',data:{datasets:[{data:[],pointRadius:0}]},options:{responsive:true,maintainAspectRatio:false,animation:false,layout:{padding:10},plugins:{legend:{display:false},tooltip:{enabled:false}},scales:{x:{display:false,min:0,max:1},y:{display:false,min:0,max:1}}},plugins:[{id:'psRadial',afterDraw(c){ draw(c,o); }}]}); }
   R.add('Polar / Wind Rose / Ternary…',()=>{
     const cur=H2.cur(); const opts=n=>H2.opts(Math.min(columns.length-1,Math.max(0,n)));
     showPrompt('Polar / Wind Rose / Ternary',
@@ -194,9 +195,9 @@
         const m1=parseInt($('ohM1').value)||0, m2=parseInt($('ohM2').value)||0, boll=$('ohB').checked, hasV=iv>=0&&rows.some(q=>isFinite(q.v)), vmax=hasV?__psMax(rows.map(q=>isFinite(q.v)?q.v:0)):0;
         const s1=m1>1?sma(closes,m1):null, s2=m2>1?sma(closes,m2):null, bm=boll&&n>=20?sma(closes,20):null, bs=bm?sdv(closes,20):null;
         let lo=__psMin(rows.map(q=>q.l)), hi=__psMax(rows.map(q=>q.h)); if(bm){ bm.forEach((m,i)=>{ if(isFinite(m)){ lo=Math.min(lo,m-2*bs[i]); hi=Math.max(hi,m+2*bs[i]); } }); } const span=hi-lo||1, ymin=lo-span*(hasV?0.3:0.05), ymax=hi+span*0.05;
-        switchView('graph'); try{ if(chart) chart.destroy(); }catch(_){}
+        switchView('graph');
         const ink=getComputedStyle(document.body).getPropertyValue('--ink-dim')||'#555', f=v=>+Number(v).toPrecision(6);
-        chart=new Chart($('mainChart').getContext('2d'),{type:'scatter',data:{datasets:[{label:'OHLC',data:rows.map((q,i)=>({x:i,y:q.c})),pointRadius:0,pointHoverRadius:0,showLine:false}]},
+        psMountMainChart({type:'scatter',data:{datasets:[{label:'OHLC',data:rows.map((q,i)=>({x:i,y:q.c})),pointRadius:0,pointHoverRadius:0,showLine:false}]},
           options:{responsive:true,maintainAspectRatio:false,animation:false,interaction:{mode:'nearest',axis:'x',intersect:false},
             plugins:{legend:{display:false},tooltip:{callbacks:{title:it=>rows[it[0].dataIndex].t,label:it=>{ const q=rows[it.dataIndex]; return ['O '+f(q.o)+'  H '+f(q.h),'L '+f(q.l)+'  C '+f(q.c)].concat(isFinite(q.v)?['Vol '+f(q.v)]:[]); }}}},
             scales:{x:{type:'linear',min:-1,max:n,ticks:{color:ink,maxTicksLimit:10,callback:v=>Number.isInteger(v)&&rows[v]?rows[v].t:''},grid:{display:false},title:{display:true,text:dc>=0?nm(dc):'Row',color:ink}},y:{min:ymin,max:ymax,title:{display:true,text:'Price',color:ink},ticks:{color:ink,callback:v=>v>=lo-span*0.02?f(v):''}}}},
@@ -249,9 +250,9 @@
         /* bracket levels */ shown.sort((a,b)=>(a.j-a.i)-(b.j-b.i)); const lv=[]; shown.forEach(q=>{ let L=0; while(lv.some(z=>z.L===L&&!(q.j<z.i||q.i>z.j))) L++; q.L=L; lv.push({i:q.i,j:q.j,L}); }); const nl=shown.length?__psMax(shown.map(q=>q.L))+1:0;
         if($('cgW').checked) H2.addCols([['Group A',prs.map(q=>G[q.i].name)],['Group B',prs.map(q=>G[q.j].name)],['Statistic',prs.map(q=>q.t)],['df',prs.map(q=>q.df)],['p',prs.map(q=>q.p)],['p adjusted',prs.map(q=>q.adj)]].map(a=>a));
         const showPts=$('cgPt').checked, usePv=$('cgPv').checked; let top=-Infinity,bot=Infinity; G.forEach(g=>{ top=Math.max(top,g.m+g.e,showPts?__psMax(g.v):-Infinity); bot=Math.min(bot,g.m-g.e,showPts?__psMin(g.v):Infinity); }); bot=Math.min(bot,0); const rng=(top-bot)||1;
-        switchView('graph'); try{ if(chart) chart.destroy(); }catch(_){}
+        switchView('graph');
         const ink=getComputedStyle(document.body).getPropertyValue('--ink-dim')||'#555';
-        chart=new Chart($('mainChart').getContext('2d'),{type:'bar',data:{labels:G.map(g=>g.name),datasets:[{label:'g',data:G.map(()=>null)}]},options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{display:false},tooltip:{enabled:false}},scales:{x:{ticks:{color:ink},grid:{display:false}},y:{min:bot,max:top+rng*(0.08+0.11*nl),title:{display:true,text:'Value ('+(o.err==='sd'?'mean ± SD':'mean ± SEM')+')',color:ink},ticks:{color:ink}}}},
+        psMountMainChart({type:'bar',data:{labels:G.map(g=>g.name),datasets:[{label:'g',data:G.map(()=>null)}]},options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{display:false},tooltip:{enabled:false}},scales:{x:{ticks:{color:ink},grid:{display:false}},y:{min:bot,max:top+rng*(0.08+0.11*nl),title:{display:true,text:'Value ('+(o.err==='sd'?'mean ± SD':'mean ± SEM')+')',color:ink},ticks:{color:ink}}}},
           plugins:[{id:'psStars',afterDatasetsDraw(c){ const T=window._psInkSet?window._psInkSet():{dark:false,ink:'#111',dim:'#444',paper:'#fff'}; const X=c.scales.x,Y=c.scales.y,ctx=c.ctx,cw=X.width/G.length,half=cw*.3; seed=5; ctx.save();
             G.forEach((g,i)=>{ const cx=X.getPixelForValue(i), y0=Y.getPixelForValue(Math.max(0,Y.min)), ym=Y.getPixelForValue(g.m); ctx.globalAlpha=.55; ctx.fillStyle=PAL[i%PAL.length]; ctx.fillRect(cx-half,Math.min(y0,ym),half*2,Math.abs(ym-y0)); ctx.globalAlpha=1; ctx.strokeStyle=T.ink; ctx.lineWidth=1.2; ctx.strokeRect(cx-half,Math.min(y0,ym),half*2,Math.abs(ym-y0));
               if(showPts){ ctx.fillStyle=T.dark?'rgba(226,232,240,.65)':'rgba(20,20,20,.6)'; g.v.forEach(v=>{ ctx.beginPath(); ctx.arc(cx+(rnd()-.5)*half*1.3,Y.getPixelForValue(v),2.6,0,6.2832); ctx.fill(); }); }

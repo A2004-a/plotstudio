@@ -248,9 +248,9 @@
   K.reg('windrose', 'Wind Rose (direction°, magnitude classes)', function () {
     const g = K.begin('windrose'), S = K.S.windrose, { xi, yis } = K.sel(); if (!g.ctx) return; if (xi < 0 || typeof columns === 'undefined' || !columns[xi] || !yis.length) return K.empty(g, 'Wind rose needs X = direction (degrees) and a ticked Y column = speed / magnitude.'); const dir = K.num(xi);
     const sp = K.num(yis[0]), nb = Math.max(4, Math.min(36, S.sect | 0)), w = 360 / nb, cl = Math.max(2, Math.min(8, S.cls | 0)), vals = []; for (let r = 0; r < numRows; r++)if (isFinite(dir[r]) && isFinite(sp[r])) vals.push({ d: ((dir[r] % 360) + 360) % 360, s: sp[r] });
-    if (vals.length < 3) return K.empty(g, 'Need at least 3 rows with numeric direction and magnitude.'); const smax = Math.max(...vals.map(v => v.s)), smin = Math.min(...vals.map(v => v.s)), step = (smax - smin || 1) / cl;
+    if (vals.length < 3) return K.empty(g, 'Need at least 3 rows with numeric direction and magnitude.'); const _svs = vals.map(v => v.s), smax = (typeof __psMax==='function'?__psMax(_svs):Math.max.apply(null,_svs)), smin = (typeof __psMin==='function'?__psMin(_svs):Math.min.apply(null,_svs)), step = (smax - smin || 1) / cl;
     const cnt = Array.from({ length: nb }, () => new Array(cl).fill(0)); vals.forEach(v => { const b = Math.floor(((v.d + w / 2) % 360) / w), c = Math.min(cl - 1, Math.floor((v.s - smin) / step)); cnt[b][c]++ });
-    const tot = cnt.map(a => a.reduce((s, x) => s + x, 0)), mx = Math.max(...tot) / vals.length * 100, rmax = K.ticks(0, mx * 1.05, 4).find(t => t >= mx) || mx * 1.05; const pf = K.polarFrame(g, rmax, 'Wind rose — % of observations', true); if (!pf) return; const ctx = g.ctx;
+    const tot = cnt.map(a => a.reduce((s, x) => s + x, 0)), _tmx = (typeof __psMax==='function'?__psMax(tot):Math.max.apply(null,tot)), mx = _tmx / vals.length * 100, rmax = K.ticks(0, mx * 1.05, 4).find(t => t >= mx) || mx * 1.05; const pf = K.polarFrame(g, rmax, 'Wind rose — % of observations', true); if (!pf) return; const ctx = g.ctx;
     for (let c = cl - 1; c >= 0; c--) {
       const col = K.pal(c); for (let b = 0; b < nb; b++) {
         let cum = 0; for (let k = 0; k <= c; k++)cum += cnt[b][k]; const r = pf.R * (cum / vals.length * 100) / rmax, a0 = (b * w - w / 2 + 90 * 0) * Math.PI / 180 - Math.PI / 2 + S.gap * Math.PI / 360, a1 = ((b + 1) * w - w / 2) * Math.PI / 180 - Math.PI / 2 - S.gap * Math.PI / 360;
@@ -258,7 +258,7 @@
         const am = (b * w) * Math.PI / 180; g.c._hits.push({ x: pf.cx + r * .8 * Math.sin(am), y: pf.cy - r * .8 * Math.cos(am), r: 12, html: '<b>Direction ' + (b * w).toFixed(0) + '°</b><br>class ' + K.fmt(smin + c * step) + '–' + K.fmt(smin + (c + 1) * step) + ': ' + cnt[b][c] + ' obs<br>sector total ' + tot[b] + ' (' + K.fmt(tot[b] / vals.length * 100) + '%)' })
       }
     }
-    K.legend(g, { mg: { left: 10 }, pw: g.W - 20 }, Array.from({ length: cl }, (_, c) => ({ l: K.fmt(smin + c * step) + '–' + K.fmt(smin + (c + 1) * step), c: K.pal(c) }))); setStatus('Wind rose: ' + vals.length + ' obs, ' + nb + ' sectors, ' + cl + ' magnitude classes; dominant sector ' + (tot.indexOf(Math.max(...tot)) * w).toFixed(0) + '°');
+    K.legend(g, { mg: { left: 10 }, pw: g.W - 20 }, Array.from({ length: cl }, (_, c) => ({ l: K.fmt(smin + c * step) + '–' + K.fmt(smin + (c + 1) * step), c: K.pal(c) }))); setStatus('Wind rose: ' + vals.length + ' obs, ' + nb + ' sectors, ' + cl + ' magnitude classes; dominant sector ' + (tot.indexOf(_tmx) * w).toFixed(0) + '°');
   }, { sect: 16, cls: 4, gap: 2 }, [{ k: 'sect', l: 'Direction sectors (4–36)', t: 'num' }, { k: 'cls', l: 'Magnitude classes (2–8)', t: 'num' }, { k: 'gap', l: 'Gap between sectors (degrees)', t: 'num' }]);
 })();
 ;

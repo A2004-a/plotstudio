@@ -294,8 +294,8 @@
       vals.push(v);
     }
     const fin = vals.filter(Number.isFinite);
-    const lo = fin.length ? Math.min(...fin) : 0;
-    const hi = fin.length ? Math.max(...fin) : 1;
+    const lo = fin.length ? (typeof __psMin === 'function' ? __psMin(fin) : Math.min.apply(null, fin)) : 0;
+    const hi = fin.length ? (typeof __psMax === 'function' ? __psMax(fin) : Math.max.apply(null, fin)) : 1;
     const span = (hi > lo) ? (hi - lo) : 1;
     const bgs = [], bds = [], ews = [];
     const paper = paperColor();
@@ -381,7 +381,7 @@
         if(hasSizeMap){
           const svCol = columns[+o.sizeCol].values.map(parseFloat);
           const finS = svCol.filter(Number.isFinite);
-          const sLo = finS.length ? Math.min(...finS) : 0, sHi = finS.length ? Math.max(...finS) : 1;
+          const sLo = finS.length ? (typeof __psMin === 'function' ? __psMin(finS) : Math.min.apply(null, finS)) : 0, sHi = finS.length ? (typeof __psMax === 'function' ? __psMax(finS) : Math.max.apply(null, finS)) : 1;
           const sSpan = sHi > sLo ? (sHi - sLo) : 1;
           const rMin = Math.max(1.5, Number(o.sizeMin) || 3), rMax = Math.max(rMin + 1, Number(o.sizeMax) || 12);
           const origArr = d._psOrigStack || d._psOrigScale || d._psOrig || d.data || [];
@@ -626,7 +626,8 @@
       const hasAnyItemBox = !!S.itemBox || resolved.some(r => r.shape === 'pill');
       const rowH = Math.max(fs + 6, (S.boxH || 10) + 6) + (hasAnyItemBox ? 4 : 0);
 
-      const pos = S.position || 'top';
+      const pos = S.position || (window.PSX && PSX.legendPos && PSX.legendPos !== 'auto' && PSX.legendPos !== 'none' ? PSX.legendPos : 'top');
+      if(!S.position && window.PSX && PSX.legendPos === 'none') return null;
       const isDragged = !!(g && g.legendXY);
       const isInside = pos.indexOf('in-') === 0;
       const forceGrid = isInside || isDragged || pos === 'left' || pos === 'right' || S.direction === 'col' || (parseInt(S.cols,10)||1) > 1;
@@ -723,7 +724,10 @@
     function applyLegendPadding(c){
       if(!c.canvas || c.canvas.id !== 'mainChart' || !c.config || !c.config.options) return;
       const cfgOpts = c.config.options;
-      if(cfgOpts.plugins && cfgOpts.plugins.legend) cfgOpts.plugins.legend.display = false;
+      cfgOpts.plugins = cfgOpts.plugins || {};
+      if(!cfgOpts.plugins.legend || typeof cfgOpts.plugins.legend !== 'object') cfgOpts.plugins.legend = {};
+      cfgOpts.plugins.legend.display = false;
+      if(c.options && c.options.plugins && c.options.plugins.legend) c.options.plugins.legend.display = false;
       if(!c.ctx && c.canvas.getContext) c.ctx = c.canvas.getContext('2d');
       if(!c.ctx) return;
       if(!cfgOpts.layout || typeof cfgOpts.layout !== 'object') cfgOpts.layout = {};
@@ -743,7 +747,8 @@
       base.left = Math.max(4, base.left - lastL.left);
 
       const addPad = { top:0, right:0, bottom:0, left:0 };
-      if(isLegendVisibleNow()){
+      const proDis = !!(c._psDisableProLegend || (c.options && c.options._psDisableProLegend) || (c.config && (c.config._psDisableProLegend || (c.config._config && c.config._config._psDisableProLegend))));
+      if(isLegendVisibleNow() && !proDis){
         const m = resolveLegendModel(c);
         if(m && !m.isDragged && !m.isInside){
           if(m.pos === 'top') addPad.top = m.boxH + 16;
@@ -788,6 +793,7 @@
           if(!c.canvas || c.canvas.id !== 'mainChart' || !c.chartArea) return;
           c._psLegendHitBoxes = [];
           c._psLegendBoxRect = null;
+          if(c._psDisableProLegend || (c.options && c.options._psDisableProLegend) || (c.config && (c.config._psDisableProLegend || (c.config._config && c.config._config._psDisableProLegend)))) return;
           if(!isLegendVisibleNow()) return;
           const m = resolveLegendModel(c);
           if(!m) return;
@@ -1371,7 +1377,7 @@
       };
     };
 
-    const modalHtml = `<div style="min-width:min(700px,90vw)">`+
+    const modalHtml = `<div class="pdp-shell">`+
       `<div class="pdp-wrap"><div class="pdp-rail" id="pdpRail"></div>`+
       `<div class="pdp-main"><div class="pdp-tabs" id="pdpTabs"></div><div class="pdp-body" id="pdpBody"></div></div></div>`+
       `<div class="pdp-foot"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">`+
@@ -1399,6 +1405,61 @@
   if($('psPlotDetailsQuickBtn')) $('psPlotDetailsQuickBtn').onclick = ()=>openPlotDetailsProDialog(0);
   if($('legendCustBtn')) $('legendCustBtn').onclick = ()=>{ if(window.PS_LEGEND_PRO&&PS_LEGEND_PRO.open) PS_LEGEND_PRO.open(); };
   if($('mGrPlotDet')) $('mGrPlotDet').onclick = ()=>{ if(window.PS_MENU_OPT) window.PS_MENU_OPT.closeEverything(); openPlotDetailsProDialog(0); };
+  const pdpMc = $('mainChart');
+  if(pdpMc && !pdpMc._psPlotDetDblHooked){
+    pdpMc._psPlotDetDblHooked = true;
+    pdpMc.addEventListener('dblclick', (e)=>{
+      const c = window.chart;
+      if(!c || !c.chartArea || window._psTool === 'polyline' || typeof c.getElementsAtEventForMode !== 'function') return;
+      const r = pdpMc.getBoundingClientRect();
+      const px = e.clientX - r.left, py = e.clientY - r.top;
+      const a = c.chartArea;
+      if(px < a.left || px > a.right || py < a.top || py > a.bottom) return;
+      if(c._psLegendBoxRect){
+        const b = c._psLegendBoxRect;
+        if(px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h) return;
+      }
+      if(c._psStatBox){
+        const sb = c._psStatBox;
+        if(px >= sb.x && px <= sb.x + sb.w && py >= sb.y && py <= sb.y + sb.h) return;
+      }
+      let hitIdx = -1;
+      const hits = c.getElementsAtEventForMode(e, 'nearest', { intersect: true }, true);
+      if(hits && hits.length) hitIdx = hits[0].datasetIndex;
+      if(hitIdx < 0 && c.data && Array.isArray(c.data.datasets)){
+        let bestD = 9;
+        for(let di = 0; di < c.data.datasets.length; di++){
+          if(typeof c.isDatasetVisible === 'function' && !c.isDatasetVisible(di)) continue;
+          const ds = c.data.datasets[di];
+          if(!ds || ds.showLine === false && ds.type !== 'line' && c.config.type !== 'line') continue;
+          const meta = c.getDatasetMeta(di);
+          const pts = (meta && meta.data) || [];
+          for(let k = 0; k < pts.length; k++){
+            const pt = pts[k];
+            if(!pt || !isFinite(pt.x) || !isFinite(pt.y)) continue;
+            const dp = Math.hypot(px - pt.x, py - pt.y);
+            if(dp < bestD){ bestD = dp; hitIdx = di; }
+            if(k > 0){
+              const q = pts[k - 1];
+              if(q && isFinite(q.x) && isFinite(q.y)){
+                const dx = pt.x - q.x, dy = pt.y - q.y, L2 = dx*dx + dy*dy;
+                if(L2 > 0){
+                  const t = Math.max(0, Math.min(1, ((px - q.x)*dx + (py - q.y)*dy) / L2));
+                  const dseg = Math.hypot(px - (q.x + t*dx), py - (q.y + t*dy));
+                  if(dseg < bestD){ bestD = dseg; hitIdx = di; }
+                }
+              }
+            }
+          }
+        }
+      }
+      if(hitIdx >= 0 && c.data && c.data.datasets && c.data.datasets[hitIdx]){
+        e.preventDefault();
+        e.stopPropagation();
+        openPlotDetailsProDialog(hitIdx);
+      }
+    });
+  }
 
   /* Wire Legend Pro into Graph Format menu cleanly */
   if(window._psFormatList){

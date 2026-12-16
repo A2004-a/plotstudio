@@ -276,6 +276,7 @@
    if(chart.canvas.id!=='mainChart')return; const p=PSX.legendPos; if(!p||p==='auto')return; const lg=chart.legend; if(!lg)return;
    if(p==='none'){lg.options.display=false;lg.options.position='top';lg.position='top';lg.height=0;lg.width=0;lg.options.hidden=true;return;}
    lg.options.position=p; lg.position=p;
+   if(chart.options&&chart.options.plugins&&chart.options.plugins.legend) chart.options.plugins.legend.position=p;
   }};
  const reg=()=>{try{if(window.Chart&&!Chart.registry.plugins.get('psLegendPos'))Chart.register(plugin);}catch(e){}};
  if(window.__libsReady&&window.__libsReady.then)window.__libsReady.then(reg); reg();
@@ -285,7 +286,7 @@
   lab.innerHTML='Legend<select id="psLgPos"><option value="auto">Default</option><option value="top">Top</option><option value="bottom">Bottom</option><option value="left">Left</option><option value="right">Right</option><option value="none">Hidden</option></select>';
   pop.insertBefore(lab,pop.querySelector('.row-end'));
   const s=lab.querySelector('select'); s.value=L;
-  s.addEventListener('change',e=>{e.stopPropagation();PSX.legendPos=s.value;set(LEG,s.value);try{const c=Chart.getChart('mainChart');if(c)c.update();}catch(x){}});
+  s.addEventListener('change',e=>{e.stopPropagation();PSX.legendPos=s.value;set(LEG,s.value);try{const c=Chart.getChart('mainChart');if(c){if(c.options&&c.options.plugins&&c.options.plugins.legend&&s.value!=='auto'&&s.value!=='none')c.options.plugins.legend.position=s.value;if(c.legend&&s.value!=='auto'&&s.value!=='none'){c.legend.options.position=s.value;c.legend.position=s.value;}c.update();}}catch(x){}});
   const btn=document.getElementById('psDlBtn'); if(btn)btn.textContent='🏷 Labels';
  }
 })();

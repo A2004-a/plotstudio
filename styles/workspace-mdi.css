@@ -144,7 +144,7 @@ table#sheet th.colhead .oc-meta:focus{background:#fff;outline:2px solid #3a9bbd;
 .oi-sep{flex:none;width:1px;height:13px;background:#a0a0a0;margin:0 3px;}
 .oi-sel{flex:none;height:17px;font:10px Arial,sans-serif;color:#000;background:#fff;border:1px solid #a8a8a8;border-radius:2px;padding:0 2px;min-height:0;}
 .oi-sel.w{width:48px;}
-#oIcons .oi-sel{min-width:64px;text-overflow:clip;}
+#oIcons .oi-sel{min-width:48px;text-overflow:clip;}
 #oTools{flex:none;width:23px;display:flex;flex-direction:column;align-items:center;gap:1px;padding:3px 0;overflow-y:auto;scrollbar-width:none;
   background:linear-gradient(90deg,#f4f4f4,#e0e0e0);border-right:1px solid #9a9a9a;}
 #oTools::-webkit-scrollbar{display:none;}
@@ -168,5 +168,36 @@ table#sheet th.colhead .oc-meta:focus{background:#fff;outline:2px solid #3a9bbd;
 #oIcons::-webkit-scrollbar{height:4px;}
 #oIcons::-webkit-scrollbar-thumb{background:#b5b5b5;border-radius:2px;}
 #oIcons .oi-row{flex:none;overflow:visible;background:transparent;border-bottom:0;padding:1px 2px;}
-#oIcons .oi-row + .oi-row{margin-left:4px;padding-left:6px;border-left:1px solid #8c8c8c;}
+#oIcons .oi-row + .oi-row{margin-left:2px;padding-left:4px;border-left:1px solid #8c8c8c;}
 #oIcons .oi-b{width:19px;}
+
+/* [ps-classic-dark] */
+[data-theme="dark"] #workarea{background:var(--bg) !important;}
+[data-theme="dark"] #view-sheet.active,[data-theme="dark"] #view-graph.active{background:var(--panel);border-color:var(--accent);}
+[data-theme="dark"] table#sheet th,[data-theme="dark"] table#sheet td{border-color:var(--border);}
+[data-theme="dark"] table#sheet th.colhead,[data-theme="dark"] table#sheet th.corner,[data-theme="dark"] table#sheet th.rowhead{background:var(--grid-head);color:var(--ink);}
+[data-theme="dark"] table#sheet th.colhead .oc-top{background:var(--grid-head);color:var(--ink);}
+[data-theme="dark"] table#sheet th.colhead .oc-long,[data-theme="dark"] table#sheet th.colhead .oc-meta{background:#273240;color:var(--ink);border-top-color:var(--border);}
+[data-theme="dark"] table#sheet th.colhead .oc-long.oc-meta:hover{background:#2d3b4d;}
+[data-theme="dark"] table#sheet th.colhead .oc-meta:focus{background:#1b222c;outline-color:var(--accent);}
+[data-theme="dark"] table#sheet th.xcol,[data-theme="dark"] table#sheet th.ycol{color:var(--ink);}
+[data-theme="dark"] table#sheet td.rownum{background:var(--grid-head);color:var(--ink-dim);border-right-color:var(--border);}
+[data-theme="dark"] table#sheet td input{color:var(--ink);background:transparent;}
+[data-theme="dark"] table#sheet th.corner{color:var(--ink-dim);}
+[data-theme="dark"] .oside,[data-theme="dark"] .oi-vtabs{background:var(--panel-2);border-color:var(--border);}
+[data-theme="dark"] .oside button,[data-theme="dark"] .oi-vtabs button{background:var(--panel);color:var(--ink);border-color:var(--border);}
+[data-theme="dark"] .oside button:hover,[data-theme="dark"] .oside button.on,[data-theme="dark"] .oi-vtabs button:hover{background:var(--o-hot);border-color:var(--o-hot-line);}
+[data-theme="dark"] #oIcons,[data-theme="dark"] .oi-row,[data-theme="dark"] #oTools,[data-theme="dark"] #oBot,[data-theme="dark"] #obar{background:var(--panel-2);border-color:var(--border);color:var(--ink);}
+[data-theme="dark"] .oi-b{color:var(--ink);}
+[data-theme="dark"] .oi-b:hover{background:var(--o-hot);border-color:var(--o-hot-line);}
+[data-theme="dark"] .oi-b:active,[data-theme="dark"] .oi-b.on{background:var(--sel);border-color:var(--accent);}
+[data-theme="dark"] .oi-sep,[data-theme="dark"] #obar .sep{background:var(--border);}
+[data-theme="dark"] #oIcons .oi-row + .oi-row{border-left-color:var(--border);}
+[data-theme="dark"] #obar button{background:var(--panel);border-color:var(--border);color:var(--ink);}
+[data-theme="dark"] .oi-sel,[data-theme="dark"] #menubar #omSearch{background-color:var(--panel);color:var(--ink);border-color:var(--border);}
+[data-theme="dark"] #unitChips{background:var(--panel);color:var(--ink);border-color:var(--accent);}
+[data-theme="dark"] #unitChips .uc-lbl{color:var(--ink-dim);}
+[data-theme="dark"] #unitChips button{background:#233142;border-color:var(--border);color:var(--ink);}
+[data-theme="dark"] #unitChips button:hover{background:var(--accent);color:#fff;}
+[data-theme="dark"] #statusbar .o-extra{color:var(--ink-dim);border-left-color:var(--border);}
+[data-theme="dark"] #statusbar .o-link{color:var(--accent);}

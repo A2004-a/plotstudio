@@ -92,7 +92,7 @@
     // Grid-search fit for Spherical / Exponential / Gaussian variogram parameters
     const zMean = zs.reduce((a, b) => a + b, 0) / n;
     const zVar = Math.max(1e-8, zs.reduce((s, z) => s + (z - zMean) * (z - zMean), 0) / (n - 1));
-    const totSillCand = [zVar * 0.85, zVar, zVar * 1.15, Math.max(...bins.map(b => b.gamma))];
+    const totSillCand = [zVar * 0.85, zVar, zVar * 1.15, __psMax(bins.map(b => b.gamma))];
     const nugFrac = [0, 0.05, 0.15];
     const rangeCand = [maxLag * 0.35, maxLag * 0.6, maxLag * 0.85, maxLag * 1.15];
     let best = { model: 'spherical', nugget: 0.02 * zVar, psill: 0.98 * zVar, range: maxLag * 0.7, sse: Infinity };
@@ -118,10 +118,10 @@
   function buildAxesGrid(xs, ys, opts){
     const nx = Math.max(8, Math.min(90, opts.nx || 36));
     const ny = Math.max(8, Math.min(90, opts.ny || 36));
-    const xMin = opts.xMin !== undefined ? opts.xMin : Math.min(...xs);
-    const xMax = opts.xMax !== undefined ? opts.xMax : Math.max(...xs);
-    const yMin = opts.yMin !== undefined ? opts.yMin : Math.min(...ys);
-    const yMax = opts.yMax !== undefined ? opts.yMax : Math.max(...ys);
+    const xMin = opts.xMin !== undefined ? opts.xMin : __psMin(xs);
+    const xMax = opts.xMax !== undefined ? opts.xMax : __psMax(xs);
+    const yMin = opts.yMin !== undefined ? opts.yMin : __psMin(ys);
+    const yMax = opts.yMax !== undefined ? opts.yMax : __psMax(ys);
     const xSpan = Math.max(1e-9, xMax - xMin), ySpan = Math.max(1e-9, yMax - yMin);
     const xGrid = Array.from({length: nx}, (_, ix) => xMin + (ix / (nx - 1)) * xSpan);
     const yGrid = Array.from({length: ny}, (_, iy) => yMin + (iy / (ny - 1)) * ySpan);
@@ -207,7 +207,7 @@
     return {
       method: 'Ordinary Kriging (' + mdl + ')',
       ...axes, zMat, seMat,
-      zMin: Math.min(...flatZ), zMax: Math.max(...flatZ),
+      zMin: __psMin(flatZ), zMax: __psMax(flatZ),
       xs: xs.slice(), ys: ys.slice(), zs: zs.slice(),
       variogram: vInfo, modelUsed: mdl, nugget, psill, range,
       looRmse: loo.looRmse, looR2: loo.looR2, looPred: loo.looPred
@@ -220,8 +220,8 @@
     if(n < 4) throw new Error('Thin-Plate Spline needs at least 4 non-collinear points.');
     const lam = Math.max(0, opts.smoothing || 0);
     // Normalize x, y to [0, 1] for crisp TPS numerical conditioning
-    const x0 = Math.min(...xs), x1 = Math.max(...xs), xr = Math.max(1e-9, x1 - x0);
-    const y0 = Math.min(...ys), y1 = Math.max(...ys), yr = Math.max(1e-9, y1 - y0);
+    const x0 = __psMin(xs), x1 = __psMax(xs), xr = Math.max(1e-9, x1 - x0);
+    const y0 = __psMin(ys), y1 = __psMax(ys), yr = Math.max(1e-9, y1 - y0);
     const xn = xs.map(v => (v - x0) / xr), yn = ys.map(v => (v - y0) / yr);
 
     const phi = r2 => r2 > 1e-18 ? 0.5 * r2 * Math.log(r2) : 0;
@@ -260,7 +260,7 @@
     return {
       method: 'Thin-Plate Spline (lam=' + lam + ')',
       ...axes, zMat, seMat: null,
-      zMin: Math.min(...flatZ), zMax: Math.max(...flatZ),
+      zMin: __psMin(flatZ), zMax: __psMax(flatZ),
       xs: xs.slice(), ys: ys.slice(), zs: zs.slice(),
       looRmse: loo.looRmse, looR2: loo.looR2, looPred: loo.looPred
     };
@@ -292,7 +292,7 @@
     return {
       method: 'Shepard IDW (p=' + pow + ')',
       ...axes, zMat, seMat: null,
-      zMin: Math.min(...flatZ), zMax: Math.max(...flatZ),
+      zMin: __psMin(flatZ), zMax: __psMax(flatZ),
       xs: xs.slice(), ys: ys.slice(), zs: zs.slice(),
       looRmse: Math.sqrt(sse / n), looR2: sst > 0 ? 1 - sse / sst : 0, looPred
     };
@@ -352,7 +352,7 @@
     }
     let area = 0;
     for(let i = 1; i < m; i++) area += 0.5 * (z[i - 1] + z[i]) * (s[i] - s[i - 1]);
-    return { x0, y0, x1, y1, totalLen, s, x, y, z, zMin: Math.min(...z), zMax: Math.max(...z), sliceArea: area };
+    return { x0, y0, x1, y1, totalLen, s, x, y, z, zMin: __psMin(z), zMax: __psMax(z), sliceArea: area };
   }
 
   function surfaceVolume(grid, baseZ){
@@ -446,7 +446,7 @@
     return {
       ...grid,
       method: grid.method + ' -> ' + op,
-      zMat: out, zMin: Math.min(...flat), zMax: Math.max(...flat)
+      zMat: out, zMin: __psMin(flat), zMax: __psMax(flat)
     };
   }
 
@@ -528,7 +528,7 @@
     const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
     let out = '';
     if(viewMode === 'cv' || !grid.variogram){
-      const lo = Math.min(...grid.zs, ...grid.looPred), hi = Math.max(...grid.zs, ...grid.looPred);
+      const lo = Math.min(__psMin(grid.zs), __psMin(grid.looPred)), hi = Math.max(__psMax(grid.zs), __psMax(grid.looPred));
       const sp = Math.max(1e-9, hi - lo);
       const px = v => pad.l + ((v - lo) / sp) * pw, py = v => pad.t + ph * (1 - (v - lo) / sp);
       out += '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="'+T.border+'"/>';
@@ -726,7 +726,7 @@
       if(mode === 'horiz'){ y0 = y1 = 0.5 * (g.yMin + g.yMax); }
       else if(mode === 'vert'){ x0 = x1 = 0.5 * (g.xMin + g.xMax); }
       else if(mode === 'custom'){
-        const p = $('psSfSlPts').value.split(/[,\s]+/).map(Number).filter(Number.isFinite);
+        const p = $('psSfSlPts').value.trim().split(/[,\s]+/).filter(Boolean).map(Number).filter(Number.isFinite);
         if(p.length >= 4){ x0 = p[0]; y0 = p[1]; x1 = p[2]; y1 = p[3]; }
       }
       const sl = surfaceSlice(g, x0, y0, x1, y1, 64);

@@ -208,7 +208,7 @@
       return Math.abs((v - m) / sd) > (rule.a || 2.5) ? 'rgba(239, 68, 68, 0.28)' : '';
     }
     if(rule.type === 'heatmap'){
-      const lo = Math.min(...nums), hi = Math.max(...nums), sp = hi - lo || 1;
+      const lo = __psMin(nums), hi = __psMax(nums), sp = hi - lo || 1;
       const t = Math.max(0, Math.min(1, (v - lo) / sp));
       const r = Math.round(59 + t * 185), g = Math.round(130 + (1 - Math.abs(t - 0.5) * 2) * 90), b = Math.round(246 - t * 180);
       return 'rgba(' + r + ',' + g + ',' + b + ',0.28)';

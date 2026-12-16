@@ -1496,7 +1496,7 @@
       const px = x => pad + ((x - sx.mn) / rx) * (W - 2 * pad);
       const py = y => H - pad - ((y - sy.mn) / ry) * (H - 2 * pad);
 
-      fitCtx.strokeStyle = '#cbd5e1'; fitCtx.strokeRect(pad, pad, W - 2*pad, H - 2*pad);
+      fitCtx.strokeStyle = (document.documentElement.dataset.theme === 'dark' ? '#334155' : '#cbd5e1'); fitCtx.strokeRect(pad, pad, W - 2*pad, H - 2*pad);
       res.perSeries.forEach((s, d) => {
         const col = PAL[d % PAL.length];
         // PI & CI bands for curve
@@ -1529,7 +1529,7 @@
     if(resCtx){
       const W = rc.width, H = rc.height, pad = 28;
       resCtx.clearRect(0, 0, W, H);
-      resCtx.strokeStyle = '#cbd5e1'; resCtx.strokeRect(pad, pad, W - 2*pad, H - 2*pad);
+      resCtx.strokeStyle = (document.documentElement.dataset.theme === 'dark' ? '#334155' : '#cbd5e1'); resCtx.strokeRect(pad, pad, W - 2*pad, H - 2*pad);
       const modeEl = document.querySelector('input[name="psNlDiagView"]:checked');
       const mode = modeEl ? modeEl.value : 'resid';
       if(mode === 'qq' && res.qqPoints.length){

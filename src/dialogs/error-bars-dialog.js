@@ -8,15 +8,15 @@
     ctx.strokeStyle=o.color; ctx.fillStyle=o.color; ctx.lineWidth=o.lw; ctx.setLineDash(o.dash==='dashed'?[6,4]:o.dash==='dotted'?[2,3]:[]);
     const cap=o.cap, cs=o.capStyle||'T', dots=[]; ctx.beginPath();
     const capAt=(x,y,vert)=>{ if(cs==='none'||!cap) return; if(cs==='dot'){ dots.push([x,y]); return; } if(vert){ ctx.moveTo(x-cap,y); ctx.lineTo(x+cap,y); } else { ctx.moveTo(x,y-cap); ctx.lineTo(x,y+cap); } };
-    o.pts.forEach(p=>{
+    const isLogX=X&&X.type==='logarithmic', isLogY=Y&&Y.type==='logarithmic', xPosMin=isLogX?Math.max(1e-30,(X.min>0?X.min:1e-12)*0.25):0, yPosMin=isLogY?Math.max(1e-30,(Y.min>0?Y.min:1e-12)*0.25):0; o.pts.forEach(p=>{ if((isLogX&&!(p.x>0))||(isLogY&&!(p.y>0))) return;
       const ey1=p.ey1!=null?p.ey1:p.e, ey2=p.ey2!=null?p.ey2:p.e, px=X.getPixelForValue(p.x), py=Y.getPixelForValue(p.y);
       if(ey1!=null&&ey2!=null&&isFinite(ey1)&&isFinite(ey2)){
-        const a=Y.getPixelForValue(p.y-ey1), b=Y.getPixelForValue(p.y+ey2);
-        if(isFinite(px)&&isFinite(a)&&isFinite(b)){ ctx.moveTo(px,a); ctx.lineTo(px,b); capAt(px,a,true); capAt(px,b,true); }
+        let lo=p.y-ey1, hi=p.y+ey2, clipLo=false; if(isLogY){ if(!(hi>0)) hi=NaN; if(!(lo>0)){ lo=Math.min(p.y,Math.max(yPosMin,p.y*0.05)); clipLo=true; } } const a=isFinite(lo)?Y.getPixelForValue(lo):NaN, b=isFinite(hi)?Y.getPixelForValue(hi):NaN; if(isFinite(px)&&isFinite(a)&&isFinite(b)){ ctx.moveTo(px,a); ctx.lineTo(px,b); if(!clipLo) capAt(px,a,true); capAt(px,b,true); }
+        /* drawn with log guard above */
       }
       if(p.ex1!=null&&p.ex2!=null&&isFinite(p.ex1)&&isFinite(p.ex2)){
-        const a=X.getPixelForValue(p.x-p.ex1), b=X.getPixelForValue(p.x+p.ex2);
-        if(isFinite(py)&&isFinite(a)&&isFinite(b)){ ctx.moveTo(a,py); ctx.lineTo(b,py); capAt(a,py,false); capAt(b,py,false); }
+        let lo=p.x-p.ex1, hi=p.x+p.ex2, clipLo=false; if(isLogX){ if(!(hi>0)) hi=NaN; if(!(lo>0)){ lo=Math.min(p.x,Math.max(xPosMin,p.x*0.05)); clipLo=true; } } const a=isFinite(lo)?X.getPixelForValue(lo):NaN, b=isFinite(hi)?X.getPixelForValue(hi):NaN; if(isFinite(py)&&isFinite(a)&&isFinite(b)){ ctx.moveTo(a,py); ctx.lineTo(b,py); if(!clipLo) capAt(a,py,false); capAt(b,py,false); }
+        /* drawn with log guard above */
       }
     });
     ctx.stroke(); ctx.setLineDash([]);
@@ -29,11 +29,11 @@
     /* legend entries for sets that asked for one (drawn in the plot's top-right corner, so it is also in exports) */
     const lg=sets.filter(o=>o.legend&&o.name); if(!lg.length) return;
     ctx.save(); ctx.font='12px Arial,sans-serif'; ctx.textBaseline='middle';
-    const w=__psMax(lg.map(o=>ctx.measureText('\u00b1 '+o.name).width))+40, h=lg.length*18+8, x0=ca.right-w-6, y0=ca.top+6;
-    ctx.fillStyle='rgba(255,255,255,.88)'; ctx.fillRect(x0,y0,w,h); ctx.strokeStyle='#bbb'; ctx.lineWidth=1; ctx.strokeRect(x0+.5,y0+.5,w,h);
+    const bgOv=window._psExportBgOverride, dk=(bgOv&&bgOv!=='transparent'&&/^#[0-9a-f]{6}/i.test(bgOv))?(parseInt(bgOv.slice(1,3),16)*0.299+parseInt(bgOv.slice(3,5),16)*0.587+parseInt(bgOv.slice(5,7),16)*0.114)<128:(document.documentElement.getAttribute('data-theme')==='dark'||document.body.getAttribute('data-theme')==='dark'); const w=__psMax(lg.map(o=>ctx.measureText('\u00b1 '+o.name).width))+40, h=lg.length*18+8, x0=ca.right-w-6; let y0=ca.top+6; const lr=c._psLegendBoxRect; if(lr&&x0<lr.x+lr.w+4&&x0+w>lr.x-4&&y0<lr.y+lr.h+4&&y0+h>lr.y-4){ const tryY=lr.y+lr.h+6; if(tryY+h<=ca.bottom-2) y0=tryY; }
+    ctx.fillStyle=dk?'rgba(24,30,39,.90)':'rgba(255,255,255,.88)'; ctx.fillRect(x0,y0,w,h); ctx.strokeStyle=dk?'#475569':'#bbb'; ctx.lineWidth=1; ctx.strokeRect(x0+.5,y0+.5,w,h);
     lg.forEach((o,i)=>{ const yy=y0+13+i*18; ctx.strokeStyle=o.color; ctx.lineWidth=o.lw; ctx.setLineDash(o.dash==='dashed'?[4,3]:o.dash==='dotted'?[2,2]:[]);
       ctx.beginPath(); ctx.moveTo(x0+16,yy-6); ctx.lineTo(x0+16,yy+6); if(o.capStyle!=='none'){ ctx.moveTo(x0+11,yy-6); ctx.lineTo(x0+21,yy-6); ctx.moveTo(x0+11,yy+6); ctx.lineTo(x0+21,yy+6); } ctx.stroke(); ctx.setLineDash([]);
-      ctx.fillStyle='#111'; ctx.fillText('\u00b1 '+o.name,x0+30,yy); });
+      ctx.fillStyle=dk?'#e2e8f0':'#111'; ctx.fillText('\u00b1 '+o.name,x0+30,yy); });
     ctx.restore();
   }});
   /* one axis' error settings -> HTML block */

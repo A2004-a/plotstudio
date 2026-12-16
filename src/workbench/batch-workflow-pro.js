@@ -145,7 +145,7 @@
         }
         trace.push({ step: 'Baseline Subtract (' + (st.mode || 'linear') + ')', n: y.length });
       } else if(type === 'normalize'){
-        const ym = Math.min(...y), yM = Math.max(...y), span = yM - ym || 1;
+        const ym = __psMin(y), yM = __psMax(y), span = yM - ym || 1;
         if(st.mode === 'zscore'){
           const mu = y.reduce((a, b) => a + b, 0) / y.length;
           const sd = Math.sqrt(y.reduce((s, v) => s + (v - mu) * (v - mu), 0) / Math.max(1, y.length - 1)) || 1;
@@ -173,8 +173,8 @@
     return {
       x, y, trace,
       n: x.length,
-      min: y.length ? Math.min(...y) : NaN,
-      max: y.length ? Math.max(...y) : NaN,
+      min: y.length ? __psMin(y) : NaN,
+      max: y.length ? __psMax(y) : NaN,
       integral: finalArea
     };
   }
@@ -200,42 +200,43 @@
   }
 
   /* ---- SVG Renderers ---- */
+  function bwPal(){ const dk = document.documentElement.dataset.theme === 'dark'; return { bg: dk ? '#181e27' : '#ffffff', frame: dk ? '#94a3b8' : '#334155', txt: dk ? '#e2e8f0' : '#334155', line: dk ? '#60a5fa' : '#1d4ed8' }; }
   function svgWrap(w, h, inner){
-    return '<svg viewBox="0 0 '+w+' '+h+'" xmlns="http://www.w3.org/2000/svg"><rect x="0" y="0" width="'+w+'" height="'+h+'" fill="#fff"/>'+inner+'</svg>';
+    return '<svg viewBox="0 0 '+w+' '+h+'" xmlns="http://www.w3.org/2000/svg"><rect x="0" y="0" width="'+w+'" height="'+h+'" fill="'+bwPal().bg+'"/>'+inner+'</svg>';
   }
   function renderBatchSvg(batchRes){
     const W = 450, H = 248, pad = { l: 48, r: 16, t: 18, b: 40 };
     const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
     const vals = batchRes.results.map(r => Number.isFinite(r.metricVal) ? r.metricVal : 0);
-    const vMin = Math.min(0, ...vals), vMax = Math.max(1e-9, ...vals);
+    const vMin = Math.min(0, __psMin(vals)), vMax = Math.max(1e-9, __psMax(vals));
     const sp = Math.max(1e-9, vMax - vMin);
     const bw = Math.max(10, Math.min(38, (pw / Math.max(1, vals.length)) * 0.6));
     const px = i => pad.l + ((i + 0.5) / Math.max(1, vals.length)) * pw;
     const py = v => pad.t + ph * (1 - (v - vMin) / sp);
     const y0 = py(0);
-    let out = '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="#334155"/>';
+    let out = '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="'+bwPal().frame+'"/>';
     out += '<line x1="'+pad.l+'" y1="'+y0.toFixed(1)+'" x2="'+(pad.l+pw)+'" y2="'+y0.toFixed(1)+'" stroke="#64748b"/>';
     batchRes.results.forEach((r, i) => {
       const xc = px(i), yv = py(vals[i]);
       const col = r.qcPass ? '#0f766e' : '#dc2626';
       out += '<rect x="'+(xc - bw/2).toFixed(1)+'" y="'+Math.min(y0, yv).toFixed(1)+'" width="'+bw.toFixed(1)+'" height="'+Math.max(2, Math.abs(y0 - yv)).toFixed(1)+'" fill="'+col+'" opacity="0.85"/>';
-      out += '<text x="'+xc.toFixed(1)+'" y="'+(pad.t+ph+13)+'" font-size="8.8" text-anchor="middle" fill="#334155">'+esc(r.name.slice(0,8))+'</text>';
+      out += '<text x="'+xc.toFixed(1)+'" y="'+(pad.t+ph+13)+'" font-size="8.8" text-anchor="middle" fill="'+bwPal().txt+'">'+esc(r.name.slice(0,8))+'</text>';
     });
     const labelMap = { linear: 'Slope', peak: 'Peak Area', fft: 'Dom Freq', stats: 'Mean' };
-    out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-7)+'" font-size="9.5" text-anchor="middle" fill="#334155">Batch Comparison: '+(labelMap[batchRes.op]||'Metric')+' (Teal=Pass, Red=QC Flag)</text>';
+    out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-7)+'" font-size="9.5" text-anchor="middle" fill="'+bwPal().txt+'">Batch Comparison: '+(labelMap[batchRes.op]||'Metric')+' (Teal=Pass, Red=QC Flag)</text>';
     return svgWrap(W, H, out);
   }
   function renderPipeSvg(xRaw, yRaw, out){
     const W = 450, H = 248, pad = { l: 46, r: 16, t: 18, b: 34 };
     const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
-    const xLo = Math.min(...out.x), xHi = Math.max(...out.x), xr = Math.max(1e-9, xHi - xLo);
-    const yLo = Math.min(...out.y), yHi = Math.max(...out.y), yr = Math.max(1e-9, yHi - yLo);
+    const xLo = __psMin(out.x), xHi = __psMax(out.x), xr = Math.max(1e-9, xHi - xLo);
+    const yLo = __psMin(out.y), yHi = __psMax(out.y), yr = Math.max(1e-9, yHi - yLo);
     const px = v => pad.l + ((v - xLo) / xr) * pw;
     const py = v => pad.t + ph * (1 - (v - (yLo - 0.08 * yr)) / (1.16 * yr));
     const pts = out.x.map((xv, i) => px(xv).toFixed(1) + ',' + py(out.y[i]).toFixed(1)).join(' ');
     let inner = '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="#334155"/>';
-    inner += '<polyline fill="none" stroke="#1d4ed8" stroke-width="2" points="'+pts+'"/>';
-    inner += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="9.5" text-anchor="middle" fill="#334155">Processed Output ('+out.n+' pts, Integral='+fmt(out.integral,3)+')</text>';
+    inner += '<polyline fill="none" stroke="'+bwPal().line+'" stroke-width="2" points="'+pts+'"/>';
+    inner += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="9.5" text-anchor="middle" fill="'+bwPal().txt+'">Processed Output ('+out.n+' pts, Integral='+fmt(out.integral,3)+')</text>';
     return svgWrap(W, H, inner);
   }
 

@@ -82,14 +82,14 @@
     pow: (a, b) => bOp(a, b, Math.pow),
     mean: a => { const v = (Array.isArray(a)?a:[a]).filter(Number.isFinite); return v.reduce((s,x)=>s+x,0)/Math.max(1,v.length); },
     sum: a => (Array.isArray(a)?a:[a]).filter(Number.isFinite).reduce((s,x)=>s+x,0),
-    min: a => Math.min(...(Array.isArray(a)?a:[a]).filter(Number.isFinite)),
-    max: a => Math.max(...(Array.isArray(a)?a:[a]).filter(Number.isFinite)),
+    min: a => __psMin((Array.isArray(a)?a:[a]).filter(Number.isFinite)),
+    max: a => __psMax((Array.isArray(a)?a:[a]).filter(Number.isFinite)),
     sd: a => { const v=(Array.isArray(a)?a:[a]).filter(Number.isFinite); const m=v.reduce((s,x)=>s+x,0)/Math.max(1,v.length); return Math.sqrt(v.reduce((s,x)=>s+(x-m)*(x-m),0)/Math.max(1,v.length-1)); },
     std: a => VEC_FNS.sd(a),
     len: a => Array.isArray(a) ? a.length : 1,
     norm: a => {
       const v = Array.isArray(a) ? a : [a]; const f = v.filter(Number.isFinite);
-      const lo = Math.min(...f), hi = Math.max(...f), sp = Math.max(1e-12, hi - lo);
+      const lo = __psMin(f), hi = __psMax(f), sp = Math.max(1e-12, hi - lo);
       return v.map(x => Number.isFinite(x) ? (x - lo) / sp : NaN);
     },
     zscore: a => {

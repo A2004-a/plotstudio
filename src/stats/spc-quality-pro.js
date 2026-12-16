@@ -133,7 +133,7 @@
       for(let g = 0; g < kGroups; g++){
         const sub = x.slice(g * m, (g + 1) * m);
         xbars.push(sub.reduce((a, b) => a + b, 0) / m);
-        ranges.push(Math.max(...sub) - Math.min(...sub));
+        ranges.push((typeof __psMax==='function'?__psMax(sub):Math.max.apply(null,sub)) - (typeof __psMin==='function'?__psMin(sub):Math.min.apply(null,sub)));
       }
       const c = SPC_CONST[m];
       const cl = xbars.reduce((a, b) => a + b, 0) / kGroups;
@@ -201,7 +201,7 @@
         let rSum = 0;
         for(let g = 0; g < kG; g++){
           const sub = x.slice(g * m, (g + 1) * m);
-          rSum += Math.max(...sub) - Math.min(...sub);
+          rSum += (typeof __psMax==='function'?__psMax(sub):Math.max.apply(null,sub)) - (typeof __psMin==='function'?__psMin(sub):Math.min.apply(null,sub));
         }
         sigmaWithin = (rSum / kG) / SPC_CONST[m].d2;
       }
@@ -388,79 +388,86 @@
   }
 
   /* ---- SVG Renderers ---- */
+  function spPal(){
+    const dk = typeof document !== 'undefined' && (document.documentElement.getAttribute('data-theme') === 'dark' || document.body.getAttribute('data-theme') === 'dark');
+    return dk
+      ? { bg: '#181e27', ink: '#e2e8f0', frame: '#475569', teal: '#2dd4bf', red: '#f87171', blue: '#38bdf8', violet: '#a78bfa', hist: '#3b82f6', ok: '#34d399' }
+      : { bg: '#ffffff', ink: '#334155', frame: '#334155', teal: '#0f766e', red: '#dc2626', blue: '#0369a1', violet: '#7c3aed', hist: '#93c5fd', ok: '#059669' };
+  }
   function svgWrap(w, h, inner){
-    return '<svg viewBox="0 0 '+w+' '+h+'" width="'+w+'" height="'+h+'" xmlns="http://www.w3.org/2000/svg"><rect x="0" y="0" width="'+w+'" height="'+h+'" fill="#fff"/>'+inner+'</svg>';
+    const p = spPal();
+    return '<svg viewBox="0 0 '+w+' '+h+'" width="'+w+'" height="'+h+'" xmlns="http://www.w3.org/2000/svg"><rect x="0" y="0" width="'+w+'" height="'+h+'" fill="'+p.bg+'"/>'+inner+'</svg>';
   }
 
   function renderCtrlSvg(cc){
-    const W = 450, H = 250, pad = { l: 48, r: 16, t: 18, b: 36 };
+    const p = spPal(), W = 450, H = 250, pad = { l: 48, r: 16, t: 18, b: 36 };
     const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
     const s = cc.primary;
-    let yLo = Math.min(cc.lcl, ...s), yHi = Math.max(cc.ucl, ...s);
-    if(cc.secondary && cc.type === 'cusum'){ yLo = Math.min(cc.lcl, ...cc.secondary); yHi = Math.max(cc.ucl, ...cc.secondary, ...s); }
+    let yLo = Math.min(cc.lcl, __psMin(s)), yHi = Math.max(cc.ucl, __psMax(s));
+    if(cc.secondary && cc.type === 'cusum'){ yLo = Math.min(cc.lcl, __psMin(cc.secondary)); yHi = Math.max(cc.ucl, __psMax(cc.secondary), __psMax(s)); }
     const sp = Math.max(1e-9, yHi - yLo), y0 = yLo - 0.1 * sp, y1 = yHi + 0.1 * sp;
     const px = i => pad.l + (i / Math.max(1, s.length - 1)) * pw;
     const py = v => pad.t + ph * (1 - (v - y0) / (y1 - y0));
-    let out = '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="#334155"/>';
-    out += '<line x1="'+pad.l+'" y1="'+py(cc.cl).toFixed(1)+'" x2="'+(pad.l+pw)+'" y2="'+py(cc.cl).toFixed(1)+'" stroke="#0f766e" stroke-width="1.4"/>';
+    let out = '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="'+p.frame+'"/>';
+    out += '<line x1="'+pad.l+'" y1="'+py(cc.cl).toFixed(1)+'" x2="'+(pad.l+pw)+'" y2="'+py(cc.cl).toFixed(1)+'" stroke="'+p.teal+'" stroke-width="1.4"/>';
     if(cc.type === 'ewma'){
-      out += '<polyline fill="none" stroke="#dc2626" stroke-dasharray="4,2" points="'+cc.uclArr.map((v,i)=>px(i).toFixed(1)+','+py(v).toFixed(1)).join(' ')+'"/>';
-      out += '<polyline fill="none" stroke="#dc2626" stroke-dasharray="4,2" points="'+cc.lclArr.map((v,i)=>px(i).toFixed(1)+','+py(v).toFixed(1)).join(' ')+'"/>';
+      out += '<polyline fill="none" stroke="'+p.red+'" stroke-dasharray="4,2" points="'+cc.uclArr.map((v,i)=>px(i).toFixed(1)+','+py(v).toFixed(1)).join(' ')+'"/>';
+      out += '<polyline fill="none" stroke="'+p.red+'" stroke-dasharray="4,2" points="'+cc.lclArr.map((v,i)=>px(i).toFixed(1)+','+py(v).toFixed(1)).join(' ')+'"/>';
     } else {
-      out += '<line x1="'+pad.l+'" y1="'+py(cc.ucl).toFixed(1)+'" x2="'+(pad.l+pw)+'" y2="'+py(cc.ucl).toFixed(1)+'" stroke="#dc2626" stroke-dasharray="4,3"/>';
-      out += '<line x1="'+pad.l+'" y1="'+py(cc.lcl).toFixed(1)+'" x2="'+(pad.l+pw)+'" y2="'+py(cc.lcl).toFixed(1)+'" stroke="#dc2626" stroke-dasharray="4,3"/>';
+      out += '<line x1="'+pad.l+'" y1="'+py(cc.ucl).toFixed(1)+'" x2="'+(pad.l+pw)+'" y2="'+py(cc.ucl).toFixed(1)+'" stroke="'+p.red+'" stroke-dasharray="4,3"/>';
+      out += '<line x1="'+pad.l+'" y1="'+py(cc.lcl).toFixed(1)+'" x2="'+(pad.l+pw)+'" y2="'+py(cc.lcl).toFixed(1)+'" stroke="'+p.red+'" stroke-dasharray="4,3"/>';
     }
     const vIdx = new Set(cc.violations.map(v => v.index));
-    out += '<polyline fill="none" stroke="#0369a1" stroke-width="1.8" points="'+s.map((v,i)=>px(i).toFixed(1)+','+py(v).toFixed(1)).join(' ')+'"/>';
-    if(cc.type === 'cusum') out += '<polyline fill="none" stroke="#7c3aed" stroke-width="1.6" points="'+cc.secondary.map((v,i)=>px(i).toFixed(1)+','+py(v).toFixed(1)).join(' ')+'"/>';
-    s.forEach((v, i) => out += '<circle cx="'+px(i).toFixed(1)+'" cy="'+py(v).toFixed(1)+'" r="'+(vIdx.has(i)?'4.4':'3')+'" fill="'+(vIdx.has(i)?'#dc2626':'#0369a1')+'"/>');
-    out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="9.5" text-anchor="middle" fill="#334155">'+cc.type.toUpperCase()+' Chart (CL='+fmt(cc.cl,3)+', Violations='+cc.violations.length+')</text>';
+    out += '<polyline fill="none" stroke="'+p.blue+'" stroke-width="1.8" points="'+s.map((v,i)=>px(i).toFixed(1)+','+py(v).toFixed(1)).join(' ')+'"/>';
+    if(cc.type === 'cusum') out += '<polyline fill="none" stroke="'+p.violet+'" stroke-width="1.6" points="'+cc.secondary.map((v,i)=>px(i).toFixed(1)+','+py(v).toFixed(1)).join(' ')+'"/>';
+    s.forEach((v, i) => out += '<circle cx="'+px(i).toFixed(1)+'" cy="'+py(v).toFixed(1)+'" r="'+(vIdx.has(i)?'4.4':'3')+'" fill="'+(vIdx.has(i)?p.red:p.blue)+'"/>');
+    out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="9.5" text-anchor="middle" fill="'+p.ink+'">'+cc.type.toUpperCase()+' Chart (CL='+fmt(cc.cl,3)+', Violations='+cc.violations.length+')</text>';
     return svgWrap(W, H, out);
   }
 
   function renderCapSvg(cap){
-    const W = 450, H = 250, pad = { l: 44, r: 16, t: 18, b: 36 };
+    const p = spPal(), W = 450, H = 250, pad = { l: 44, r: 16, t: 18, b: 36 };
     const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
-    const xLo = Math.min(...cap.values, Number.isFinite(cap.lsl) ? cap.lsl : Infinity, cap.mean - 3.5 * cap.sigmaOverall);
-    const xHi = Math.max(...cap.values, Number.isFinite(cap.usl) ? cap.usl : -Infinity, cap.mean + 3.5 * cap.sigmaOverall);
+    const xLo = Math.min(__psMin(cap.values), Number.isFinite(cap.lsl) ? cap.lsl : Infinity, cap.mean - 3.5 * cap.sigmaOverall);
+    const xHi = Math.max(__psMax(cap.values), Number.isFinite(cap.usl) ? cap.usl : -Infinity, cap.mean + 3.5 * cap.sigmaOverall);
     const sp = Math.max(1e-9, xHi - xLo);
     const nBins = Math.min(14, Math.max(6, Math.round(Math.sqrt(cap.n))));
     const bins = new Array(nBins).fill(0), bw = sp / nBins;
     cap.values.forEach(v => { const b = Math.min(nBins - 1, Math.max(0, Math.floor((v - xLo) / bw))); bins[b]++; });
     const pdfW = x => Math.exp(-0.5 * Math.pow((x - cap.mean) / cap.sigmaWithin, 2)) / (cap.sigmaWithin * Math.sqrt(2 * Math.PI));
-    const maxDens = Math.max(...bins.map(c => c / (cap.n * bw)), pdfW(cap.mean)) * 1.12;
+    const maxDens = Math.max(__psMax(bins.map(c => c / (cap.n * bw))), pdfW(cap.mean)) * 1.12;
     const px = v => pad.l + ((v - xLo) / sp) * pw, py = d => pad.t + ph * (1 - d / maxDens);
-    let out = '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="#334155"/>';
+    let out = '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="'+p.frame+'"/>';
     bins.forEach((c, i) => {
       const dens = c / (cap.n * bw);
-      out += '<rect x="'+(px(xLo+i*bw)+1).toFixed(1)+'" y="'+py(dens).toFixed(1)+'" width="'+Math.max(2,(pw/nBins)-2).toFixed(1)+'" height="'+(pad.t+ph-py(dens)).toFixed(1)+'" fill="#93c5fd" stroke="#0369a1" stroke-width="0.7"/>';
+      out += '<rect x="'+(px(xLo+i*bw)+1).toFixed(1)+'" y="'+py(dens).toFixed(1)+'" width="'+Math.max(2,(pw/nBins)-2).toFixed(1)+'" height="'+(pad.t+ph-py(dens)).toFixed(1)+'" fill="'+p.hist+'" stroke="'+p.blue+'" stroke-width="0.7" opacity="0.85"/>';
     });
     const curve = [];
     for(let i = 0; i <= 70; i++){ const xv = xLo + (i / 70) * sp; curve.push(px(xv).toFixed(1)+','+py(pdfW(xv)).toFixed(1)); }
-    out += '<polyline fill="none" stroke="#0f766e" stroke-width="2" points="'+curve.join(' ')+'"/>';
-    if(Number.isFinite(cap.lsl)) out += '<line x1="'+px(cap.lsl).toFixed(1)+'" y1="'+pad.t+'" x2="'+px(cap.lsl).toFixed(1)+'" y2="'+(pad.t+ph)+'" stroke="#dc2626" stroke-width="1.8" stroke-dasharray="4,2"/>';
-    if(Number.isFinite(cap.usl)) out += '<line x1="'+px(cap.usl).toFixed(1)+'" y1="'+pad.t+'" x2="'+px(cap.usl).toFixed(1)+'" y2="'+(pad.t+ph)+'" stroke="#dc2626" stroke-width="1.8" stroke-dasharray="4,2"/>';
-    out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="9.5" text-anchor="middle" fill="#334155">Capability Histogram (Cpk='+fmt(cap.cpk,3)+', Ppk='+fmt(cap.ppk,3)+', PPM='+fmt(cap.ppmWithin,1)+')</text>';
+    out += '<polyline fill="none" stroke="'+p.teal+'" stroke-width="2" points="'+curve.join(' ')+'"/>';
+    if(Number.isFinite(cap.lsl)) out += '<line x1="'+px(cap.lsl).toFixed(1)+'" y1="'+pad.t+'" x2="'+px(cap.lsl).toFixed(1)+'" y2="'+(pad.t+ph)+'" stroke="'+p.red+'" stroke-width="1.8" stroke-dasharray="4,2"/>';
+    if(Number.isFinite(cap.usl)) out += '<line x1="'+px(cap.usl).toFixed(1)+'" y1="'+pad.t+'" x2="'+px(cap.usl).toFixed(1)+'" y2="'+(pad.t+ph)+'" stroke="'+p.red+'" stroke-width="1.8" stroke-dasharray="4,2"/>';
+    out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="9.5" text-anchor="middle" fill="'+p.ink+'">Capability Histogram (Cpk='+fmt(cap.cpk,3)+', Ppk='+fmt(cap.ppk,3)+', PPM='+fmt(cap.ppmWithin,1)+')</text>';
     return svgWrap(W, H, out);
   }
 
   function renderWeibSvg(wb){
-    const W = 450, H = 250, pad = { l: 48, r: 16, t: 18, b: 36 };
+    const p = spPal(), W = 450, H = 250, pad = { l: 48, r: 16, t: 18, b: 36 };
     const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
-    const xs = wb.probPts.map(p => p.lnT), ys = wb.probPts.map(p => p.yWeib);
-    const xLo = Math.min(...xs) - 0.2, xHi = Math.max(...xs) + 0.2, yLo = Math.min(...ys, -3), yHi = Math.max(...ys, 1.2);
+    const xs = wb.probPts.map(pt => pt.lnT), ys = wb.probPts.map(pt => pt.yWeib);
+    const xLo = __psMin(xs) - 0.2, xHi = __psMax(xs) + 0.2, yLo = Math.min(__psMin(ys), -3), yHi = Math.max(__psMax(ys), 1.2);
     const px = v => pad.l + ((v - xLo) / Math.max(1e-9, xHi - xLo)) * pw;
     const py = v => pad.t + ph * (1 - (v - yLo) / Math.max(1e-9, yHi - yLo));
-    let out = '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="#334155"/>';
+    let out = '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="'+p.frame+'"/>';
     const y0 = wb.beta * (xLo - Math.log(wb.eta)), y1 = wb.beta * (xHi - Math.log(wb.eta));
-    out += '<line x1="'+px(xLo).toFixed(1)+'" y1="'+py(y0).toFixed(1)+'" x2="'+px(xHi).toFixed(1)+'" y2="'+py(y1).toFixed(1)+'" stroke="#dc2626" stroke-width="2"/>';
-    wb.probPts.forEach(p => out += '<circle cx="'+px(p.lnT).toFixed(1)+'" cy="'+py(p.yWeib).toFixed(1)+'" r="3.8" fill="#0369a1"/>');
-    out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="9.5" text-anchor="middle" fill="#334155">Weibull Probability (beta='+fmt(wb.beta,3)+', eta='+fmt(wb.eta,2)+', B10='+fmt(wb.b10,2)+')</text>';
+    out += '<line x1="'+px(xLo).toFixed(1)+'" y1="'+py(y0).toFixed(1)+'" x2="'+px(xHi).toFixed(1)+'" y2="'+py(y1).toFixed(1)+'" stroke="'+p.red+'" stroke-width="2"/>';
+    wb.probPts.forEach(pt => out += '<circle cx="'+px(pt.lnT).toFixed(1)+'" cy="'+py(pt.yWeib).toFixed(1)+'" r="3.8" fill="'+p.blue+'"/>');
+    out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="9.5" text-anchor="middle" fill="'+p.ink+'">Weibull Probability (beta='+fmt(wb.beta,3)+', eta='+fmt(wb.eta,2)+', B10='+fmt(wb.b10,2)+')</text>';
     return svgWrap(W, H, out);
   }
 
   function renderGageSvg(grr){
-    const W = 450, H = 250, pad = { l: 95, r: 24, t: 22, b: 36 };
+    const p = spPal(), W = 450, H = 250, pad = { l: 95, r: 24, t: 22, b: 36 };
     const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
     const bars = [
       ['Total Gage R&R', grr.pctGrrSV, '#dc2626'],
@@ -468,17 +475,17 @@
       ['Reproducibility', 100 * (grr.sdReprod / grr.sdTotal), '#8b5cf6'],
       ['Part-to-Part', 100 * (grr.sdPart / grr.sdTotal), '#059669']
     ];
-    let out = '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="#334155"/>';
+    let out = '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="'+p.frame+'"/>';
     const rowH = ph / bars.length;
     bars.forEach(([lbl, val, col], idx) => {
       const y = pad.t + idx * rowH + 8, bh = Math.max(10, rowH - 16), bw = (Math.min(100, val) / 100) * pw;
-      out += '<text x="'+(pad.l-6)+'" y="'+(y+bh*0.72).toFixed(1)+'" font-size="10" text-anchor="end" fill="#334155">'+lbl+'</text>';
+      out += '<text x="'+(pad.l-6)+'" y="'+(y+bh*0.72).toFixed(1)+'" font-size="10" text-anchor="end" fill="'+p.ink+'">'+lbl+'</text>';
       out += '<rect x="'+pad.l+'" y="'+y.toFixed(1)+'" width="'+bw.toFixed(1)+'" height="'+bh.toFixed(1)+'" fill="'+col+'" rx="2"/>';
-      out += '<text x="'+(pad.l+bw+4).toFixed(1)+'" y="'+(y+bh*0.72).toFixed(1)+'" font-size="9.5" fill="#1e293b">'+val.toFixed(1)+'%</text>';
+      out += '<text x="'+(pad.l+bw+4).toFixed(1)+'" y="'+(y+bh*0.72).toFixed(1)+'" font-size="9.5" fill="'+p.ink+'">'+val.toFixed(1)+'%</text>';
     });
-    out += '<line x1="'+(pad.l+0.1*pw).toFixed(1)+'" y1="'+pad.t+'" x2="'+(pad.l+0.1*pw).toFixed(1)+'" y2="'+(pad.t+ph)+'" stroke="#059669" stroke-dasharray="3,2"/>';
-    out += '<line x1="'+(pad.l+0.3*pw).toFixed(1)+'" y1="'+pad.t+'" x2="'+(pad.l+0.3*pw).toFixed(1)+'" y2="'+(pad.t+ph)+'" stroke="#b91c1c" stroke-dasharray="3,2"/>';
-    out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="9.5" text-anchor="middle" fill="#334155">AIAG %StudyVar (GRR='+grr.pctGrrSV.toFixed(1)+'%, ndc='+grr.ndc+', '+grr.grade+')</text>';
+    out += '<line x1="'+(pad.l+0.1*pw).toFixed(1)+'" y1="'+pad.t+'" x2="'+(pad.l+0.1*pw).toFixed(1)+'" y2="'+(pad.t+ph)+'" stroke="'+p.ok+'" stroke-dasharray="3,2"/>';
+    out += '<line x1="'+(pad.l+0.3*pw).toFixed(1)+'" y1="'+pad.t+'" x2="'+(pad.l+0.3*pw).toFixed(1)+'" y2="'+(pad.t+ph)+'" stroke="'+p.red+'" stroke-dasharray="3,2"/>';
+    out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="9.5" text-anchor="middle" fill="'+p.ink+'">AIAG %StudyVar (GRR='+grr.pctGrrSV.toFixed(1)+'%, ndc='+grr.ndc+', '+grr.grade+')</text>';
     return svgWrap(W, H, out);
   }
 

@@ -183,7 +183,7 @@
     const mins = [], maxs = [];
     for(let j = 0; j < k; j++){
       const col = Xraw.map(r => r[j]);
-      mins.push(Math.min(...col)); maxs.push(Math.max(...col));
+      mins.push(__psMin(col)); maxs.push(__psMax(col));
     }
     const Xcoded = Xraw.map(row => row.map((v, j) => {
       const half = 0.5 * (maxs[j] - mins[j]);
@@ -281,8 +281,8 @@
   function optimizeDesirabilityPro(rsm, spec){
     spec = spec || {}; // { goal: 'max'|'min'|'target', low, high, target, weight }
     const goal = spec.goal || 'max';
-    const yMin = Number.isFinite(Number(spec.low)) ? Number(spec.low) : Math.min(...rsm.yRaw);
-    const yMax = Number.isFinite(Number(spec.high)) ? Number(spec.high) : Math.max(...rsm.yRaw);
+    const yMin = Number.isFinite(Number(spec.low)) ? Number(spec.low) : __psMin(rsm.yRaw);
+    const yMax = Number.isFinite(Number(spec.high)) ? Number(spec.high) : __psMax(rsm.yRaw);
     const yTar = Number.isFinite(Number(spec.target)) ? Number(spec.target) : 0.5 * (yMin + yMax);
     const w = Math.max(0.1, Number(spec.weight) || 1.0);
 
@@ -338,31 +338,38 @@
   }
 
   /* ---- SVG Renderers ---- */
+  function dePal(){
+    const dk = typeof document !== 'undefined' && (document.documentElement.getAttribute('data-theme') === 'dark' || document.body.getAttribute('data-theme') === 'dark');
+    return dk
+      ? { bg: '#181e27', ink: '#e2e8f0', frame: '#475569', barSig: '#8b5cf6', barNs: '#64748b', tLine: '#f87171', optDot: '#0f172a' }
+      : { bg: '#ffffff', ink: '#334155', frame: '#334155', barSig: '#5b21b6', barNs: '#94a3b8', tLine: '#dc2626', optDot: '#ffffff' };
+  }
   function svgWrap(w, h, inner){
-    return '<svg viewBox="0 0 '+w+' '+h+'" width="'+w+'" height="'+h+'" xmlns="http://www.w3.org/2000/svg"><rect x="0" y="0" width="'+w+'" height="'+h+'" fill="#fff"/>'+inner+'</svg>';
+    const p = dePal();
+    return '<svg viewBox="0 0 '+w+' '+h+'" width="'+w+'" height="'+h+'" xmlns="http://www.w3.org/2000/svg"><rect x="0" y="0" width="'+w+'" height="'+h+'" fill="'+p.bg+'"/>'+inner+'</svg>';
   }
 
   function renderParetoSvg(rsm){
-    const terms = rsm.terms.filter(t => t.kind !== 'intercept').sort((a, b) => b.absT - a.absT).slice(0, 12);
+    const p = dePal(), terms = rsm.terms.filter(t => t.kind !== 'intercept').sort((a, b) => b.absT - a.absT).slice(0, 12);
     const W = 450, H = 250, pad = { l: 86, r: 22, t: 18, b: 36 };
     const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
-    const xMax = Math.max(rsm.tCrit * 1.15, ...terms.map(t => t.absT), 1);
+    const xMax = Math.max(rsm.tCrit * 1.15, terms.length ? __psMax(terms.map(t => t.absT)) : 0, 1);
     const px = v => pad.l + (v / xMax) * pw;
     const rowH = ph / Math.max(1, terms.length);
-    let out = '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="#334155"/>';
+    let out = '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="'+p.frame+'"/>';
     terms.forEach((t, i) => {
       const y = pad.t + i * rowH + 3, bh = Math.max(6, rowH - 6), bw = (t.absT / xMax) * pw;
       const sig = t.absT >= rsm.tCrit;
-      out += '<text x="'+(pad.l-5)+'" y="'+(y+bh*0.75).toFixed(1)+'" font-size="9.5" text-anchor="end" fill="#334155">'+esc(t.name)+'</text>';
-      out += '<rect x="'+pad.l+'" y="'+y.toFixed(1)+'" width="'+bw.toFixed(1)+'" height="'+bh.toFixed(1)+'" fill="'+(sig?'#5b21b6':'#94a3b8')+'" rx="1.5"/>';
+      out += '<text x="'+(pad.l-5)+'" y="'+(y+bh*0.75).toFixed(1)+'" font-size="9.5" text-anchor="end" fill="'+p.ink+'">'+esc(t.name)+'</text>';
+      out += '<rect x="'+pad.l+'" y="'+y.toFixed(1)+'" width="'+bw.toFixed(1)+'" height="'+bh.toFixed(1)+'" fill="'+(sig?p.barSig:p.barNs)+'" rx="1.5"/>';
     });
-    out += '<line x1="'+px(rsm.tCrit).toFixed(1)+'" y1="'+pad.t+'" x2="'+px(rsm.tCrit).toFixed(1)+'" y2="'+(pad.t+ph)+'" stroke="#dc2626" stroke-width="1.6" stroke-dasharray="4,2"/>';
-    out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="9.5" text-anchor="middle" fill="#334155">Pareto of |t|-Effects (Red Line alpha=0.05 t='+fmt(rsm.tCrit,2)+', Adj R2='+rsm.adjR2.toFixed(3)+')</text>';
+    out += '<line x1="'+px(rsm.tCrit).toFixed(1)+'" y1="'+pad.t+'" x2="'+px(rsm.tCrit).toFixed(1)+'" y2="'+(pad.t+ph)+'" stroke="'+p.tLine+'" stroke-width="1.6" stroke-dasharray="4,2"/>';
+    out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="9.5" text-anchor="middle" fill="'+p.ink+'">Pareto of |t|-Effects (Red Line alpha=0.05 t='+fmt(rsm.tCrit,2)+', Adj R2='+rsm.adjR2.toFixed(3)+')</text>';
     return svgWrap(W, H, out);
   }
 
   function renderSliceSvg(rsm, opt, fA, fB){
-    const W = 450, H = 250, pad = { l: 48, r: 18, t: 18, b: 36 };
+    const p = dePal(), W = 450, H = 250, pad = { l: 48, r: 18, t: 18, b: 36 };
     const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
     const Ngrid = 18;
     const zVals = [];
@@ -374,7 +381,7 @@
         zVals.push(rsm.predictCoded(cc));
       }
     }
-    const zMin = Math.min(...zVals), zMax = Math.max(...zVals), zSp = Math.max(1e-9, zMax - zMin);
+    const zMin = __psMin(zVals), zMax = __psMax(zVals), zSp = Math.max(1e-9, zMax - zMin);
     const cellW = pw / Ngrid, cellH = ph / Ngrid;
     let out = '';
     for(let r = 0; r < Ngrid; r++){
@@ -384,12 +391,12 @@
         out += '<rect x="'+(pad.l + c * cellW).toFixed(1)+'" y="'+(pad.t + r * cellH).toFixed(1)+'" width="'+(cellW + 0.6).toFixed(1)+'" height="'+(cellH + 0.6).toFixed(1)+'" fill="rgb('+R+','+G+','+B+')"/>';
       }
     }
-    out += '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="#1e293b"/>';
+    out += '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="'+p.frame+'"/>';
     if(opt){
       const ox = pad.l + ((opt.bestCoded[fA] + 1) / 2) * pw, oy = pad.t + ((1 - opt.bestCoded[fB]) / 2) * ph;
-      out += '<circle cx="'+ox.toFixed(1)+'" cy="'+oy.toFixed(1)+'" r="5.5" fill="#fff" stroke="#dc2626" stroke-width="2"/>';
+      out += '<circle cx="'+ox.toFixed(1)+'" cy="'+oy.toFixed(1)+'" r="5.5" fill="'+p.optDot+'" stroke="'+p.tLine+'" stroke-width="2"/>';
     }
-    out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="9.5" text-anchor="middle" fill="#334155">RSM Surface Slice: '+esc(rsm.names[fA])+' vs '+esc(rsm.names[fB])+' (Opt Y='+fmt(opt?opt.bestY:NaN,3)+')</text>';
+    out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="9.5" text-anchor="middle" fill="'+p.ink+'">RSM Surface Slice: '+esc(rsm.names[fA])+' vs '+esc(rsm.names[fB])+' (Opt Y='+fmt(opt?opt.bestY:NaN,3)+')</text>';
     return svgWrap(W, H, out);
   }
 
@@ -492,7 +499,15 @@
 
     $('psDePushBtn').onclick = () => {
       if(!lastDesign) $('psDeGenBtn').click();
-      if(!lastDesign || !window.columns) return; if(typeof window.snapshotState === 'function') window.snapshotState();
+      if(!lastDesign || !window.columns) return;
+      if(typeof window.snapshotState === 'function') window.snapshotState();
+      const hasData = window.columns.some(c => Array.isArray(c.values) && c.values.some(v => String(v ?? '').trim() !== ''));
+      if(hasData && typeof window.addSheet === 'function'){
+        window.addSheet();
+        if(window.sheets && window.sheets[window.activeSheetIdx]){
+          window.sheets[window.activeSheetIdx].name = ('DOE_' + lastDesign.type.toUpperCase()).slice(0, 24);
+        }
+      }
       window.columns.length = 0;
       window.numRows = lastDesign.nRuns;
       for(let j = 0; j < lastDesign.k; j++){
@@ -501,7 +516,7 @@
       window.columns.push({ name: 'Resp', longName: 'Response_Y', type: 'Y', values: new Array(lastDesign.nRuns).fill('') });
       if(typeof window.renderSheet === 'function') window.renderSheet(); if(typeof window.renderSheetTabs === 'function') window.renderSheetTabs(); if(typeof window.scheduleAutosave === 'function') window.scheduleAutosave();
       if(ensureModal._sync) ensureModal._sync();
-      $('psDeStatus').textContent = 'Wrote ' + lastDesign.nRuns + ' DOE runs + Response_Y column to worksheet.';
+      $('psDeStatus').textContent = 'Wrote ' + lastDesign.nRuns + ' DOE runs + Response_Y column' + (hasData ? ' to new sheet.' : ' to worksheet.');
     };
 
     $('psDeFitBtn').onclick = () => {

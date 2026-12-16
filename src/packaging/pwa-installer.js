@@ -792,13 +792,17 @@ self.addEventListener('fetch',e=>{const r=e.request;if(r.method!=='GET'||new URL
      else{ switch(cfg.pos){ case 'tl': x=a.left+M; y=a.top+M; break; case 'tc': x=(a.left+a.right-m.w)/2; y=a.top+M; break; case 'ml': x=a.left+M; y=(a.top+a.bottom-m.h)/2; break; case 'mc': x=(a.left+a.right-m.w)/2; y=(a.top+a.bottom-m.h)/2; break; case 'mr': x=a.right-m.w-M; y=(a.top+a.bottom-m.h)/2; break; case 'bl': x=a.left+M; y=a.bottom-m.h-M; break; case 'bc': x=(a.left+a.right-m.w)/2; y=a.bottom-m.h-M; break; case 'br': x=a.right-m.w-M; y=a.bottom-m.h-M; break; case 'below': x=(W-m.w)/2; y=H-m.h-6; break; default: x=a.right-m.w-M; y=a.top+M; }
        x+=cfg.dx||0; y+=cfg.dy||0; if(cfg.pos!=='below'){ x=Math.max(2,Math.min(W-m.w-2,x)); y=Math.max(2,Math.min(H-m.h-2,y)); } }
      c._psStatBox={x,y,w:m.w,h:m.h};
-     ctx.save(); ctx.fillStyle='rgba(255,255,255,'+cfg.bg+')'; ctx.fillRect(x,y,m.w,m.h); if(cfg.border){ ctx.strokeStyle='#333'; ctx.lineWidth=1; ctx.strokeRect(x+.5,y+.5,m.w-1,m.h-1); }
-     ctx.textBaseline='middle'; ctx.fillStyle='#111'; let cy=y+m.pad;
+     const _stDk=(document.documentElement.dataset.theme==='dark')&&!(c&&c._psExportBg&&/^#f|^white/i.test(c._psExportBg));
+     const _stBg=_stDk?('rgba(24,30,39,'+cfg.bg+')'):('rgba(255,255,255,'+cfg.bg+')');
+     const _stBd=_stDk?'#475569':'#333';
+     const _stInk=_stDk?'#e2e8f0':'#111';
+     ctx.save(); ctx.fillStyle=_stBg; ctx.fillRect(x,y,m.w,m.h); if(cfg.border){ ctx.strokeStyle=_stBd; ctx.lineWidth=1; ctx.strokeRect(x+.5,y+.5,m.w-1,m.h-1); }
+     ctx.textBaseline='middle'; ctx.fillStyle=_stInk; let cy=y+m.pad;
      if(cfg.title){ ctx.font='bold '+m.fs+'px sans-serif'; ctx.textAlign='left'; ctx.fillText(cfg.title,x+m.pad,cy+m.rh/2); cy+=m.rh; }
      m.all.forEach((r,ri)=>{ let cx=x+m.pad; r.forEach((cell,ci)=>{ ctx.font=(ri===0?'bold ':'')+m.fs+'px sans-serif'; ctx.textAlign=ci===0?'left':'right'; let tx=ci===0?cx:cx+m.cw[ci]; const txt=trunc(cell.t,18);
-         if(cell.color&&cfg.swatch){ ctx.fillStyle=cell.color; const sx=ci===0?cx:cx+m.cw[ci]-ctx.measureText(txt).width-m.sw; ctx.fillRect(sx,cy+m.rh/2-m.fs/2+1,m.fs-1,m.fs-1); ctx.fillStyle='#111'; ctx.textAlign=ci===0?'left':'right'; if(ci===0) tx=cx+m.sw; }
-         ctx.fillStyle='#111'; ctx.fillText(txt,tx,cy+m.rh/2); cx+=m.cw[ci]+m.gap; });
-       if(ri===0){ ctx.strokeStyle='#333'; ctx.beginPath(); ctx.moveTo(x+m.pad,cy+m.rh-.5); ctx.lineTo(x+m.w-m.pad,cy+m.rh-.5); ctx.stroke(); } cy+=m.rh; });
+         if(cell.color&&cfg.swatch){ ctx.fillStyle=cell.color; const sx=ci===0?cx:cx+m.cw[ci]-ctx.measureText(txt).width-m.sw; ctx.fillRect(sx,cy+m.rh/2-m.fs/2+1,m.fs-1,m.fs-1); ctx.fillStyle=_stInk; ctx.textAlign=ci===0?'left':'right'; if(ci===0) tx=cx+m.sw; }
+         ctx.fillStyle=_stInk; ctx.fillText(txt,tx,cy+m.rh/2); cx+=m.cw[ci]+m.gap; });
+       if(ri===0){ ctx.strokeStyle=_stBd; ctx.beginPath(); ctx.moveTo(x+m.pad,cy+m.rh-.5); ctx.lineTo(x+m.w-m.pad,cy+m.rh-.5); ctx.stroke(); } cy+=m.rh; });
      ctx.restore(); }};
  try{ if(window.Chart) Chart.register(plugin); else if(window.__libsReady) window.__libsReady.then(r=>{ if(r&&window.Chart) Chart.register(plugin); }); }catch(e){}
 
@@ -975,6 +979,7 @@ self.addEventListener('fetch',e=>{const r=e.request;if(r.method!=='GET'||new URL
  plotGraph=function(){ if(!hasData()){ try{ destroyChart(); }catch(_){} sync(); try{ setStatus('Worksheet is empty — nothing to plot yet.'); }catch(_){} return; }
    ov.style.display='none'; empty=false; return orig.apply(this,arguments); };
  window.plotGraph=plotGraph;
+ try{ window.PSX = window.PSX || {}; window.PSX.syncNoData = sync; }catch(_){}
  /* redraw when the worksheet switches between empty and non-empty (cell edits, clear, paste) */
  let t=null; const host=document.getElementById('sheetWrap')||document.getElementById('sheet');
  const check=()=>{ clearTimeout(t); t=setTimeout(()=>{ const e=!hasData(); if(e!==empty){ try{ const ch=window.Chart&&Chart.getChart&&Chart.getChart('mainChart'); if(!e && ch && ch.data && ch.data.datasets && ch.data.datasets.some(d=>Array.isArray(d.data)&&d.data.length)){ ov.style.display='none'; empty=false; } else { plotGraph(); } }catch(_){} } },250); };
@@ -990,8 +995,10 @@ self.addEventListener('fetch',e=>{const r=e.request;if(r.method!=='GET'||new URL
 /* ===== v94 step 161: 32 more built-in curve-fit models (polynomials, rational, exponential/growth, peaks, sigmoid/dose–response, oscillation, kinetics) with automatic starting values ===== */
 (function(){
  'use strict';
- const sel=document.getElementById('fitType'); if(!sel||typeof psExtraModels!=='function') return;
  const erf=x=>{ const s=x<0?-1:1; x=Math.abs(x); const t=1/(1+0.3275911*x); return s*(1-(((((1.061405429*t-1.453152027)*t)+1.421413741)*t-0.284496736)*t+0.254829592)*t*Math.exp(-x*x)); };
+ function installExtraModels(){
+ const sel=document.getElementById('fitType'); if(!sel||typeof window.psExtraModels!=='function'||sel.dataset.psExtra32Mounted) return false;
+ sel.dataset.psExtra32Mounted='1';
  /* linear least squares: columns = array of functions of (x,y) → coefficients (normal equations, partial pivoting) */
  function lsq(rows,y){ const n=rows.length,m=rows[0].length,A=Array.from({length:m},()=>new Array(m+1).fill(0));
    for(let i=0;i<n;i++) for(let a=0;a<m;a++){ A[a][m]+=rows[i][a]*y[i]; for(let b=0;b<m;b++) A[a][b]+=rows[i][a]*rows[i][b]; }
@@ -1051,8 +1058,8 @@ self.addEventListener('fetch',e=>{const r=e.request;if(r.method!=='GET'||new URL
  add('arrhenius','Oscillation & physics','Arrhenius (a·e^(−b/x))','a·e^(−b/x)',['a','b'],(p,x)=>p[0]*Math.exp(-p[1]/x),
    c=>{ const ok=c.xs.map((x,i)=>x!==0&&c.ys[i]>0); const r=lsq(c.xs.filter((_,i)=>ok[i]).map(x=>[1,1/x]),c.ys.filter((_,i)=>ok[i]).map(Math.log)); return [r?[Math.exp(r[0]),-r[1]]:[c.mx,c.mid]]; });
  /* ---- plug into the existing fit engine ---- */
- const orig=psExtraModels;
- psExtraModels=function(xs,ys){
+ const orig=window.psExtraModels;
+ window.psExtraModels=function(xs,ys){
    const base=orig(xs,ys);
    try{
      const idx=xs.map((_,i)=>i).sort((a,b)=>xs[a]-xs[b]), sx=idx.map(i=>xs[i]), sy=idx.map(i=>ys[i]);
@@ -1073,17 +1080,21 @@ self.addEventListener('fetch',e=>{const r=e.request;if(r.method!=='GET'||new URL
    groups[g].forEach(m=>{ const o=document.createElement('option'); o.value=m.id; o.textContent=m.txt; og.appendChild(o); });
    sel.insertBefore(og,custom||null); });
  try{ if(window.PSX&&PSX.bump) PSX.bump('v94',161,M.length+' more curve-fit models in the Curve Fit panel: polynomials 3–6, rational/power/log, exponential & growth, sigmoid & dose–response, peaks, oscillation & kinetics'); }catch(e){}
+ return true;
+ }
+ if(!installExtraModels()) window.addEventListener('ps-core-ready', installExtraModels, {once:true});
 })();
 
 
 /* ===== v94 step 162: Real-time graph — redraws as you type/paste/delete/fill/undo/import; empty rows are skipped; points across blank rows are joined ===== */
 (function(){
  'use strict';
- if(typeof buildDatasetsForStandard!=='function') return;
- /* 1) category-axis charts: ignore rows with no data (blank rows no longer create empty slots) and connect across gaps */
- const origBuild=buildDatasetsForStandard;
  const blank=v=>v===undefined||v===null||String(v).trim()==='';
- buildDatasetsForStandard=function(gtype){
+ function patchBuild(){
+  if(typeof window.buildDatasetsForStandard!=='function' || window.buildDatasetsForStandard.__psGapPatched) return false;
+  /* 1) category-axis charts: ignore rows with no data (blank rows no longer create empty slots) and connect across gaps */
+  const origBuild=window.buildDatasetsForStandard;
+  window.buildDatasetsForStandard=function(gtype){
    const r=origBuild(gtype);
    try{
      const ds=r.datasets, X=r.xVals; if(!ds||!X) return r;
@@ -1097,7 +1108,11 @@ self.addEventListener('fetch',e=>{const r=e.request;if(r.method!=='GET'||new URL
      if(keep.length&&keep.length<n){ r.xVals=keep.map(i=>X[i]); ds.forEach(d=>{ d.data=keep.map(i=>d.data[i]); }); }
    }catch(e){}
    return r;
- };
+  };
+  window.buildDatasetsForStandard.__psGapPatched=true;
+  return true;
+ }
+ if(!patchBuild()) window.addEventListener('ps-core-ready', patchBuild, {once:true});
 
  /* 2) live plotting */
  const tb=document.getElementById('tabbar'), host=document.getElementById('sheetWrap')||document.getElementById('sheet');

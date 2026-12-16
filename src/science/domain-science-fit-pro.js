@@ -163,7 +163,7 @@
     }
     const epa = E[idxMax], ipa = I[idxMax], epc = E[idxMin], ipc = I[idxMin];
     const deltaEp = Math.abs(epa - epc);
-    const eSpan = Math.abs(Math.max(...E) - Math.min(...E)); const deltaEpmV = (opts.eUnit === 'V' || (opts.eUnit !== 'mV' && eSpan > 0 && eSpan < 15)) ? deltaEp * 1000 : deltaEp;
+    const eSpan = Math.abs(__psMax(E) - __psMin(E)); const deltaEpmV = (opts.eUnit === 'V' || (opts.eUnit !== 'mV' && eSpan > 0 && eSpan < 15)) ? deltaEp * 1000 : deltaEp;
     const eHalf = 0.5 * (epa + epc);
     const ratio = Math.abs(ipc) > 1e-15 ? Math.abs(ipa / ipc) : NaN;
     let reversibility = 'Irreversible';
@@ -206,12 +206,24 @@
   }
 
   /* ---- 2. EIS NYQUIST & RANDLES SEMICIRCLE FIT ---- */
-  function eisRandlesPro(zReal, zImagInput, freqHz, opts){
+  function eisRandlesPro(zRealIn, zImagInput, freqHzIn, opts){
     opts = opts || {};
-    const n = zReal.length;
+    const n0 = Math.min(zRealIn.length, zImagInput.length);
+    if(n0 < 5) throw new Error('EIS Nyquist fit needs at least 5 impedance points.');
+    const hasFreq = Array.isArray(freqHzIn) && freqHzIn.length >= n0 && freqHzIn.slice(0, n0).some(v => Number.isFinite(v) && v > 0);
+    const items = [];
+    for(let i = 0; i < n0; i++){
+      if(Number.isFinite(zRealIn[i]) && Number.isFinite(zImagInput[i])){
+        items.push({ zr: zRealIn[i], zi: zImagInput[i], f: hasFreq ? freqHzIn[i] : NaN });
+      }
+    }
+    const n = items.length;
     if(n < 5) throw new Error('EIS Nyquist fit needs at least 5 impedance points.');
-    const autoFlip = opts.negateZpp === 'auto' ? (zImagInput.filter(v => v < 0).length > n / 2) : !!opts.negateZpp;
-    const zNeg = zImagInput.map(v => autoFlip ? -v : v);
+    if(hasFreq) items.sort((a, b) => (b.f || 0) - (a.f || 0));
+    else if(items[n - 1].zr < items[0].zr) items.sort((a, b) => a.zr - b.zr);
+    const zReal = items.map(it => it.zr), ziArr = items.map(it => it.zi), freqHz = hasFreq ? items.map(it => it.f) : null;
+    const autoFlip = opts.negateZpp === 'auto' ? (ziArr.filter(v => v < 0).length > n / 2) : !!opts.negateZpp;
+    const zNeg = ziArr.map(v => autoFlip ? -v : v);
 
     // Optional Warburg tail split: scan from left (high-freq low Z') for local minimum after semicircle peak
     let semiEnd = n;
@@ -292,7 +304,7 @@
     pts.sort((a, b) => a.hv - b.hv);
 
     const hvArr = pts.map(q => q.hv), tArr = pts.map(q => q.tauc);
-    const tMax = Math.max(...tArr);
+    const tMax = __psMax(tArr);
     let best = null;
     const minWin = Math.max(5, Math.floor(pts.length * 0.14));
     const userLo = Number(opts.eLo), userHi = Number(opts.eHi);
@@ -308,7 +320,7 @@
       for(let i = 0; i <= pts.length - minWin; i++){
         for(let j = i + minWin - 1; j < Math.min(pts.length, i + Math.max(minWin + 6, Math.floor(pts.length * 0.45))); j++){
           const subX = hvArr.slice(i, j + 1), subY = tArr.slice(i, j + 1);
-          if(Math.max(...subY) < 0.08 * tMax) continue;
+          if(__psMax(subY) < 0.08 * tMax) continue;
           const r = ols(subX, subY);
           if(r.slope <= 0 || r.r2 < 0.94) continue;
           const egCand = -r.intercept / r.slope;
@@ -357,7 +369,7 @@
       const n = twoThetaDeg.length;
       if(n < 15) throw new Error('Raw XRD pattern needs at least 15 points for peak detection.');
       const baseline = yOrFwhm.slice().sort((a, b) => a - b)[Math.floor(n * 0.2)] || 0;
-      const yMax = Math.max(...yOrFwhm);
+      const yMax = __psMax(yOrFwhm);
       const prom = baseline + 0.12 * (yMax - baseline);
       for(let i = 2; i < n - 2; i++){
         const yi = yOrFwhm[i];
@@ -420,7 +432,7 @@
     if(pts.length < 4) throw new Error('Nonlinear kinetics/EC50 needs at least 4 points.');
     pts.sort((a, b) => a[0] - b[0]);
     const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
-    const yMin = Math.min(...ys), yMax = Math.max(...ys);
+    const yMin = __psMin(ys), yMax = __psMax(ys);
 
     if(model === 'mm'){
       const v0 = Math.max(1e-6, yMax * 1.15);
@@ -457,11 +469,11 @@
     // 4PL Dose-Response: use log10(conc) internally if concMode !== 'log10'
     const isLogX = opts.concMode === 'log10';
     const logX = isLogX ? xs.slice() : xs.map(v => Math.log10(Math.max(1e-15, v)));
-    const midLog = 0.5 * (Math.min(...logX) + Math.max(...logX));
+    const midLog = 0.5 * (__psMin(logX) + __psMax(logX));
     const rising = ys[ys.length - 1] >= ys[0];
-    const b0 = Math.min(...ys), t0 = Math.max(...ys), h0 = rising ? 1.0 : -1.0;
+    const b0 = __psMin(ys), t0 = __psMax(ys), h0 = rising ? 1.0 : -1.0;
     const fnLog = (lx, p) => p[0] + (p[1] - p[0]) / (1 + Math.pow(10, (p[2] - lx) * p[3]));
-    const res = lmFit(logX, ys, [b0, t0, midLog, h0], fnLog, { lb: [-1e12, -1e12, Math.min(...logX) - 6, -12], ub: [1e12, 1e12, Math.max(...logX) + 6, 12] });
+    const res = lmFit(logX, ys, [b0, t0, midLog, h0], fnLog, { lb: [-1e12, -1e12, __psMin(logX) - 6, -12], ub: [1e12, 1e12, __psMax(logX) + 6, 12] });
     const logEC50 = res.params[2], ec50 = Math.pow(10, logEC50), seLog = res.se[2];
     const tMult = 1.96;
     return {
@@ -475,121 +487,128 @@
   }
 
   /* ---- SVG Renderers ---- */
+  function dfPal(){
+    const dk = typeof document !== 'undefined' && (document.documentElement.getAttribute('data-theme') === 'dark' || document.body.getAttribute('data-theme') === 'dark');
+    return dk
+      ? { bg: '#181e27', ink: '#e2e8f0', frame: '#475569', grid: '#334155', pri: '#60a5fa', sec: '#34d399', fit: '#f87171', violet: '#a78bfa' }
+      : { bg: '#ffffff', ink: '#334155', frame: '#334155', grid: '#cbd5e1', pri: '#1e3a8a', sec: '#059669', fit: '#dc2626', violet: '#7c3aed' };
+  }
   function svgWrap(w, h, inner){
-    return '<svg viewBox="0 0 '+w+' '+h+'" width="'+w+'" height="'+h+'" xmlns="http://www.w3.org/2000/svg"><rect x="0" y="0" width="'+w+'" height="'+h+'" fill="#fff"/>'+inner+'</svg>';
+    const p = dfPal();
+    return '<svg viewBox="0 0 '+w+' '+h+'" width="'+w+'" height="'+h+'" xmlns="http://www.w3.org/2000/svg"><rect x="0" y="0" width="'+w+'" height="'+h+'" fill="'+p.bg+'"/>'+inner+'</svg>';
   }
 
   function renderCvSvg(cv, rs){
-    const W = 450, H = 250, pad = { l: 48, r: 16, t: 18, b: 36 };
+    const p = dfPal(), W = 450, H = 250, pad = { l: 48, r: 16, t: 18, b: 36 };
     const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
-    let out = '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="#334155"/>';
+    let out = '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="'+p.frame+'"/>';
     if(cv){
-      const xLo = Math.min(...cv.E), xHi = Math.max(...cv.E), yLo = Math.min(...cv.I), yHi = Math.max(...cv.I);
+      const xLo = __psMin(cv.E), xHi = __psMax(cv.E), yLo = __psMin(cv.I), yHi = __psMax(cv.I);
       const px = v => pad.l + ((v - xLo) / Math.max(1e-9, xHi - xLo)) * pw;
       const py = v => pad.t + ph * (1 - (v - yLo) / Math.max(1e-9, yHi - yLo));
-      out += '<line x1="'+pad.l+'" y1="'+py(0).toFixed(1)+'" x2="'+(pad.l+pw)+'" y2="'+py(0).toFixed(1)+'" stroke="#cbd5e1" stroke-dasharray="3,2"/>';
+      out += '<line x1="'+pad.l+'" y1="'+py(0).toFixed(1)+'" x2="'+(pad.l+pw)+'" y2="'+py(0).toFixed(1)+'" stroke="'+p.grid+'" stroke-dasharray="3,2"/>';
       const pts = cv.E.map((e, i) => px(e).toFixed(1)+','+py(cv.I[i]).toFixed(1)).join(' ');
-      out += '<polyline fill="none" stroke="#1e3a8a" stroke-width="1.9" points="'+pts+'"/>';
-      out += '<circle cx="'+px(cv.epa).toFixed(1)+'" cy="'+py(cv.ipa).toFixed(1)+'" r="4.2" fill="#dc2626"/>';
-      out += '<circle cx="'+px(cv.epc).toFixed(1)+'" cy="'+py(cv.ipc).toFixed(1)+'" r="4.2" fill="#059669"/>';
-      out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="9.5" text-anchor="middle" fill="#334155">CV Trace (Delta Ep='+fmt(cv.deltaEpmV,1)+' mV, E1/2='+fmt(cv.eHalf,3)+')</text>';
+      out += '<polyline fill="none" stroke="'+p.pri+'" stroke-width="1.9" points="'+pts+'"/>';
+      out += '<circle cx="'+px(cv.epa).toFixed(1)+'" cy="'+py(cv.ipa).toFixed(1)+'" r="4.2" fill="'+p.fit+'"/>';
+      out += '<circle cx="'+px(cv.epc).toFixed(1)+'" cy="'+py(cv.ipc).toFixed(1)+'" r="4.2" fill="'+p.sec+'"/>';
+      out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="9.5" text-anchor="middle" fill="'+p.ink+'">CV Trace (Delta Ep='+fmt(cv.deltaEpmV,1)+' mV, E1/2='+fmt(cv.eHalf,3)+')</text>';
     } else if(rs){
-      const xLo = 0, xHi = Math.max(...rs.sqrtNu) * 1.1, yLo = 0, yHi = Math.max(...rs.ipA) * 1.15;
+      const xLo = 0, xHi = __psMax(rs.sqrtNu) * 1.1, yLo = 0, yHi = __psMax(rs.ipA) * 1.15;
       const px = v => pad.l + ((v - xLo) / Math.max(1e-9, xHi - xLo)) * pw;
       const py = v => pad.t + ph * (1 - (v - yLo) / Math.max(1e-9, yHi - yLo));
-      out += '<line x1="'+px(xLo).toFixed(1)+'" y1="'+py(rs.intercept+rs.slope*xLo).toFixed(1)+'" x2="'+px(xHi).toFixed(1)+'" y2="'+py(rs.intercept+rs.slope*xHi).toFixed(1)+'" stroke="#7c3aed" stroke-width="2"/>';
-      rs.sqrtNu.forEach((s, i) => out += '<circle cx="'+px(s).toFixed(1)+'" cy="'+py(rs.ipA[i]).toFixed(1)+'" r="3.8" fill="#1e3a8a"/>');
-      out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="9.5" text-anchor="middle" fill="#334155">Randles-Sevcik Ip vs sqrt(nu): D='+fmt(rs.diffCoeff,3)+' cm2/s</text>';
+      out += '<line x1="'+px(xLo).toFixed(1)+'" y1="'+py(rs.intercept+rs.slope*xLo).toFixed(1)+'" x2="'+px(xHi).toFixed(1)+'" y2="'+py(rs.intercept+rs.slope*xHi).toFixed(1)+'" stroke="'+p.violet+'" stroke-width="2"/>';
+      rs.sqrtNu.forEach((s, i) => out += '<circle cx="'+px(s).toFixed(1)+'" cy="'+py(rs.ipA[i]).toFixed(1)+'" r="3.8" fill="'+p.pri+'"/>');
+      out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="9.5" text-anchor="middle" fill="'+p.ink+'">Randles-Sevcik Ip vs sqrt(nu): D='+fmt(rs.diffCoeff,3)+' cm2/s</text>';
     }
     return svgWrap(W, H, out);
   }
 
   function renderEisSvg(eis){
-    const W = 450, H = 250, pad = { l: 48, r: 16, t: 18, b: 36 };
+    const p = dfPal(), W = 450, H = 250, pad = { l: 48, r: 16, t: 18, b: 36 };
     const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
-    const xLo = Math.min(0, eis.rs * 0.9, ...eis.zReal), xHi = Math.max(eis.rs + eis.rct * 1.15, ...eis.zReal) * 1.05;
-    const yHi = Math.max(eis.radius * 1.25, ...eis.zNeg) * 1.1;
+    const xLo = Math.min(0, eis.rs * 0.9, __psMin(eis.zReal)), xHi = Math.max(eis.rs + eis.rct * 1.15, __psMax(eis.zReal)) * 1.05;
+    const yHi = Math.max(eis.radius * 1.25, __psMax(eis.zNeg)) * 1.1;
     const scale = Math.min(pw / Math.max(1e-9, xHi - xLo), ph / Math.max(1e-9, yHi));
     const px = v => pad.l + (v - xLo) * scale;
     const py = v => pad.t + ph - v * scale;
-    let out = '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="#334155"/>';
+    let out = '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="'+p.frame+'"/>';
     // Semicircle curve above Z''=0
     const arc = [];
     for(let a = Math.PI; a >= 0; a -= Math.PI / 48){
       const zx = eis.xc + eis.radius * Math.cos(a), zy = eis.yc + eis.radius * Math.sin(a);
       if(zy >= -0.02 * eis.radius) arc.push(px(zx).toFixed(1)+','+py(zy).toFixed(1));
     }
-    if(arc.length > 1) out += '<polyline fill="none" stroke="#dc2626" stroke-width="2" points="'+arc.join(' ')+'"/>';
-    eis.zReal.forEach((zr, i) => out += '<circle cx="'+px(zr).toFixed(1)+'" cy="'+py(eis.zNeg[i]).toFixed(1)+'" r="3.2" fill="'+ (i < eis.semiPoints ? '#1d4ed8' : '#059669') +'"/>');
-    out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="9.5" text-anchor="middle" fill="#334155">Nyquist Semicircle (Rs='+fmt(eis.rs,2)+' Ohm, Rct='+fmt(eis.rct,2)+' Ohm)</text>';
+    if(arc.length > 1) out += '<polyline fill="none" stroke="'+p.fit+'" stroke-width="2" points="'+arc.join(' ')+'"/>';
+    eis.zReal.forEach((zr, i) => out += '<circle cx="'+px(zr).toFixed(1)+'" cy="'+py(eis.zNeg[i]).toFixed(1)+'" r="3.2" fill="'+ (i < eis.semiPoints ? p.pri : p.sec) +'"/>');
+    out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="9.5" text-anchor="middle" fill="'+p.ink+'">Nyquist Semicircle (Rs='+fmt(eis.rs,2)+' Ohm, Rct='+fmt(eis.rct,2)+' Ohm)</text>';
     return svgWrap(W, H, out);
   }
 
   function renderTaucSvg(t){
-    const W = 450, H = 250, pad = { l: 48, r: 16, t: 18, b: 36 };
+    const p = dfPal(), W = 450, H = 250, pad = { l: 48, r: 16, t: 18, b: 36 };
     const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
-    const xLo = Math.min(t.eg * 0.92, ...t.hv), xHi = Math.max(...t.hv) * 1.03;
-    const yLo = 0, yHi = Math.max(...t.tauc) * 1.08;
+    const xLo = Math.min(t.eg * 0.92, __psMin(t.hv)), xHi = __psMax(t.hv) * 1.03;
+    const yLo = 0, yHi = __psMax(t.tauc) * 1.08;
     const px = v => pad.l + ((v - xLo) / Math.max(1e-9, xHi - xLo)) * pw;
     const py = v => pad.t + ph * (1 - (v - yLo) / Math.max(1e-9, yHi - yLo));
-    let out = '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="#334155"/>';
+    let out = '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="'+p.frame+'"/>';
     const curve = t.hv.map((h, i) => px(h).toFixed(1)+','+py(t.tauc[i]).toFixed(1)).join(' ');
-    out += '<polyline fill="none" stroke="#1e3a8a" stroke-width="1.8" points="'+curve+'"/>';
+    out += '<polyline fill="none" stroke="'+p.pri+'" stroke-width="1.8" points="'+curve+'"/>';
     const xEnd = Math.min(xHi, t.winHi * 1.06);
-    out += '<line x1="'+px(t.eg).toFixed(1)+'" y1="'+py(0).toFixed(1)+'" x2="'+px(xEnd).toFixed(1)+'" y2="'+py(t.intercept + t.slope * xEnd).toFixed(1)+'" stroke="#dc2626" stroke-width="2" stroke-dasharray="5,3"/>';
-    out += '<circle cx="'+px(t.eg).toFixed(1)+'" cy="'+py(0).toFixed(1)+'" r="4.5" fill="#dc2626"/>';
-    out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="9.5" text-anchor="middle" fill="#334155">Tauc Plot (Bandgap Eg = '+fmt(t.eg,3)+' eV, R2 = '+t.r2.toFixed(4)+')</text>';
+    out += '<line x1="'+px(t.eg).toFixed(1)+'" y1="'+py(0).toFixed(1)+'" x2="'+px(xEnd).toFixed(1)+'" y2="'+py(t.intercept + t.slope * xEnd).toFixed(1)+'" stroke="'+p.fit+'" stroke-width="2" stroke-dasharray="5,3"/>';
+    out += '<circle cx="'+px(t.eg).toFixed(1)+'" cy="'+py(0).toFixed(1)+'" r="4.5" fill="'+p.fit+'"/>';
+    out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="9.5" text-anchor="middle" fill="'+p.ink+'">Tauc Plot (Bandgap Eg = '+fmt(t.eg,3)+' eV, R2 = '+t.r2.toFixed(4)+')</text>';
     return svgWrap(W, H, out);
   }
 
   function renderXrdSvg(xrd){
-    const W = 450, H = 250, pad = { l: 50, r: 16, t: 18, b: 36 };
+    const p = dfPal(), W = 450, H = 250, pad = { l: 50, r: 16, t: 18, b: 36 };
     const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
-    let out = '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="#334155"/>';
+    let out = '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="'+p.frame+'"/>';
     if(xrd.wh && xrd.rows.length >= 2){
       const xs = xrd.rows.map(r => r.xWh), ys = xrd.rows.map(r => r.yWh);
-      const xLo = 0, xHi = Math.max(...xs) * 1.12, yLo = Math.min(0, xrd.wh.intercept, ...ys) * 0.9, yHi = Math.max(...ys) * 1.15;
+      const xLo = 0, xHi = __psMax(xs) * 1.12, yLo = Math.min(0, xrd.wh.intercept, __psMin(ys)) * 0.9, yHi = __psMax(ys) * 1.15;
       const px = v => pad.l + ((v - xLo) / Math.max(1e-9, xHi - xLo)) * pw;
       const py = v => pad.t + ph * (1 - (v - yLo) / Math.max(1e-9, yHi - yLo));
-      out += '<line x1="'+px(0).toFixed(1)+'" y1="'+py(xrd.wh.intercept).toFixed(1)+'" x2="'+px(xHi).toFixed(1)+'" y2="'+py(xrd.wh.intercept + xrd.wh.microstrain * xHi).toFixed(1)+'" stroke="#7c3aed" stroke-width="2"/>';
-      xrd.rows.forEach(r => out += '<circle cx="'+px(r.xWh).toFixed(1)+'" cy="'+py(r.yWh).toFixed(1)+'" r="4" fill="#1e3a8a"/>');
-      out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="9.5" text-anchor="middle" fill="#334155">Williamson-Hall (D_WH='+fmt(xrd.wh.dWhNm,1)+' nm, strain='+fmt(xrd.wh.microstrain,4)+')</text>';
+      out += '<line x1="'+px(0).toFixed(1)+'" y1="'+py(xrd.wh.intercept).toFixed(1)+'" x2="'+px(xHi).toFixed(1)+'" y2="'+py(xrd.wh.intercept + xrd.wh.microstrain * xHi).toFixed(1)+'" stroke="'+p.violet+'" stroke-width="2"/>';
+      xrd.rows.forEach(r => out += '<circle cx="'+px(r.xWh).toFixed(1)+'" cy="'+py(r.yWh).toFixed(1)+'" r="4" fill="'+p.pri+'"/>');
+      out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="9.5" text-anchor="middle" fill="'+p.ink+'">Williamson-Hall (D_WH='+fmt(xrd.wh.dWhNm,1)+' nm, strain='+fmt(xrd.wh.microstrain,4)+')</text>';
     } else {
-      const xLo = Math.min(...xrd.rows.map(r => r.twoTheta)) - 5, xHi = Math.max(...xrd.rows.map(r => r.twoTheta)) + 5;
-      const yHi = Math.max(...xrd.rows.map(r => r.scherrerNm)) * 1.2;
+      const xLo = __psMin(xrd.rows.map(r => r.twoTheta)) - 5, xHi = __psMax(xrd.rows.map(r => r.twoTheta)) + 5;
+      const yHi = __psMax(xrd.rows.map(r => r.scherrerNm)) * 1.2;
       const px = v => pad.l + ((v - xLo) / Math.max(1e-9, xHi - xLo)) * pw;
       const py = v => pad.t + ph * (1 - v / Math.max(1e-9, yHi));
-      xrd.rows.forEach(r => out += '<rect x="'+(px(r.twoTheta)-8).toFixed(1)+'" y="'+py(r.scherrerNm).toFixed(1)+'" width="16" height="'+(pad.t+ph-py(r.scherrerNm)).toFixed(1)+'" fill="#1d4ed8"/>');
-      out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="9.5" text-anchor="middle" fill="#334155">Scherrer Grain Size = '+fmt(xrd.meanScherrerNm,2)+' nm</text>';
+      xrd.rows.forEach(r => out += '<rect x="'+(px(r.twoTheta)-8).toFixed(1)+'" y="'+py(r.scherrerNm).toFixed(1)+'" width="16" height="'+(pad.t+ph-py(r.scherrerNm)).toFixed(1)+'" fill="'+p.pri+'"/>');
+      out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="9.5" text-anchor="middle" fill="'+p.ink+'">Scherrer Grain Size = '+fmt(xrd.meanScherrerNm,2)+' nm</text>';
     }
     return svgWrap(W, H, out);
   }
 
   function renderBioSvg(bio){
-    const W = 450, H = 250, pad = { l: 48, r: 16, t: 18, b: 36 };
+    const p = dfPal(), W = 450, H = 250, pad = { l: 48, r: 16, t: 18, b: 36 };
     const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
     const xPlot = bio.model === '4pl' ? bio.logX : bio.xs;
-    const xLo = Math.min(...xPlot), xHi = Math.max(...xPlot);
-    const yLo = Math.min(...bio.ys), yHi = Math.max(...bio.ys);
+    const xLo = __psMin(xPlot), xHi = __psMax(xPlot);
+    const yLo = __psMin(bio.ys), yHi = __psMax(bio.ys);
     const ySpan = Math.max(1e-9, yHi - yLo), y0 = yLo - 0.1 * ySpan, y1 = yHi + 0.1 * ySpan;
     const px = v => pad.l + ((v - xLo) / Math.max(1e-9, xHi - xLo)) * pw;
     const py = v => pad.t + ph * (1 - (v - y0) / (y1 - y0));
-    let out = '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="#334155"/>';
+    let out = '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="'+p.frame+'"/>';
     const curvePts = [];
     for(let i = 0; i <= 80; i++){
       const xv = xLo + (i / 80) * (xHi - xLo);
       const yPred = bio.model === '4pl' ? bio.predict(bio.isLogX ? xv : Math.pow(10, xv)) : bio.predict(xv);
       curvePts.push(px(xv).toFixed(1)+','+py(yPred).toFixed(1));
     }
-    out += '<polyline fill="none" stroke="#dc2626" stroke-width="2" points="'+curvePts.join(' ')+'"/>';
-    xPlot.forEach((xv, i) => out += '<circle cx="'+px(xv).toFixed(1)+'" cy="'+py(bio.ys[i]).toFixed(1)+'" r="3.6" fill="#1e3a8a"/>');
+    out += '<polyline fill="none" stroke="'+p.fit+'" stroke-width="2" points="'+curvePts.join(' ')+'"/>';
+    xPlot.forEach((xv, i) => out += '<circle cx="'+px(xv).toFixed(1)+'" cy="'+py(bio.ys[i]).toFixed(1)+'" r="3.6" fill="'+p.pri+'"/>');
     if(bio.model === '4pl'){
-      out += '<line x1="'+px(bio.logEC50).toFixed(1)+'" y1="'+pad.t+'" x2="'+px(bio.logEC50).toFixed(1)+'" y2="'+(pad.t+ph)+'" stroke="#059669" stroke-dasharray="4,3"/>';
-      out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="9.5" text-anchor="middle" fill="#334155">4PL Dose-Response (EC50='+fmt(bio.ec50,4)+', Hill='+fmt(bio.hillSlope,2)+', R2='+bio.r2.toFixed(4)+')</text>';
+      out += '<line x1="'+px(bio.logEC50).toFixed(1)+'" y1="'+pad.t+'" x2="'+px(bio.logEC50).toFixed(1)+'" y2="'+(pad.t+ph)+'" stroke="'+p.sec+'" stroke-dasharray="4,3"/>';
+      out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="9.5" text-anchor="middle" fill="'+p.ink+'">4PL Dose-Response (EC50='+fmt(bio.ec50,4)+', Hill='+fmt(bio.hillSlope,2)+', R2='+bio.r2.toFixed(4)+')</text>';
     } else if(bio.model === 'mm'){
-      out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="9.5" text-anchor="middle" fill="#334155">Michaelis-Menten (Vmax='+fmt(bio.vmax,3)+', Km='+fmt(bio.km,3)+', R2='+bio.r2.toFixed(4)+')</text>';
+      out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="9.5" text-anchor="middle" fill="'+p.ink+'">Michaelis-Menten (Vmax='+fmt(bio.vmax,3)+', Km='+fmt(bio.km,3)+', R2='+bio.r2.toFixed(4)+')</text>';
     } else {
-      out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="9.5" text-anchor="middle" fill="#334155">Hill Kinetics (Vmax='+fmt(bio.vmax,3)+', K0.5='+fmt(bio.k05,3)+', n='+fmt(bio.hillN,2)+')</text>';
+      out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="9.5" text-anchor="middle" fill="'+p.ink+'">Hill Kinetics (Vmax='+fmt(bio.vmax,3)+', K0.5='+fmt(bio.k05,3)+', n='+fmt(bio.hillN,2)+')</text>';
     }
     return svgWrap(W, H, out);
   }

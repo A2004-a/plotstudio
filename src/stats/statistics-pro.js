@@ -705,21 +705,21 @@
         if(ctx){
           const W = cv.width, H = cv.height, pad = 32, K = res.groups.length;
           ctx.clearRect(0, 0, W, H);
-          const mn = Math.min(0, ...res.groups.map(g => g.m - g.se));
-          const mx = Math.max(...res.groups.map(g => g.m + g.se)) * 1.15 || 1;
+          const mn = Math.min(0, __psMin(res.groups.map(g => g.m - g.se)));
+          const mx = __psMax(res.groups.map(g => g.m + g.se)) * 1.15 || 1;
           const rng = (mx - mn) || 1;
           const py = y => H - pad - ((y - mn) / rng) * (H - 2*pad);
           const slot = (W - 2*pad) / K, bw = slot * 0.56;
-          ctx.strokeStyle = '#cbd5e1'; ctx.strokeRect(pad, pad, W - 2*pad, H - 2*pad);
+          ctx.strokeStyle = (document.documentElement.dataset.theme === 'dark' ? '#334155' : '#cbd5e1'); ctx.strokeRect(pad, pad, W - 2*pad, H - 2*pad);
           res.groups.forEach((g, i) => {
             const cx = pad + slot * (i + 0.5), y0 = py(0), ym = py(g.m);
             ctx.fillStyle = 'rgba(40, 108, 168, 0.55)';
             ctx.fillRect(cx - bw*0.5, Math.min(y0, ym), bw, Math.abs(ym - y0));
-            ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 1.6;
+            ctx.strokeStyle = (document.documentElement.dataset.theme === 'dark' ? '#e2e8f0' : '#0f172a'); ctx.lineWidth = 1.6;
             const yLo = py(g.m - g.se), yHi = py(g.m + g.se);
             ctx.beginPath(); ctx.moveTo(cx, yLo); ctx.lineTo(cx, yHi);
             ctx.moveTo(cx-5, yLo); ctx.lineTo(cx+5, yLo); ctx.moveTo(cx-5, yHi); ctx.lineTo(cx+5, yHi); ctx.stroke();
-            ctx.fillStyle = '#0f172a'; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center';
+            ctx.fillStyle = (document.documentElement.dataset.theme === 'dark' ? '#e2e8f0' : '#0f172a'); ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center';
             ctx.fillText(g.letter, cx, yHi - 4);
             ctx.font = '10px sans-serif';
             ctx.fillText(g.name.slice(0, 10), cx, H - 10);
@@ -748,12 +748,12 @@
         if(ctx && r.qq.length){
           const W = cv.width, H = cv.height, pad = 28;
           ctx.clearRect(0, 0, W, H);
-          const mn = Math.min(...r.qq.map(q=>q.x), ...r.qq.map(q=>q.y));
-          const mx = Math.max(...r.qq.map(q=>q.x), ...r.qq.map(q=>q.y)) || 1;
+          const mn = Math.min(__psMin(r.qq.map(q=>q.x)), __psMin(r.qq.map(q=>q.y)));
+          const mx = Math.max(__psMax(r.qq.map(q=>q.x)), __psMax(r.qq.map(q=>q.y))) || 1;
           const rng = (mx - mn) || 1;
           const px = v => pad + ((v - mn)/rng)*(W - 2*pad);
           const py = v => H - pad - ((v - mn)/rng)*(H - 2*pad);
-          ctx.strokeStyle = '#cbd5e1'; ctx.strokeRect(pad, pad, W - 2*pad, H - 2*pad);
+          ctx.strokeStyle = (document.documentElement.dataset.theme === 'dark' ? '#334155' : '#cbd5e1'); ctx.strokeRect(pad, pad, W - 2*pad, H - 2*pad);
           ctx.strokeStyle = '#dc2626'; ctx.setLineDash([5,3]);
           ctx.beginPath(); ctx.moveTo(px(mn), py(mn)); ctx.lineTo(px(mx), py(mx)); ctx.stroke();
           ctx.setLineDash([]);
@@ -793,7 +793,7 @@
           const rx = (nMax - nMin) || 1;
           const px = n => pad + ((n - nMin) / rx) * (W - 2*pad);
           const py = p => H - pad - p * (H - 2*pad);
-          ctx.strokeStyle = '#cbd5e1'; ctx.strokeRect(pad, pad, W - 2*pad, H - 2*pad);
+          ctx.strokeStyle = (document.documentElement.dataset.theme === 'dark' ? '#334155' : '#cbd5e1'); ctx.strokeRect(pad, pad, W - 2*pad, H - 2*pad);
           // 0.80 reference line
           ctx.strokeStyle = '#16a34a'; ctx.setLineDash([4,3]);
           ctx.beginPath(); ctx.moveTo(pad, py(res.targetPower)); ctx.lineTo(W-pad, py(res.targetPower)); ctx.stroke();

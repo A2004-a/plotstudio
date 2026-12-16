@@ -60,7 +60,7 @@
     const note=R.cps.length?R.cps.length+' changepoint(s) at index '+R.cps.map(c=>c+1).join(', ')+'. Segment means: '+R.segs.map(s=>P.f(s.mean,3)).join(' → ')+'. Noise σ ≈ '+P.f(R.sigma,3)+'.':'No changepoint found at this sensitivity — try High.';
     setStatus('Changepoints: '+(R.cps.length?R.cps.map(c=>c+1).join(', '):'none')+'.');
     setTimeout(()=>P.chart('Changepoints — '+nm,note,{type:'line',data:{labels:y.map((_,i)=>i+1),datasets:[{label:'data',data:y,borderColor:'#9db4d6',pointRadius:1.5,borderWidth:1},{label:'segment mean',data:sm,borderColor:'#d62828',pointRadius:0,borderWidth:2.5,stepped:true},
-      {label:'CUSUM (scaled)',data:cs.map(v=>v/(Math.max(...cs.map(Math.abs))||1)*(__psMax(y)-__psMin(y))/2+m),borderColor:'#2a9d8f',borderDash:[5,4],pointRadius:0,borderWidth:1}]},options:{scales:{x:{title:{display:true,text:'Index'},ticks:{maxTicksLimit:10}}}}}),40)})}
+      {label:'CUSUM (scaled)',data:cs.map(v=>v/(typeof __psMax==='function'?__psMax(cs.map(Math.abs)):Math.max.apply(null,cs.map(Math.abs))||1)*(__psMax(y)-__psMin(y))/2+m),borderColor:'#2a9d8f',borderDash:[5,4],pointRadius:0,borderWidth:1}]},options:{scales:{x:{title:{display:true,text:'Index'},ticks:{maxTicksLimit:10}}}}}),40)})}
  P.addAfter('aOutliers','aChgPt','⌇ Changepoint Detection…',dialog);
  const b=document.getElementById('aChgPt');if(b)b.insertAdjacentHTML('beforeend',' <span class="tag">new</span>');
  P.cp191=dialog;

@@ -626,21 +626,28 @@
   }
 
   /* ---- SVG Visualizers ---- */
+  function bsPal(){
+    const dk = typeof document !== 'undefined' && (document.documentElement.getAttribute('data-theme') === 'dark' || document.body.getAttribute('data-theme') === 'dark');
+    return dk
+      ? { bg: '#181e27', ink: '#e2e8f0', frame: '#475569', grid: '#334155', diag: '#94a3b8', dotFill: '#0f172a', cellBorder: '#334155', pri: '#a78bfa', mA: '#f472b6', mB: '#60a5fa' }
+      : { bg: '#ffffff', ink: '#334155', frame: '#334155', grid: '#cbd5e1', diag: '#94a3b8', dotFill: '#ffffff', cellBorder: '#ffffff', pri: '#7c3aed', mA: '#be185d', mB: '#2563eb' };
+  }
   function svgWrap(w, h, inner){
-    return '<svg viewBox="0 0 '+w+' '+h+'" xmlns="http://www.w3.org/2000/svg"><rect x="0" y="0" width="'+w+'" height="'+h+'" fill="#fff"/>'+inner+'</svg>';
+    const p = bsPal();
+    return '<svg viewBox="0 0 '+w+' '+h+'" xmlns="http://www.w3.org/2000/svg"><rect x="0" y="0" width="'+w+'" height="'+h+'" fill="'+p.bg+'"/>'+inner+'</svg>';
   }
 
   function renderInteractionSvg(res){
-    const W = 450, H = 250, pad = { l: 48, r: 18, t: 22, b: 36 };
+    const p = bsPal(), W = 450, H = 250, pad = { l: 48, r: 18, t: 22, b: 36 };
     const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
     const ys = res.cells.flatMap(c => [c.mean - c.sem, c.mean + c.sem]);
-    const yMin = Math.min(...ys), yMax = Math.max(...ys), yr = Math.max(1e-9, yMax - yMin);
+    const yMin = __psMin(ys), yMax = __psMax(ys), yr = Math.max(1e-9, yMax - yMin);
     const lo = yMin - 0.12 * yr, hi = yMax + 0.14 * yr;
     const px = ia => pad.l + ((ia + 0.5) / res.a) * pw;
     const py = v => pad.t + ph * (1 - (v - lo) / (hi - lo));
-    let out = '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="#334155"/>';
+    let out = '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="'+p.frame+'"/>';
     res.levA.forEach((la, ia) => {
-      out += '<text x="'+px(ia).toFixed(1)+'" y="'+(pad.t+ph+14)+'" font-size="9.5" text-anchor="middle" fill="#334155">'+esc(la.slice(0,10))+'</text>';
+      out += '<text x="'+px(ia).toFixed(1)+'" y="'+(pad.t+ph+14)+'" font-size="9.5" text-anchor="middle" fill="'+p.ink+'">'+esc(la.slice(0,10))+'</text>';
     });
     res.levB.forEach((lb, ib) => {
       const col = PAL[ib % PAL.length];
@@ -656,41 +663,41 @@
       if(pts) out += '<polyline fill="none" stroke="'+col+'" stroke-width="2" points="'+pts+'"/>';
       out += '<text x="'+(pad.l+8+ib*85)+'" y="'+(pad.t+11)+'" font-size="9.5" font-weight="600" fill="'+col+'">'+esc(lb.slice(0,10))+'</text>';
     });
-    out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-6)+'" font-size="9.5" text-anchor="middle" fill="#334155">Interaction Plot (Factor A × Factor B, Mean ± SEM)</text>';
+    out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-6)+'" font-size="9.5" text-anchor="middle" fill="'+p.ink+'">Interaction Plot (Factor A × Factor B, Mean ± SEM)</text>';
     return svgWrap(W, H, out);
   }
 
   function renderRmSvg(res){
-    const W = 450, H = 250, pad = { l: 48, r: 18, t: 20, b: 34 };
+    const p = bsPal(), W = 450, H = 250, pad = { l: 48, r: 18, t: 20, b: 34 };
     const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
     const flat = res.rowsMat.flat();
-    const yMin = Math.min(...flat), yMax = Math.max(...flat), sp = Math.max(1e-9, yMax - yMin);
+    const yMin = __psMin(flat), yMax = __psMax(flat), sp = Math.max(1e-9, yMax - yMin);
     const px = j => pad.l + ((j + 0.5) / res.k) * pw;
     const py = v => pad.t + ph * (1 - (v - (yMin - 0.1 * sp)) / (1.2 * sp));
-    let out = '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="#334155"/>';
+    let out = '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="'+p.frame+'"/>';
     res.rowsMat.forEach(r => {
       const pts = r.map((v, j) => px(j).toFixed(1) + ',' + py(v).toFixed(1)).join(' ');
-      out += '<polyline fill="none" stroke="#cbd5e1" stroke-width="1" points="'+pts+'"/>';
+      out += '<polyline fill="none" stroke="'+p.grid+'" stroke-width="1" points="'+pts+'"/>';
     });
     const mPts = res.condStats.map((c, j) => px(j).toFixed(1) + ',' + py(c.mean).toFixed(1)).join(' ');
-    out += '<polyline fill="none" stroke="#7c3aed" stroke-width="2.5" points="'+mPts+'"/>';
+    out += '<polyline fill="none" stroke="'+p.pri+'" stroke-width="2.5" points="'+mPts+'"/>';
     res.condStats.forEach((c, j) => {
       const x = px(j), y = py(c.mean);
-      out += '<line x1="'+x.toFixed(1)+'" y1="'+py(c.mean+c.sem).toFixed(1)+'" x2="'+x.toFixed(1)+'" y2="'+py(c.mean-c.sem).toFixed(1)+'" stroke="#7c3aed" stroke-width="1.5"/>';
-      out += '<circle cx="'+x.toFixed(1)+'" cy="'+y.toFixed(1)+'" r="4" fill="#7c3aed"/>';
-      out += '<text x="'+x.toFixed(1)+'" y="'+(pad.t+ph+13)+'" font-size="9.5" text-anchor="middle" fill="#334155">'+esc(c.name.slice(0,10))+'</text>';
+      out += '<line x1="'+x.toFixed(1)+'" y1="'+py(c.mean+c.sem).toFixed(1)+'" x2="'+x.toFixed(1)+'" y2="'+py(c.mean-c.sem).toFixed(1)+'" stroke="'+p.pri+'" stroke-width="1.5"/>';
+      out += '<circle cx="'+x.toFixed(1)+'" cy="'+y.toFixed(1)+'" r="4" fill="'+p.pri+'"/>';
+      out += '<text x="'+x.toFixed(1)+'" y="'+(pad.t+ph+13)+'" font-size="9.5" text-anchor="middle" fill="'+p.ink+'">'+esc(c.name.slice(0,10))+'</text>';
     });
     return svgWrap(W, H, out);
   }
 
   function renderKmSvg(km){
-    const W = 450, H = 250, pad = { l: 44, r: 16, t: 18, b: 36 };
+    const p = bsPal(), W = 450, H = 250, pad = { l: 44, r: 16, t: 18, b: 36 };
     const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
     const maxT = Math.max(1e-6, km.maxTime);
     const px = t => pad.l + (t / maxT) * pw;
     const py = s => pad.t + ph * (1 - s);
-    let out = '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="#334155"/>';
-    out += '<line x1="'+pad.l+'" y1="'+py(0.5).toFixed(1)+'" x2="'+(pad.l+pw)+'" y2="'+py(0.5).toFixed(1)+'" stroke="#cbd5e1" stroke-dasharray="4,3"/>';
+    let out = '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="'+p.frame+'"/>';
+    out += '<line x1="'+pad.l+'" y1="'+py(0.5).toFixed(1)+'" x2="'+(pad.l+pw)+'" y2="'+py(0.5).toFixed(1)+'" stroke="'+p.grid+'" stroke-dasharray="4,3"/>';
     km.curves.forEach(c => {
       const col = PAL[c.gi % PAL.length];
       let d = 'M' + px(0).toFixed(1) + ',' + py(1).toFixed(1);
@@ -709,36 +716,36 @@
       });
       out += '<text x="'+(pad.l+8+c.gi*92)+'" y="'+(pad.t+11)+'" font-size="9.5" font-weight="600" fill="'+col+'">'+esc(c.group.slice(0,11))+' (n='+c.n+')</text>';
     });
-    out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="9.5" text-anchor="middle" fill="#334155">Time'+(Number.isFinite(km.logRankP)?' (Log-Rank p = '+fmtP(km.logRankP)+')':'')+'</text>';
-    out += '<text x="13" y="'+(pad.t+ph/2)+'" font-size="9.5" text-anchor="middle" fill="#334155" transform="rotate(-90 13 '+(pad.t+ph/2)+')">Survival S(t)</text>';
+    out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="9.5" text-anchor="middle" fill="'+p.ink+'">Time'+(Number.isFinite(km.logRankP)?' (Log-Rank p = '+fmtP(km.logRankP)+')':'')+'</text>';
+    out += '<text x="13" y="'+(pad.t+ph/2)+'" font-size="9.5" text-anchor="middle" fill="'+p.ink+'" transform="rotate(-90 13 '+(pad.t+ph/2)+')">Survival S(t)</text>';
     return svgWrap(W, H, out);
   }
 
   function renderRocSvg(rocA, rocB){
-    const W = 450, H = 250, pad = { l: 44, r: 16, t: 18, b: 36 };
+    const p = bsPal(), W = 450, H = 250, pad = { l: 44, r: 16, t: 18, b: 36 };
     const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
     const px = v => pad.l + v * pw, py = v => pad.t + ph * (1 - v);
-    let out = '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="#334155"/>';
-    out += '<line x1="'+pad.l+'" y1="'+(pad.t+ph)+'" x2="'+(pad.l+pw)+'" y2="'+pad.t+'" stroke="#94a3b8" stroke-dasharray="4,3"/>';
+    let out = '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="'+p.frame+'"/>';
+    out += '<line x1="'+pad.l+'" y1="'+(pad.t+ph)+'" x2="'+(pad.l+pw)+'" y2="'+pad.t+'" stroke="'+p.diag+'" stroke-dasharray="4,3"/>';
     const drawCurve = (r, col, lbl, yOff) => {
       const pts = r.points.map(pt => px(pt.fpr).toFixed(1) + ',' + py(pt.tpr).toFixed(1)).join(' ');
       out += '<polyline fill="none" stroke="'+col+'" stroke-width="2.2" points="'+pts+'"/>';
       if(r.optimal){
-        out += '<circle cx="'+px(r.optimal.fpr).toFixed(1)+'" cy="'+py(r.optimal.sens).toFixed(1)+'" r="4.5" fill="#fff" stroke="'+col+'" stroke-width="2"/>';
+        out += '<circle cx="'+px(r.optimal.fpr).toFixed(1)+'" cy="'+py(r.optimal.sens).toFixed(1)+'" r="4.5" fill="'+p.dotFill+'" stroke="'+col+'" stroke-width="2"/>';
       }
       out += '<text x="'+(pad.l+pw-6)+'" y="'+(pad.t+ph-8-yOff)+'" font-size="9.5" font-weight="600" text-anchor="end" fill="'+col+'">'+esc(lbl)+' AUC = '+r.auc.toFixed(3)+' ['+r.ciLo.toFixed(3)+', '+r.ciHi.toFixed(3)+']</text>';
     };
-    drawCurve(rocA, '#be185d', rocB ? 'Model A' : 'Classifier', rocB ? 13 : 0);
-    if(rocB) drawCurve(rocB, '#2563eb', 'Model B', 0);
-    out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="9.5" text-anchor="middle" fill="#334155">1 - Specificity (FPR)</text>';
-    out += '<text x="13" y="'+(pad.t+ph/2)+'" font-size="9.5" text-anchor="middle" fill="#334155" transform="rotate(-90 13 '+(pad.t+ph/2)+')">Sensitivity (TPR)</text>';
+    drawCurve(rocA, p.mA, rocB ? 'Model A' : 'Classifier', rocB ? 13 : 0);
+    if(rocB) drawCurve(rocB, p.mB, 'Model B', 0);
+    out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="9.5" text-anchor="middle" fill="'+p.ink+'">1 - Specificity (FPR)</text>';
+    out += '<text x="13" y="'+(pad.t+ph/2)+'" font-size="9.5" text-anchor="middle" fill="'+p.ink+'" transform="rotate(-90 13 '+(pad.t+ph/2)+')">Sensitivity (TPR)</text>';
     return svgWrap(W, H, out);
   }
 
   function renderMosaicSvg(res){
-    const W = 450, H = 250, pad = { l: 50, r: 16, t: 22, b: 36 };
+    const p = bsPal(), W = 450, H = 250, pad = { l: 50, r: 16, t: 22, b: 36 };
     const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
-    let out = '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="#334155"/>';
+    let out = '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="'+p.frame+'"/>';
     let curX = pad.l;
     res.matrix.forEach((row, i) => {
       const rw = (res.rowSum[i] / res.total) * pw;
@@ -746,12 +753,12 @@
       row.forEach((cnt, j) => {
         const ch = res.rowSum[i] > 0 ? (cnt / res.rowSum[i]) * ph : 0;
         if(rw > 0 && ch > 0){
-          out += '<rect x="'+curX.toFixed(1)+'" y="'+curY.toFixed(1)+'" width="'+Math.max(1, rw - 1).toFixed(1)+'" height="'+Math.max(1, ch - 0.8).toFixed(1)+'" fill="'+PAL[j % PAL.length]+'" opacity="0.82" stroke="#fff"/>';
+          out += '<rect x="'+curX.toFixed(1)+'" y="'+curY.toFixed(1)+'" width="'+Math.max(1, rw - 1).toFixed(1)+'" height="'+Math.max(1, ch - 0.8).toFixed(1)+'" fill="'+PAL[j % PAL.length]+'" opacity="0.82" stroke="'+p.cellBorder+'"/>';
           if(rw > 26 && ch > 16) out += '<text x="'+(curX+rw/2).toFixed(1)+'" y="'+(curY+ch/2+3).toFixed(1)+'" font-size="9.5" font-weight="600" text-anchor="middle" fill="#fff">'+cnt+'</text>';
         }
         curY += ch;
       });
-      out += '<text x="'+(curX+rw/2).toFixed(1)+'" y="'+(pad.t+ph+14)+'" font-size="9.5" text-anchor="middle" fill="#334155">'+esc(res.rowLabels[i].slice(0,9))+'</text>';
+      out += '<text x="'+(curX+rw/2).toFixed(1)+'" y="'+(pad.t+ph+14)+'" font-size="9.5" text-anchor="middle" fill="'+p.ink+'">'+esc(res.rowLabels[i].slice(0,9))+'</text>';
       curX += rw;
     });
     res.colLabels.forEach((cl, j) => {

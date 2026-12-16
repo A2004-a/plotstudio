@@ -187,8 +187,8 @@
   function revRows(){ if(numRows<2) return setStatus('Need at least 2 rows.');
     snapshotState(); const idx=[...Array(numRows).keys()].reverse(); reorder(idx); rowsChanged('Reversed row order.'); }
   function cumCol(){ const ci=cc(); if(ci<0) return setStatus('Select a column first.');
-    const c=columns[ci]; if(!c.values.some(v=>!isNaN(parseFloat(v)))) return setStatus('Column '+c.name+' has no numbers.');
-    snapshotState(); let t=0; const vals=c.values.map(v=>{ const n=parseFloat(v); if(isNaN(n)) return ''; t+=n; return +t.toPrecision(10); });
+    const c=columns[ci], ex=window._excludedRowIndices; if(!c.values.some((v,ri)=>!(ex&&ex.has(ri))&&!isNaN(parseFloat(v)))) return setStatus('Column '+c.name+' has no unmasked numbers.');
+    snapshotState(); let t=0; const vals=c.values.map((v,ri)=>{ if(ex&&ex.has(ri)) return ''; const n=parseFloat(v); if(isNaN(n)) return ''; t+=n; return +t.toPrecision(10); });
     const idx=columns.length, name=colLetter(idx%26)+(idx>=26?Math.floor(idx/26):'');
     columns.push({name,longName:'CumSum('+c.name+')',type:'Y',values:vals});
     rowsChanged('Added column '+name+' = cumulative sum of '+c.name+'.'); }
@@ -221,20 +221,22 @@
 
   /* ---- round 3: stats reports, data cleanup, column tools, find & replace ---- */
   const f4=v=>(v===undefined||v===null||isNaN(v))?'—':String(+Number(v).toPrecision(5));
-  const nv=c=>c.values.map(v=>parseFloat(v));
+  const nv=c=>{ const ex=window._excludedRowIndices; return (c&&c.values||[]).map((v,ri)=>(ex&&ex.has(ri))?NaN:parseFloat(v)); };
   const goodNums=c=>nv(c).filter(v=>!isNaN(v));
   const reportLog=[]; let replaying=false;
   const report=(title,head,rows,note)=>{
     if(!replaying){ reportLog.unshift({title,head,rows,note}); if(reportLog.length>20) reportLog.pop(); }
+    const tblHtml='<table class="ps-rep-tbl"><thead><tr>'+head.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+
+      rows.map(r=>'<tr>'+r.map(x=>'<td style="text-align:right">'+x+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
     showPrompt(title,
-      '<div style="overflow:auto;max-height:55vh"><table style="border-collapse:collapse;font:12px Arial"><tr>'+head.map(h=>'<th style="border:1px solid var(--border,#aaa);padding:3px 7px;background:var(--panel-2,#eee);color:var(--ink,#111)">'+h+'</th>').join('')+'</tr>'+
-      rows.map(r=>'<tr>'+r.map(x=>'<td style="border:1px solid #ccc;padding:3px 7px;text-align:right">'+x+'</td>').join('')+'</tr>').join('')+'</table></div>'+(note?'<div class="small" style="margin-top:6px">'+note+'</div>':'')+
-      '<div style="margin-top:8px"><button type="button" class="btn" id="pRepCopy">Copy table</button> <button type="button" class="btn" id="pRepCsv">Download CSV</button></div>',()=>{});
+      '<div style="overflow:auto;max-height:55vh">'+tblHtml+'</div>'+(note?'<div class="small" style="margin-top:6px">'+note+'</div>':'')+
+      '<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="btn" id="pRepCopy">Copy table</button> <button type="button" class="btn" id="pRepCsv">Download CSV</button> <button type="button" class="btn" id="pRepSheet">📄 Report Sheet</button></div>',()=>{});
     const plain=x=>String(x).replace(/<[^>]*>/g,'').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>');
     const csv=()=>[head].concat(rows).map(r=>r.map(x=>{ const t=plain(x); return /[",\n]/.test(t)?'"'+t.replace(/"/g,'""')+'"':t; }).join(',')).join('\n');
-    setTimeout(()=>{ const c=document.getElementById('pRepCopy'), d=document.getElementById('pRepCsv'); if(!c||!d) return;
+    setTimeout(()=>{ const c=document.getElementById('pRepCopy'), d=document.getElementById('pRepCsv'), rs=document.getElementById('pRepSheet'); if(!c||!d) return;
       c.onclick=()=>copyText(csv(),'Copied "'+title+'" table to clipboard.');
-      d.onclick=()=>{ const url=URL.createObjectURL(new Blob([csv()],{type:'text/csv'})); triggerDownload(url,title.replace(/[^\w\-]+/g,'_').slice(0,60)+'.csv'); setTimeout(()=>URL.revokeObjectURL(url),4000); setStatus('Downloaded "'+title+'" as CSV.'); }; },30);
+      d.onclick=()=>{ const url=URL.createObjectURL(new Blob([csv()],{type:'text/csv'})); triggerDownload(url,title.replace(/[^\w\-]+/g,'_').slice(0,60)+'.csv'); setTimeout(()=>URL.revokeObjectURL(url),4000); setStatus('Downloaded "'+title+'" as CSV.'); };
+      if(rs) rs.onclick=()=>{ if(typeof window.psCreateReportSheet==='function'){ window.psCreateReportSheet({title, category:'STATISTICS', tables:[{title, headers:head, rows:rows.map(r=>r.map(plain))}], notes:note||''}); if(typeof switchView==='function') switchView('report'); } }; },30);
   };
   function descAll(){
     const rows=columns.map(c=>{ const a=goodNums(c); return a.length?[c.longName||c.name,a.length,f4(mean(a)),f4(stdev(a)),f4(__psMin([...a])),f4(median(a)),f4(__psMax([...a]))]:[c.longName||c.name,0,'—','—','—','—','—']; });
@@ -779,4 +781,178 @@
     if(q) q.placeholder=L[code][13];
     setStatus('Language: '+code+' — menu bar translated (commands inside menus stay in English).');
   };
+})();
+;
+/* ===== Responsive #oIcons ribbon overflow fold (#psOiMoreBtn / #psOiMorePop) ===== */
+(function(){
+  if(window.__psOiOverflowInit) return;
+  window.__psOiOverflowInit = true;
+  let moreBtn = null, pop = null, folded = [];
+
+  function closePop(){
+    if(pop) pop.style.display = 'none';
+    if(moreBtn){ moreBtn.classList.remove('on'); moreBtn.setAttribute('aria-expanded', 'false'); }
+  }
+
+  function renderPop(wrap){
+    if(!pop){
+      pop = document.createElement('div');
+      pop.id = 'psOiMorePop';
+      pop.setAttribute('role', 'menu');
+      pop.style.display = 'none';
+      document.body.appendChild(pop);
+    }
+    pop.innerHTML = '';
+    const list = folded.slice().reverse();
+    // Trim leading/trailing separators
+    while(list.length && list[0].classList.contains('oi-sep')) list.shift();
+    while(list.length && list[list.length - 1].classList.contains('oi-sep')) list.pop();
+    list.forEach((el, idx) => {
+      if(el.classList.contains('oi-sep')){
+        if(idx > 0 && !list[idx - 1].classList.contains('oi-sep')){
+          const hr = document.createElement('div');
+          hr.className = 'ps-oi-pop-sep';
+          pop.appendChild(hr);
+        }
+        return;
+      }
+      if(el.tagName === 'SELECT'){
+        const row = document.createElement('label');
+        row.className = 'ps-oi-pop-selrow';
+        const lbl = document.createElement('span');
+        lbl.textContent = el.title || el.getAttribute('aria-label') || 'Option';
+        const sel = document.createElement('select');
+        sel.className = 'oi-sel';
+        Array.from(el.options).forEach(opt => {
+          const o = document.createElement('option');
+          o.value = opt.value; o.textContent = opt.textContent;
+          if(opt.selected || opt.value === el.value) o.selected = true;
+          sel.appendChild(o);
+        });
+        sel.value = el.value;
+        sel.onchange = () => {
+          el.value = sel.value;
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+        };
+        row.appendChild(lbl);
+        row.appendChild(sel);
+        pop.appendChild(row);
+        return;
+      }
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'ps-oi-pop-btn' + (el.classList.contains('on') ? ' on' : '');
+      const svg = el.querySelector('svg');
+      if(svg){
+        const ic = svg.cloneNode(true);
+        ic.setAttribute('width', '14');
+        ic.setAttribute('height', '14');
+        btn.appendChild(ic);
+      }
+      const txt = document.createElement('span');
+      txt.textContent = el.title || el.getAttribute('aria-label') || el.textContent.trim() || 'Action';
+      btn.appendChild(txt);
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        closePop();
+        el.click();
+        requestAnimationFrame(() => relayout());
+      };
+      pop.appendChild(btn);
+    });
+    const r = moreBtn.getBoundingClientRect();
+    const vw = window.innerWidth || 1280, vh = window.innerHeight || 800;
+    pop.style.display = 'flex';
+    const pw = pop.offsetWidth || 220;
+    const left = Math.max(6, Math.min(r.right - pw, vw - pw - 6));
+    const top = Math.max(6, Math.min(r.bottom + 2, vh - Math.min(pop.offsetHeight || 260, vh * 0.65) - 6));
+    pop.style.left = left + 'px';
+    pop.style.top = top + 'px';
+    pop.style.maxHeight = Math.max(140, vh - top - 12) + 'px';
+    moreBtn.classList.add('on');
+    moreBtn.setAttribute('aria-expanded', 'true');
+  }
+
+  function relayout(){
+    const wrap = document.getElementById('oIcons');
+    if(!wrap || !wrap.isConnected) return;
+    const cw = wrap.clientWidth;
+    if(cw < 80) return;
+
+    if(!moreBtn || !moreBtn.parentElement){
+      moreBtn = document.createElement('button');
+      moreBtn.type = 'button';
+      moreBtn.id = 'psOiMoreBtn';
+      moreBtn.className = 'oi-b ps-oi-more-btn';
+      moreBtn.title = 'More quick buttons';
+      moreBtn.setAttribute('aria-label', 'More quick buttons');
+      moreBtn.setAttribute('aria-expanded', 'false');
+      moreBtn.textContent = '⋯';
+      moreBtn.onclick = (e) => {
+        e.stopPropagation();
+        if(pop && pop.style.display !== 'none'){ closePop(); return; }
+        renderPop(wrap);
+      };
+      wrap.appendChild(moreBtn);
+    }
+
+    closePop();
+    folded = [];
+    wrap.querySelectorAll('.ps-oi-ovf').forEach(el => el.classList.remove('ps-oi-ovf'));
+    moreBtn.style.display = 'none';
+
+    if(wrap.scrollWidth <= wrap.clientWidth + 1) return;
+
+    moreBtn.style.display = 'inline-flex';
+    const rows = Array.from(wrap.querySelectorAll('.oi-row'));
+    const items = [];
+    rows.forEach(row => {
+      Array.from(row.children).forEach(ch => { if(ch !== moreBtn) items.push(ch); });
+    });
+
+    for(let i = items.length - 1; i >= 0; i--){
+      if(wrap.scrollWidth <= wrap.clientWidth + 1) break;
+      const el = items[i];
+      el.classList.add('ps-oi-ovf');
+      folded.push(el);
+      const pr = el.parentElement;
+      if(pr && pr.classList.contains('oi-row')){
+        const hasVis = Array.from(pr.children).some(ch => !ch.classList.contains('ps-oi-ovf'));
+        if(!hasVis) pr.classList.add('ps-oi-ovf');
+      }
+    }
+    if(!folded.length){
+      moreBtn.style.display = 'none';
+    } else if(moreBtn.parentElement === wrap){
+      wrap.appendChild(moreBtn);
+    }
+  }
+
+  function setup(){
+    const wrap = document.getElementById('oIcons');
+    if(!wrap) return false;
+    relayout();
+    setTimeout(relayout, 80);
+    setTimeout(relayout, 350);
+    if(typeof ResizeObserver === 'function' && !wrap.__psOiRo){
+      const ro = new ResizeObserver(() => requestAnimationFrame(relayout));
+      ro.observe(wrap);
+      wrap.__psOiRo = ro;
+    }
+    return true;
+  }
+
+  document.addEventListener('click', (e) => {
+    if(pop && pop.style.display !== 'none' && !pop.contains(e.target) && e.target !== moreBtn){
+      closePop();
+    }
+  }, true);
+  document.addEventListener('keydown', (e) => { if(e.key === 'Escape') closePop(); });
+  window.addEventListener('resize', () => requestAnimationFrame(relayout));
+  window._psRelayoutOIcons = relayout;
+
+  if(!setup()){
+    document.addEventListener('DOMContentLoaded', setup);
+    window.addEventListener('load', setup);
+  }
 })();

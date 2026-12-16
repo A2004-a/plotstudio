@@ -8,7 +8,8 @@
   /* ---- 1. KUBELKA-MUNK, ATR-FTIR & TRANSMITTANCE/ABSORBANCE CONVERSIONS ---- */
   function kubelkaMunkPro(reflArr, opts){
     opts = opts || {};
-    const scale100 = opts.scale === 'pct' || (opts.scale !== 'frac' && Math.max(...reflArr.filter(Number.isFinite)) > 1.5);
+    const finR = reflArr.filter(Number.isFinite);
+    const scale100 = opts.scale === 'pct' || (opts.scale !== 'frac' && finR.length > 0 && __psMax(finR) > 1.5);
     return reflArr.map(r => {
       if(!Number.isFinite(r)) return NaN;
       const rf = Math.max(1e-5, Math.min(1.0, scale100 ? r / 100 : r));
@@ -22,7 +23,7 @@
   }
 
   function absorbTransConvert(vals, dir, opts){
-    opts = opts || {}; const fin = vals.filter(Number.isFinite); const scale100 = opts.scale === 'pct' || (opts.scale !== 'frac' && fin.length > 0 && Math.max(...fin) > 1.5);
+    opts = opts || {}; const fin = vals.filter(Number.isFinite); const scale100 = opts.scale === 'pct' || (opts.scale !== 'frac' && fin.length > 0 && __psMax(fin) > 1.5);
     // dir: 'T2A' (%T -> A) | 'A2T' (A -> %T)
     return vals.map(v => {
       if(!Number.isFinite(v)) return NaN;
@@ -37,39 +38,49 @@
     // spectraList: array of M spectra (each length N wavenumbers) under perturbation j = 0..M-1
     const M = spectraList.length;
     if(M < 3) throw new Error('2D-COS Noda spectroscopy requires at least 3 perturbation spectra columns.');
-    const N = Math.min(wn.length, ...spectraList.map(s => s.length));
+    const N = Math.min(wn.length, __psMin(spectraList.map(s => s.length)));
     if(N < 4) throw new Error('Spectra need at least 4 wavenumber channels.');
 
-    // Mean spectrum yBar(nu) and dynamic spectra yTilde[j][i]
-    const yBar = new Array(N).fill(0);
+    // Keep only channels where wn and all perturbation spectra are finite
+    const cleanIdx = [];
     for(let i = 0; i < N; i++){
-      for(let j = 0; j < M; j++) yBar[i] += spectraList[j][i];
+      if(Number.isFinite(wn[i]) && spectraList.every(sp => Number.isFinite(sp[i]))) cleanIdx.push(i);
+    }
+    const Nc = cleanIdx.length;
+    if(Nc < 4) throw new Error('Spectra need at least 4 finite wavenumber channels.');
+    const wnClean = cleanIdx.map(i => wn[i]);
+
+    // Mean spectrum yBar(nu) and dynamic spectra yTilde[j][i]
+    const yBar = new Array(Nc).fill(0);
+    for(let i = 0; i < Nc; i++){
+      const ci = cleanIdx[i];
+      for(let j = 0; j < M; j++) yBar[i] += spectraList[j][ci];
       yBar[i] /= M;
     }
     const yDyn = spectraList.map(sp => {
-      const row = new Array(N);
-      for(let i = 0; i < N; i++) row[i] = sp[i] - yBar[i];
+      const row = new Array(Nc);
+      for(let i = 0; i < Nc; i++) row[i] = sp[cleanIdx[i]] - yBar[i];
       return row;
     });
 
     // Hilbert-Noda orthogonal transform matrix N_jk * yDyn -> zHilb[j][i]
-    const zHilb = Array.from({ length: M }, () => new Array(N).fill(0));
+    const zHilb = Array.from({ length: M }, () => new Array(Nc).fill(0));
     for(let j = 0; j < M; j++){
       for(let k = 0; k < M; k++){
         if(j === k) continue;
         const nJK = 1 / (Math.PI * (k - j));
-        for(let i = 0; i < N; i++) zHilb[j][i] += nJK * yDyn[k][i];
+        for(let i = 0; i < Nc; i++) zHilb[j][i] += nJK * yDyn[k][i];
       }
     }
 
     // Synchronous Phi(i, p) and Asynchronous Psi(i, p)
     const denom = Math.max(1, M - 1);
-    const phi = Array.from({ length: N }, () => new Array(N).fill(0));
-    const psi = Array.from({ length: N }, () => new Array(N).fill(0));
+    const phi = Array.from({ length: Nc }, () => new Array(Nc).fill(0));
+    const psi = Array.from({ length: Nc }, () => new Array(Nc).fill(0));
     let maxAutoIdx = 0, maxAutoVal = -1, maxCrossAbs = -1, leadI = 0, trailP = 1;
 
-    for(let i = 0; i < N; i++){
-      for(let p = 0; p < N; p++){
+    for(let i = 0; i < Nc; i++){
+      for(let p = 0; p < Nc; p++){
         let sPhi = 0, sPsi = 0;
         for(let j = 0; j < M; j++){
           sPhi += yDyn[j][i] * yDyn[j][p];
@@ -87,9 +98,9 @@
     }
 
     return {
-      nChan: N, nPerturb: M, wn: wn.slice(0, N), phi, psi,
-      topAutopeakWn: wn[maxAutoIdx], topAutopeakPhi: maxAutoVal,
-      leadingBandWn: wn[leadI], trailingBandWn: wn[trailP], maxCrossPsi: maxCrossAbs
+      nChan: Nc, nPerturb: M, wn: wnClean, phi, psi,
+      topAutopeakWn: wnClean[maxAutoIdx], topAutopeakPhi: maxAutoVal,
+      leadingBandWn: wnClean[leadI], trailingBandWn: wnClean[trailP], maxCrossPsi: maxCrossAbs
     };
   }
 
@@ -99,19 +110,19 @@
     const q = query.slice();
     const deriv = arr => arr.map((v, i) => i === 0 ? 0 : v - arr[i - 1]);
     const vecQ = opts.firstDeriv ? deriv(q) : q;
-    const normQ = Math.hypot(...vecQ.map(v => Number.isFinite(v) ? v : 0)) || 1;
 
     const scores = libList.map((ref, idx) => {
       const n = Math.min(vecQ.length, ref.length);
       const vecR = opts.firstDeriv ? deriv(ref.slice(0, n)) : ref.slice(0, n);
-      let dot = 0, nR2 = 0;
+      let dot = 0, nQ2 = 0, nR2 = 0;
       for(let i = 0; i < n; i++){
         if(Number.isFinite(vecQ[i]) && Number.isFinite(vecR[i])){
           dot += vecQ[i] * vecR[i];
+          nQ2 += vecQ[i] * vecQ[i];
           nR2 += vecR[i] * vecR[i];
         }
       }
-      const cosSim = dot / Math.max(1e-12, normQ * Math.sqrt(nR2));
+      const cosSim = (nQ2 > 0 && nR2 > 0) ? (dot / Math.max(1e-12, Math.sqrt(nQ2) * Math.sqrt(nR2))) : 0;
       const hqi = 1000 * Math.pow(Math.max(0, Math.min(1, cosSim)), 2);
       return { index: idx, name: (names && names[idx]) || ('Library_' + (idx + 1)), cosine: cosSim, hqi };
     });
@@ -160,12 +171,19 @@
   }
 
   /* ---- SVG Heatmap & Spectrum Renderers ---- */
+  function sp4Pal(){
+    const dk = typeof document !== 'undefined' && (document.documentElement.getAttribute('data-theme') === 'dark' || document.body.getAttribute('data-theme') === 'dark');
+    return dk
+      ? { bg: '#181e27', ink: '#e2e8f0', frame: '#475569', diag: '#94a3b8', line: '#2dd4bf' }
+      : { bg: '#ffffff', ink: '#334155', frame: '#1e293b', diag: '#64748b', line: '#0f766e' };
+  }
   function svgWrap(w, h, inner){
-    return '<svg viewBox="0 0 '+w+' '+h+'" width="'+w+'" height="'+h+'" xmlns="http://www.w3.org/2000/svg"><rect x="0" y="0" width="'+w+'" height="'+h+'" fill="#fff"/>'+inner+'</svg>';
+    const p = sp4Pal();
+    return '<svg viewBox="0 0 '+w+' '+h+'" width="'+w+'" height="'+h+'" xmlns="http://www.w3.org/2000/svg"><rect x="0" y="0" width="'+w+'" height="'+h+'" fill="'+p.bg+'"/>'+inner+'</svg>';
   }
 
   function render2dCosSvg(cosRes, which){
-    const mat = which === 'psi' ? cosRes.psi : cosRes.phi;
+    const p = sp4Pal(), mat = which === 'psi' ? cosRes.psi : cosRes.phi;
     const N = mat.length;
     const stride = Math.max(1, Math.ceil(N / 26));
     const idxs = []; for(let i = 0; i < N; i += stride) idxs.push(i);
@@ -187,22 +205,22 @@
         out += '<rect x="'+(x0 + c * cw).toFixed(1)+'" y="'+(y0 + r * cw).toFixed(1)+'" width="'+(cw + 0.5).toFixed(1)+'" height="'+(cw + 0.5).toFixed(1)+'" fill="rgb('+R+','+G+','+B+')"/>';
       }
     }
-    out += '<rect x="'+x0.toFixed(1)+'" y="'+y0+'" width="'+sz.toFixed(1)+'" height="'+sz.toFixed(1)+'" fill="none" stroke="#1e293b"/>';
-    out += '<line x1="'+x0.toFixed(1)+'" y1="'+(y0+sz).toFixed(1)+'" x2="'+(x0+sz).toFixed(1)+'" y2="'+y0+'" stroke="#64748b" stroke-dasharray="3,2"/>';
-    out += '<text x="'+(W/2)+'" y="'+(H-8)+'" font-size="9.5" text-anchor="middle" fill="#334155">2D-COS '+(which==='psi'?'Asynchronous Psi':'Synchronous Phi')+' (Autopeak @ '+fmt(cosRes.topAutopeakWn,1)+', Seq: '+fmt(cosRes.leadingBandWn,1)+' -> '+fmt(cosRes.trailingBandWn,1)+')</text>';
+    out += '<rect x="'+x0.toFixed(1)+'" y="'+y0+'" width="'+sz.toFixed(1)+'" height="'+sz.toFixed(1)+'" fill="none" stroke="'+p.frame+'"/>';
+    out += '<line x1="'+x0.toFixed(1)+'" y1="'+(y0+sz).toFixed(1)+'" x2="'+(x0+sz).toFixed(1)+'" y2="'+y0+'" stroke="'+p.diag+'" stroke-dasharray="3,2"/>';
+    out += '<text x="'+(W/2)+'" y="'+(H-8)+'" font-size="9.5" text-anchor="middle" fill="'+p.ink+'">2D-COS '+(which==='psi'?'Asynchronous Psi':'Synchronous Phi')+' (Autopeak @ '+fmt(cosRes.topAutopeakWn,1)+', Seq: '+fmt(cosRes.leadingBandWn,1)+' -> '+fmt(cosRes.trailingBandWn,1)+')</text>';
     return svgWrap(W, H, out);
   }
 
   function renderOptSvg(wn, orig, trans, label){
-    const W = 450, H = 260, pad = { l: 46, r: 16, t: 18, b: 36 };
+    const p = sp4Pal(), W = 450, H = 260, pad = { l: 46, r: 16, t: 18, b: 36 };
     const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
-    const xLo = Math.min(...wn), xHi = Math.max(...wn);
-    const yLo = Math.min(...trans), yHi = Math.max(...trans), sp = Math.max(1e-9, yHi - yLo);
+    const xLo = __psMin(wn), xHi = __psMax(wn);
+    const yLo = __psMin(trans), yHi = __psMax(trans), sp = Math.max(1e-9, yHi - yLo);
     const px = v => pad.l + ((v - xLo) / Math.max(1e-9, xHi - xLo)) * pw;
     const py = v => pad.t + ph * (1 - (v - (yLo - 0.08 * sp)) / (1.16 * sp));
-    let out = '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="#334155"/>';
-    out += '<polyline fill="none" stroke="#0f766e" stroke-width="2" points="'+wn.map((w,i)=>px(w).toFixed(1)+','+py(trans[i]).toFixed(1)).join(' ')+'"/>';
-    out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="9.5" text-anchor="middle" fill="#334155">'+esc(label)+' Transform ('+wn.length+' channels)</text>';
+    let out = '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="'+p.frame+'"/>';
+    out += '<polyline fill="none" stroke="'+p.line+'" stroke-width="2" points="'+wn.map((w,i)=>px(w).toFixed(1)+','+py(trans[i]).toFixed(1)).join(' ')+'"/>';
+    out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="9.5" text-anchor="middle" fill="'+p.ink+'">'+esc(label)+' Transform ('+wn.length+' channels)</text>';
     return svgWrap(W, H, out);
   }
 

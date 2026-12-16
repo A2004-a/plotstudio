@@ -130,7 +130,7 @@
       };
     }
 
-    const uMin = Math.min(...uVals), uMax = Math.max(...uVals);
+    const uMin = __psMin(uVals), uMax = __psMax(uVals);
     let brks = [];
     if(hasBreaks){
       const cand = brksRaw.map(b=>{
@@ -1577,7 +1577,7 @@
       });
     };
 
-    const modalHtml = `<div style="min-width:min(680px,88vw)">`+
+    const modalHtml = `<div class="axm-shell">`+
       `<div class="axm-wrap"><div class="axm-rail" id="axmRail"></div>`+
       `<div class="axm-main"><div class="axm-tabs" id="axmTabs"></div><div class="axm-body" id="axmBody"></div></div></div>`+
       `<div class="axm-foot"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">`+

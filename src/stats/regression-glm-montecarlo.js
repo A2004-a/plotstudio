@@ -144,16 +144,16 @@
  const P=window.PSX; if(!P) return;
  const OK=/^[\w\s+\-*\/().,^<>=!&|?:]+$/,M0='const {sin,cos,tan,asin,acos,atan,exp,log,log10,sqrt,pow,abs,sinh,cosh,tanh,min,max,floor,ceil,sign,PI}=Math;const E=Math.E;';
  function rng(seed){let a=seed>>>0;return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
- function dist(spec){const m=spec.match(/^(\w+)\s*\(([^)]*)\)$/);if(!m)throw new Error('Cannot read distribution: '+spec);const a=m[2].split(',').map(s=>{if(!OK.test(s))throw new Error('Bad argument: '+s);return new Function(M0+'return ('+s.replace(/\^/g,'**')+')')()}),k=m[1].toLowerCase();
+ function dist(spec){const m=spec.match(/^(\w+)\s*\(([^)]*)\)$/);if(!m)throw new Error('Cannot read distribution: '+spec);const a=m[2].split(',').map(s=>window.__psSafeCompile(s,[])({})),k=m[1].toLowerCase();
   if(k==='normal'&&a.length===2)return{mean:a[0],sd:a[1],s:u=>a[0]+a[1]*u.n()};
   if(k==='uniform'&&a.length===2)return{mean:(a[0]+a[1])/2,sd:(a[1]-a[0])/Math.sqrt(12),s:u=>a[0]+(a[1]-a[0])*u.r()};
   if(k==='triangular'&&a.length===3){const[lo,md,hi]=a;return{mean:(lo+md+hi)/3,sd:Math.sqrt((lo*lo+md*md+hi*hi-lo*md-lo*hi-md*hi)/18),s:u=>{const r=u.r(),c=(md-lo)/(hi-lo);return r<c?lo+Math.sqrt(r*(hi-lo)*(md-lo)):hi-Math.sqrt((1-r)*(hi-lo)*(hi-md))}}}
   if(k==='lognormal'&&a.length===2)return{mean:Math.exp(a[0]+a[1]*a[1]/2),sd:Math.sqrt((Math.exp(a[1]*a[1])-1)*Math.exp(2*a[0]+a[1]*a[1])),s:u=>Math.exp(a[0]+a[1]*u.n())};
   if(k==='const'&&a.length===1)return{mean:a[0],sd:0,s:()=>a[0]};
   throw new Error('Unknown distribution "'+m[1]+'" with '+a.length+' argument(s). Use normal(mean,sd), uniform(a,b), triangular(min,mode,max), lognormal(mu,sigma) or const(x).')}
- function parse(formula,txt){if(!OK.test(formula))throw new Error('Unsupported characters in the formula.');const vars=[],ds=[];
+ function parse(formula,txt){const vars=[],ds=[];
   txt.split('\n').map(l=>l.trim()).filter(l=>l&&!l.startsWith('#')).forEach(l=>{let m=l.match(/^([A-Za-z_]\w*)\s*~\s*(.+)$/);if(m){vars.push(m[1]);ds.push(dist(m[2].trim()));return}m=l.match(/^([A-Za-z_]\w*)\s*=\s*(.+)$/);if(m){vars.push(m[1]);ds.push(dist('const('+m[2]+')'));return}throw new Error('Cannot read line: '+l)});
-  if(!vars.length)throw new Error('Define at least one variable, e.g.  x ~ normal(10, 0.5)');const f=new Function(...vars,M0+'return ('+formula.replace(/\^/g,'**')+')');f.apply(null,ds.map(d=>d.mean));return{vars,ds,f}}
+  if(!vars.length)throw new Error('Define at least one variable, e.g.  x ~ normal(10, 0.5)');const compiled=window.__psSafeCompile(formula,vars);const f=(...vals)=>compiled(vals);f.apply(null,ds.map(d=>d.mean));return{vars,ds,f}}
  function mc(R,N,seed){const r=rng(seed),u={r,n:()=>{let a=0;while(a===0)a=r();return Math.sqrt(-2*Math.log(a))*Math.cos(2*Math.PI*r())}},k=R.vars.length,inp=R.vars.map(()=>new Float64Array(N)),out=new Float64Array(N),v=new Array(k);let bad=0;
   for(let i=0;i<N;i++){for(let j=0;j<k;j++){v[j]=R.ds[j].s(u);inp[j][i]=v[j]}const y=R.f.apply(null,v);out[i]=y;if(!isFinite(y))bad++}return{inp,out,bad}}
  const corr=(a,b)=>{const n=a.length;let ma=0,mb=0;for(let i=0;i<n;i++){ma+=a[i];mb+=b[i]}ma/=n;mb/=n;let sab=0,saa=0,sbb=0;for(let i=0;i<n;i++){const x=a[i]-ma,y=b[i]-mb;sab+=x*y;saa+=x*x;sbb+=y*y}return saa&&sbb?sab/Math.sqrt(saa*sbb):0};

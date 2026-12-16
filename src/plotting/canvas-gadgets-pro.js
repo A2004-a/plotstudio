@@ -31,7 +31,7 @@
   function quickFitGaussian(pts){
     const n = pts.length;
     if(n < 4) return { ok: false, reason: 'Need >= 4 points in ROI for Gaussian' };
-    let y0 = Math.min(...pts.map(p => p.y));
+    let y0 = typeof __psMin === 'function' ? __psMin(pts.map(p => p.y)) : pts.reduce((m, p) => Math.min(m, p.y), Infinity);
     let iMax = 0, yMax = -Infinity;
     pts.forEach((p, i) => { if(p.y > yMax){ yMax = p.y; iMax = i; } });
     const amp0 = Math.max(1e-6, yMax - y0), xc0 = pts[iMax].x;
@@ -114,7 +114,7 @@
     const x0 = sorted[0].x, x1 = sorted[n - 1].x, span = (x1 - x0) || 1;
     const baseY = sorted.map((p, i) => {
       if(baseMode === 'zero') return 0;
-      if(baseMode === 'min') return Math.min(...sorted.map(q => q.y));
+      if(baseMode === 'min') return typeof __psMin === 'function' ? __psMin(sorted.map(q => q.y)) : sorted.reduce((m, q) => Math.min(m, q.y), Infinity);
       return sorted[0].y + (sorted[n - 1].y - sorted[0].y) * ((p.x - x0) / span);
     });
     const yNet = sorted.map((p, i) => p.y - baseY[i]);
@@ -155,7 +155,7 @@
       centroidX: Math.abs(netArea) > 1e-12 ? numX / netArea : sorted[peakIdx].x,
       apexX: sorted[peakIdx].x, apexY: sorted[peakIdx].y, peakHeight: peakH,
       fwhm: Math.max(0, xr - xl),
-      mean, sd, minY: Math.min(...ys), maxY: Math.max(...ys)
+      mean, sd, minY: (typeof __psMin === 'function' ? __psMin(ys) : Math.min.apply(null, ys)), maxY: (typeof __psMax === 'function' ? __psMax(ys) : Math.max.apply(null, ys))
     };
   }
 

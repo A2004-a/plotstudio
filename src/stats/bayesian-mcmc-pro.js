@@ -260,28 +260,35 @@
   }
 
   /* ---- SVG Renderers ---- */
+  function byPal(){
+    const dk = typeof document !== 'undefined' && (document.documentElement.getAttribute('data-theme') === 'dark' || document.body.getAttribute('data-theme') === 'dark');
+    return dk
+      ? { bg: '#181e27', ink: '#e2e8f0', frame: '#64748b', inHdi: '#8b5cf6', outHdi: '#475569', mean: '#f87171', hdi: '#34d399' }
+      : { bg: '#ffffff', ink: '#334155', frame: '#334155', inHdi: '#6d28d9', outHdi: '#cbd5e1', mean: '#dc2626', hdi: '#059669' };
+  }
   function svgWrap(w, h, inner){
-    return '<svg viewBox="0 0 '+w+' '+h+'" width="'+w+'" height="'+h+'" xmlns="http://www.w3.org/2000/svg"><rect x="0" y="0" width="'+w+'" height="'+h+'" fill="#fff"/>'+inner+'</svg>';
+    const p = byPal();
+    return '<svg viewBox="0 0 '+w+' '+h+'" width="'+w+'" height="'+h+'" xmlns="http://www.w3.org/2000/svg"><rect x="0" y="0" width="'+w+'" height="'+h+'" fill="'+p.bg+'"/>'+inner+'</svg>';
   }
 
   function renderPostHistSvg(arr, hdi, mean, title){
-    const W = 450, H = 250, pad = { l: 42, r: 16, t: 18, b: 36 };
+    const p = byPal(), W = 450, H = 250, pad = { l: 42, r: 16, t: 18, b: 36 };
     const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
-    const xLo = Math.min(...arr), xHi = Math.max(...arr), sp = Math.max(1e-12, xHi - xLo);
+    const xLo = __psMin(arr), xHi = __psMax(arr), sp = Math.max(1e-12, xHi - xLo);
     const nBins = 24, bins = new Array(nBins).fill(0);
     arr.forEach(v => { const b = Math.min(nBins - 1, Math.max(0, Math.floor(((v - xLo) / sp) * nBins))); bins[b]++; });
-    const yMax = Math.max(...bins, 1) * 1.1;
+    const yMax = Math.max(__psMax(bins), 1) * 1.1;
     const px = v => pad.l + ((v - xLo) / sp) * pw, py = c => pad.t + ph * (1 - c / yMax);
-    let out = '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="#334155"/>';
+    let out = '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="'+p.frame+'"/>';
     const bw = pw / nBins;
     bins.forEach((c, i) => {
       const xc = xLo + (i + 0.5) * (sp / nBins);
       const inHdi = xc >= hdi[0] && xc <= hdi[1];
-      out += '<rect x="'+(pad.l + i * bw + 0.5).toFixed(1)+'" y="'+py(c).toFixed(1)+'" width="'+Math.max(2, bw - 1).toFixed(1)+'" height="'+(pad.t + ph - py(c)).toFixed(1)+'" fill="'+(inHdi ? '#6d28d9' : '#cbd5e1')+'"/>';
+      out += '<rect x="'+(pad.l + i * bw + 0.5).toFixed(1)+'" y="'+py(c).toFixed(1)+'" width="'+Math.max(2, bw - 1).toFixed(1)+'" height="'+(pad.t + ph - py(c)).toFixed(1)+'" fill="'+(inHdi ? p.inHdi : p.outHdi)+'"/>';
     });
-    out += '<line x1="'+px(mean).toFixed(1)+'" y1="'+pad.t+'" x2="'+px(mean).toFixed(1)+'" y2="'+(pad.t+ph)+'" stroke="#dc2626" stroke-width="1.8"/>';
-    out += '<line x1="'+px(hdi[0]).toFixed(1)+'" y1="'+(pad.t+ph-6)+'" x2="'+px(hdi[1]).toFixed(1)+'" y2="'+(pad.t+ph-6)+'" stroke="#059669" stroke-width="3.5"/>';
-    out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="9.5" text-anchor="middle" fill="#334155">'+esc(title)+' (Mean='+fmt(mean,4)+', 95% HDI=['+fmt(hdi[0],3)+', '+fmt(hdi[1],3)+'])</text>';
+    out += '<line x1="'+px(mean).toFixed(1)+'" y1="'+pad.t+'" x2="'+px(mean).toFixed(1)+'" y2="'+(pad.t+ph)+'" stroke="'+p.mean+'" stroke-width="1.8"/>';
+    out += '<line x1="'+px(hdi[0]).toFixed(1)+'" y1="'+(pad.t+ph-6)+'" x2="'+px(hdi[1]).toFixed(1)+'" y2="'+(pad.t+ph-6)+'" stroke="'+p.hdi+'" stroke-width="3.5"/>';
+    out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="9.5" text-anchor="middle" fill="'+p.ink+'">'+esc(title)+' (Mean='+fmt(mean,4)+', 95% HDI=['+fmt(hdi[0],3)+', '+fmt(hdi[1],3)+'])</text>';
     return svgWrap(W, H, out);
   }
 

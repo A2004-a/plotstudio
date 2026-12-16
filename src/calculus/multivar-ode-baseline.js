@@ -15,14 +15,14 @@
     return 'rgb('+Math.round(a[0]+(b[0]-a[0])*u)+','+Math.round(a[1]+(b[1]-a[1])*u)+','+Math.round(a[2]+(b[2]-a[2])*u)+')'; }
   function drawMap(cv,F,FX,FY,a,b,lo,hi){ var W=cv.width,Hh=cv.height,ctx=cv.getContext('2d'),i,j,ymin=Infinity,ymax=-Infinity;
     for(i=0;i<=40;i++){ var x=a+(b-a)*i/40; ymin=Math.min(ymin,lo(x),hi(x)); ymax=Math.max(ymax,lo(x),hi(x)); } if(!(ymax>ymin)){ ymax=ymin+1; }
-    var NX=90,NY=60,vals=[],mn=Infinity,mx=-Infinity; ctx.fillStyle='#fff'; ctx.fillRect(0,0,W,Hh);
+    var _dmDk=document.documentElement.dataset.theme==='dark'||document.body.getAttribute('data-theme')==='dark'; var NX=90,NY=60,vals=[],mn=Infinity,mx=-Infinity; ctx.fillStyle=_dmDk?'#171e28':'#fff'; ctx.fillRect(0,0,W,Hh);
     for(i=0;i<NX;i++){ var xx=a+(b-a)*(i+.5)/NX,l=lo(xx),h=hi(xx); for(j=0;j<NY;j++){ var yy=ymin+(ymax-ymin)*(j+.5)/NY; if(yy<Math.min(l,h)||yy>Math.max(l,h)) continue; var v=F(xx,yy); if(isFinite(v)){ vals.push([i,j,v]); mn=Math.min(mn,v); mx=Math.max(mx,v); } } }
     var cw=W/NX,ch=Hh/NY; vals.forEach(function(q){ ctx.fillStyle=colormap(mx>mn?(q[2]-mn)/(mx-mn):.5); ctx.fillRect(q[0]*cw,Hh-(q[1]+1)*ch,cw+.6,ch+.6); });
     ctx.strokeStyle='rgba(255,255,255,.9)'; ctx.fillStyle='rgba(255,255,255,.9)'; ctx.lineWidth=1;
     for(i=0;i<12;i++) for(j=0;j<8;j++){ var ax=a+(b-a)*(i+.5)/12, ay=ymin+(ymax-ymin)*(j+.5)/8; if(ay<Math.min(lo(ax),hi(ax))||ay>Math.max(lo(ax),hi(ax))) continue;
       var gx=FX(ax,ay),gy=FY(ax,ay),m=Math.hypot(gx,gy); if(!(m>0)||!isFinite(m)) continue; var px=(ax-a)/(b-a)*W, py=Hh-(ay-ymin)/(ymax-ymin)*Hh, L=Math.min(cw,ch)*5.5, dx=gx/m*L/2, dy=-gy/m*L/2;
       ctx.beginPath(); ctx.moveTo(px-dx,py-dy); ctx.lineTo(px+dx,py+dy); ctx.stroke(); ctx.beginPath(); ctx.arc(px+dx,py+dy,2,0,7); ctx.fill(); }
-    ctx.fillStyle='#000'; ctx.font='11px sans-serif'; ctx.fillText('f: '+fm(mn)+' … '+fm(mx),4,Hh-4); }
+    ctx.fillStyle=_dmDk?'#e2e8f0':'#000'; ctx.font='11px sans-serif'; ctx.fillText('f: '+fm(mn)+' … '+fm(mx),4,Hh-4); }
   function formulaRun(o){
     var sc=PE.parseParams(o.p), vars=PE.variables(o.f), unk=vars.filter(function(v){return v!=='x'&&v!=='y'&&!(v in sc);});
     if(unk.length) throw new Error('Give values for: '+unk.join(', ')+' (e.g. '+unk.map(function(v){return v+'=1';}).join('; ')+')');
@@ -192,10 +192,10 @@
   /* ---------- plot ---------- */
   function plot(cv,xs,series,labels,xl){ var W=cv.width,H=cv.height,c=cv.getContext('2d'),L=46,Rr=8,Tp=8,Bt=26,i,j,xmin=Infinity,xmax=-Infinity,ymin=Infinity,ymax=-Infinity;
     xs.forEach(function(v){xmin=Math.min(xmin,v);xmax=Math.max(xmax,v);}); series.forEach(function(s){ s.forEach(function(v){ if(isFinite(v)){ymin=Math.min(ymin,v);ymax=Math.max(ymax,v);} }); }); if(!(ymax>ymin)){ymax=ymin+1;} if(!(xmax>xmin)){xmax=xmin+1;}
-    var pad=(ymax-ymin)*.05; ymin-=pad; ymax+=pad; c.fillStyle='#fff'; c.fillRect(0,0,W,H); c.strokeStyle='#ccc'; c.fillStyle='#444'; c.font='10px sans-serif'; c.lineWidth=1;
+    var _odeDk=document.documentElement.dataset.theme==='dark'||document.body.getAttribute('data-theme')==='dark'; var pad=(ymax-ymin)*.05; ymin-=pad; ymax+=pad; c.fillStyle=_odeDk?'#171e28':'#fff'; c.fillRect(0,0,W,H); c.strokeStyle=_odeDk?'#334155':'#ccc'; c.fillStyle=_odeDk?'#cbd5e1':'#444'; c.font='10px sans-serif'; c.lineWidth=1;
     for(i=0;i<=4;i++){ var gy=Tp+(H-Tp-Bt)*i/4,gx=L+(W-L-Rr)*i/4; c.beginPath(); c.moveTo(L,gy); c.lineTo(W-Rr,gy); c.stroke(); c.beginPath(); c.moveTo(gx,Tp); c.lineTo(gx,H-Bt); c.stroke(); c.fillText(fm(ymax-(ymax-ymin)*i/4),2,gy+3); c.fillText(fm(xmin+(xmax-xmin)*i/4),gx-14,H-Bt+12); }
     var col=['#3b6fb6','#d62828','#2a9d8f','#e9a800','#8a4fb3','#555']; series.forEach(function(s,q){ c.strokeStyle=col[q%6]; c.lineWidth=1.5; c.beginPath(); var st=false; for(j=0;j<s.length;j++){ if(!isFinite(s[j])){st=false;continue;} var X=L+(xs[j]-xmin)/(xmax-xmin)*(W-L-Rr),Y=H-Bt-(s[j]-ymin)/(ymax-ymin)*(H-Tp-Bt); if(!st){c.moveTo(X,Y);st=true;} else c.lineTo(X,Y); } c.stroke(); c.fillStyle=col[q%6]; c.fillText(labels[q],L+6+q*58,Tp+10); });
-    c.fillStyle='#444'; c.fillText(xl,W/2-10,H-2); }
+    c.fillStyle=_odeDk?'#cbd5e1':'#444'; c.fillText(xl,W/2-10,H-2); }
   function report(o,R){ var S=R.S,r=R.r,row=function(k,v,e){ return '<tr><td style="padding:2px 8px 2px 0;color:#555;white-space:nowrap">'+k+'</td><td style="font:12px Consolas,monospace">'+v+(e?' <span style="color:#777">'+e+'</span>':'')+'</td></tr>'; };
     var mn={rk4:'RK4 (fixed step, '+o.sub+' per output interval)',rk45:'Dormand–Prince RK45 (adaptive)',ros23:'Rosenbrock 2(3) — stiff (adaptive)'}[o.method], L=r.T.length-1;
     var h='<canvas id="odPlot" width="340" height="230" style="width:100%;max-width:340px;border:1px solid #bbb"></canvas><table>'+row('Method',mn)+row('Steps',r.cnt.acc+' accepted'+(o.method==='rk4'?'':', '+r.cnt.rej+' rejected'),'· '+r.cnt.nf+' f-evaluations · '+R.ms+' ms')+
@@ -307,7 +307,7 @@
   function run(x,y,P){ switch(P.method){ case 'asls': return asls(y,P); case 'arpls': return arpls(y,P); case 'airpls': return airpls(y,P); case 'modpoly': return modpoly(x,y,P,false); case 'imodpoly': return modpoly(x,y,P,true); case 'snip': return snip(y,P); case 'rolling': return rolling(y,P); default: return anchors(x,y,P); } }
   /* ---------- plot ---------- */
   function plot(cv,x,series,labels){ var W=cv.width,H=cv.height,c=cv.getContext('2d'),L=44,Rr=8,Tp=8,Bt=22,i,xmin=x[0],xmax=x[x.length-1],ymin=Infinity,ymax=-Infinity; series.forEach(function(s){ s.forEach(function(v){ if(isFinite(v)){ymin=Math.min(ymin,v);ymax=Math.max(ymax,v);} }); }); if(!(ymax>ymin)) ymax=ymin+1; var pad=(ymax-ymin)*.05; ymin-=pad; ymax+=pad;
-    var dk=document.body.getAttribute('data-theme')==='dark'; c.fillStyle=dk?'#171e28':'#fff'; c.fillRect(0,0,W,H); c.strokeStyle=dk?'#334155':'#ddd'; c.fillStyle=dk?'#cbd5e1':'#444'; c.font='10px sans-serif'; c.lineWidth=1;
+    var dk=document.documentElement.dataset.theme==='dark'||document.body.getAttribute('data-theme')==='dark'; c.fillStyle=dk?'#171e28':'#fff'; c.fillRect(0,0,W,H); c.strokeStyle=dk?'#334155':'#ddd'; c.fillStyle=dk?'#cbd5e1':'#444'; c.font='10px sans-serif'; c.lineWidth=1;
     for(i=0;i<=4;i++){ var gy=Tp+(H-Tp-Bt)*i/4,gx=L+(W-L-Rr)*i/4; c.beginPath(); c.moveTo(L,gy); c.lineTo(W-Rr,gy); c.stroke(); c.fillText(fm(ymax-(ymax-ymin)*i/4),1,gy+3); c.fillText(fm(xmin+(xmax-xmin)*i/4),gx-12,H-Bt+11); }
     var col=['#3b6fb6','#d62828','#2a9d8f'],sx=function(v){return L+(v-xmin)/(xmax-xmin||1)*(W-L-Rr);},sy=function(v){return H-Bt-(v-ymin)/(ymax-ymin)*(H-Tp-Bt);};
     series.forEach(function(s,q){ c.strokeStyle=col[q]; c.lineWidth=q===1?2:1.2; c.beginPath(); s.forEach(function(v,j){ if(j===0) c.moveTo(sx(x[j]),sy(v)); else c.lineTo(sx(x[j]),sy(v)); }); c.stroke(); c.fillStyle=col[q]; c.fillText(labels[q],L+6+q*70,Tp+10); }); }
@@ -325,7 +325,7 @@
       '<div style="'+row+'"><label>Anchors (auto) '+inp('blA',g('anchors'),35)+'</label><label>or X positions '+inp('blT',g('anchorText'),120)+'</label><label><select class="num" id="blN"><option value="pchip">PCHIP</option><option value="spline">cubic spline</option><option value="linear">linear</option></select></label></div>'+
       '<div style="font-size:11px;color:#555">Larger λ = stiffer baseline. Too stiff follows nothing; too flexible eats peaks. Use Preview to judge.</div>'+
       '<div style="'+row+'"><button class="num" id="blPv" type="button">Preview</button><button class="num" id="blOnGraph" type="button">〰 Drag Handles on Graph</button><label><input type="checkbox" id="blK"'+(last.clip?' checked':'')+'> keep baseline ≤ data</label><label><input type="checkbox" id="blB"'+(last.both?' checked':'')+'> also write baseline column</label></div>'+
-      '<canvas id="blCv" width="340" height="200" style="width:100%;max-width:340px;border:1px solid #bbb"></canvas><div id="blInfo" style="font:11px Consolas,monospace;color:#333;margin-top:4px"></div>',
+      '<canvas id="blCv" width="340" height="200" style="width:100%;max-width:340px;border:1px solid var(--line,#bbb)"></canvas><div id="blInfo" style="font:11px Consolas,monospace;color:var(--ink,#333);margin-top:4px"></div>',
       function(){ try{ var y1=+$('blY1').value,y2=+$('blY2').value,xi=+$('blX').value,P=params(); last=Object.assign({},last,{method:P.method,lam:$('blL').value,p:$('blP').value,iter:$('blI').value,deg:$('blD').value,win:$('blW').value,anchors:$('blA').value,anchorText:$('blT').value,interp:P.interp,clip:P.clip,both:$('blB').checked});
           var lo=Math.min(y1,y2),hi=Math.max(y1,y2),defs=[],msgs=[],q,rep=[]; for(q=lo;q<=hi;q++){ if(q===xi) continue; var d=sortedData(xi,q),r=compute(d.x,d.y,P),ob=new Array(numRows).fill(''),oc=new Array(numRows).fill(''); d.rows.forEach(function(rw,k){ ob[rw]=r.z[k]; oc[rw]=r.c[k]; });
             defs.push(['BaseCorr('+columns[q].name+')',oc]); if($('blB').checked) defs.push(['Baseline('+columns[q].name+')',ob]); rep.push(columns[q].name+': σ≈'+fm(r.sigma)+', over-subtracted '+(100*r.negFrac).toFixed(1)+'%, baseline points '+(100*r.baseFrac).toFixed(0)+'%'); }
@@ -383,12 +383,12 @@
     peaks.sort(function(p,q){return p.x-q.x;}); peaks.forEach(function(p,q){ p.n=q+1; p.pct=tot?100*p.area/tot:NaN; });
     return {peaks:peaks,z:z,c:c,s:s,sigma:sig,total:tot}; }
   function plot(cv,x,y,z,peaks){ var W=cv.width,H=cv.height,c=cv.getContext('2d'),L=44,Rr=8,Tp=14,Bt=22,i,xmin=x[0],xmax=x[x.length-1],ymin=Infinity,ymax=-Infinity; y.forEach(function(v,k){ ymin=Math.min(ymin,v,z[k]); ymax=Math.max(ymax,v); }); var pad=(ymax-ymin)*.06; ymin-=pad; ymax+=pad;
-    var dk=document.body.getAttribute('data-theme')==='dark'; var sx=function(v){return L+(v-xmin)/(xmax-xmin||1)*(W-L-Rr);},sy=function(v){return H-Bt-(v-ymin)/(ymax-ymin||1)*(H-Tp-Bt);}; c.fillStyle=dk?'#171e28':'#fff'; c.fillRect(0,0,W,H); c.font='10px sans-serif'; c.fillStyle=dk?'#cbd5e1':'#444'; c.strokeStyle=dk?'#334155':'#ddd';
+    var dk=document.documentElement.dataset.theme==='dark'||document.body.getAttribute('data-theme')==='dark'; var sx=function(v){return L+(v-xmin)/(xmax-xmin||1)*(W-L-Rr);},sy=function(v){return H-Bt-(v-ymin)/(ymax-ymin||1)*(H-Tp-Bt);}; c.fillStyle=dk?'#171e28':'#fff'; c.fillRect(0,0,W,H); c.font='10px sans-serif'; c.fillStyle=dk?'#cbd5e1':'#444'; c.strokeStyle=dk?'#334155':'#ddd';
     for(i=0;i<=4;i++){ var gy=Tp+(H-Tp-Bt)*i/4; c.beginPath(); c.moveTo(L,gy); c.lineTo(W-Rr,gy); c.stroke(); c.fillText(fm(ymax-(ymax-ymin)*i/4),1,gy+3); c.fillText(fm(xmin+(xmax-xmin)*i/4),L+(W-L-Rr)*i/4-12,H-Bt+11); }
     peaks.forEach(function(p){ c.fillStyle='rgba(240,150,40,.35)'; c.beginPath(); c.moveTo(sx(x[p.ia]),sy(z[p.ia])); for(i=p.ia;i<=p.ib;i++) c.lineTo(sx(x[i]),sy(y[i])); for(i=p.ib;i>=p.ia;i--) c.lineTo(sx(x[i]),sy(z[i])); c.closePath(); c.fill(); });
     c.strokeStyle='#3b6fb6'; c.lineWidth=1.2; c.beginPath(); y.forEach(function(v,k){ if(k) c.lineTo(sx(x[k]),sy(v)); else c.moveTo(sx(x[k]),sy(v)); }); c.stroke();
     c.strokeStyle='#d62828'; c.lineWidth=1.6; c.beginPath(); z.forEach(function(v,k){ if(k) c.lineTo(sx(x[k]),sy(v)); else c.moveTo(sx(x[k]),sy(v)); }); c.stroke();
-    c.fillStyle='#222'; peaks.forEach(function(p){ var bi=0,bd=Infinity; for(i=0;i<x.length;i++){ var d=Math.abs(x[i]-p.x); if(d<bd){bd=d;bi=i;} } c.fillText('P'+p.n,sx(p.x)-6,Math.max(Tp-2,sy(y[bi])-4)); }); }
+    c.fillStyle=dk?'#e2e8f0':'#222'; peaks.forEach(function(p){ var bi=0,bd=Infinity; for(i=0;i<x.length;i++){ var d=Math.abs(x[i]-p.x); if(d<bd){bd=d;bi=i;} } c.fillText('P'+p.n,sx(p.x)-6,Math.max(Tp-2,sy(y[bi])-4)); }); }
   var last={baseline:'arpls',logLam:'6',snr:'6',promPct:'1',levelPct:'1',smooth:'2',valley:true,area:'cubic',ranges:'',w:true,wb:false};
   function readOpts(){ var rg=[]; $('piR').value.split(/[;\n]+/).forEach(function(t){ var m=/^\s*(-?[\d.eE+-]+)\s*(?:-|to|:|,)\s*(-?[\d.eE+-]+)\s*$/.exec(t); if(m){ var a=+m[1],b=+m[2]; if(isFinite(a)&&isFinite(b)) rg.push([Math.min(a,b),Math.max(a,b)]); } });
     var nf=function(id,d){var v=parseFloat($(id).value);return isFinite(v)?v:d;};
@@ -619,7 +619,7 @@
   function measureLocalPeak(sd, xClick){
     const xs = sd.xs, ys = sd.ys, n = xs.length;
     const xr = (xs[n - 1] - xs[0]) || 1;
-    const bzFn = x => (st.base.enabled && st.peaks.subtractBase) ? interpBaselineAt(x) : Math.min(...ys);
+    const bzFn = x => (st.base.enabled && st.peaks.subtractBase) ? interpBaselineAt(x) : __psMin(ys);
     const cy = ys.map((y, i) => (st.peaks.negative ? (bzFn(xs[i]) - y) : (y - bzFn(xs[i]))));
     // Snap to strongest local extremum within +-4% X window
     const win = xr * 0.04;
@@ -846,7 +846,7 @@
     }
     if(st.tab === 'peaks'){
       const sd = st.lastCurve || getSeriesData();
-      const minY = sd ? Math.min(...sd.ys) : 0;
+      const minY = sd ? __psMin(sd.ys) : 0;
       st.peaks.items.forEach((p, idx) => {
         const bz = (st.base.enabled && st.peaks.subtractBase) ? interpBaselineAt(p.x) : minY;
         const yApex = bz + (st.peaks.negative ? -Math.abs(p.h) : Math.abs(p.h));
@@ -956,7 +956,7 @@
       } else if(st.drag.kind === 'peak' && st.peaks.items[st.drag.idx]){
         const pk = st.peaks.items[st.drag.idx];
         pk.x = xVal; pk.xc = xVal; pk.fitted = false; st.peaks.fitRes = null;
-        const bz = (st.base.enabled && st.peaks.subtractBase) ? interpBaselineAt(xVal) : (sd ? Math.min(...sd.ys) : 0);
+        const bz = (st.base.enabled && st.peaks.subtractBase) ? interpBaselineAt(xVal) : (sd ? __psMin(sd.ys) : 0);
         const pt = sd ? nearestDataAtX(sd, xVal) : null;
         pk.h = Math.max(1e-9, Math.abs((pt && st.base.snapY && !e.shiftKey ? pt.y : yVal) - bz));
         refreshPeakAreas(); syncLegacyMarks();
@@ -1229,7 +1229,7 @@
 
       // 2. Peak Picker shaded component previews + draggable apex handles
       const sd = st.lastCurve || getSeriesData();
-      const minY = sd ? Math.min(...sd.ys) : 0;
+      const minY = sd ? __psMin(sd.ys) : 0;
       const PAL = ['#0284c7', '#16a34a', '#9333ea', '#e11d48', '#d97706', '#0d9488'];
       st.peaks.items.forEach((p, i) => {
         const col = PAL[i % PAL.length];

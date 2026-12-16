@@ -245,18 +245,19 @@
  function draw(cv,R,names,k){
   const n=R.n,rowH=Math.max(4,Math.min(18,Math.floor(16000/n))),labels=n<=220&&rowH>=9,padL=labels?Math.min(160,8+7*__psMax([...names.map(s=>s.length)])):10,W=640,padR=14,padT=10,padB=26,H=padT+padB+n*rowH;
   const dpr=window.devicePixelRatio||1;cv.width=W*dpr;cv.height=H*dpr;cv.style.width=W+'px';cv.style.height=H+'px';
-  const g=cv.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.fillStyle='#fff';g.fillRect(0,0,W,H);
+  const _hcDk=document.documentElement.dataset.theme==='dark'||document.body.getAttribute('data-theme')==='dark';
+  const g=cv.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.fillStyle=_hcDk?'#181e27':'#fff';g.fillRect(0,0,W,H);
   const lab=cut(R.merges,n,k),hmax=R.merges[n-2].h||1,pw=W-padL-padR,X=h=>padL+h/hmax*pw;
   const yPos=new Float64Array(2*n-1),colr=new Array(2*n-1),pos=new Array(n);R.order.forEach((leaf,i)=>pos[leaf]=i);
   for(let i=0;i<n;i++){yPos[i]=padT+pos[i]*rowH+rowH/2;colr[i]=lab[i]}
   const hOf=i=>i<n?0:R.merges[i-n].h;g.lineWidth=1.4;
   R.merges.forEach((m,s)=>{const id=n+s,ya=yPos[m.a],yb=yPos[m.b];yPos[id]=(ya+yb)/2;
    const same=colr[m.a]===colr[m.b]&&colr[m.a]!==-1;colr[id]=same?colr[m.a]:-1;
-   g.strokeStyle=same?COL[colr[m.a]%10]:'#555';g.beginPath();g.moveTo(X(hOf(m.a)),ya);g.lineTo(X(m.h),ya);g.lineTo(X(m.h),yb);g.lineTo(X(hOf(m.b)),yb);g.stroke()});
+   g.strokeStyle=same?COL[colr[m.a]%10]:(_hcDk?'#94a3b8':'#555');g.beginPath();g.moveTo(X(hOf(m.a)),ya);g.lineTo(X(m.h),ya);g.lineTo(X(m.h),yb);g.lineTo(X(hOf(m.b)),yb);g.stroke()});
   if(k>1&&k<n){const hc=(R.merges[n-k-1].h+R.merges[n-k].h)/2;g.strokeStyle='#d62728';g.setLineDash([5,4]);g.beginPath();g.moveTo(X(hc),padT);g.lineTo(X(hc),H-padB);g.stroke();g.setLineDash([])}
-  g.fillStyle='#222';g.font='11px system-ui,sans-serif';g.textBaseline='middle';
+  g.fillStyle=_hcDk?'#e2e8f0':'#222';g.font='11px system-ui,sans-serif';g.textBaseline='middle';
   if(labels){g.textAlign='right';R.order.forEach((leaf,i)=>{g.fillStyle=COL[lab[leaf]%10];g.fillText(names[leaf].slice(0,24),padL-5,padT+i*rowH+rowH/2)})}
-  g.fillStyle='#333';g.textAlign='center';g.textBaseline='top';const ticks=5;g.strokeStyle='#999';g.lineWidth=1;g.beginPath();g.moveTo(padL,H-padB+2);g.lineTo(padL+pw,H-padB+2);g.stroke();
+  g.fillStyle=_hcDk?'#cbd5e1':'#333';g.textAlign='center';g.textBaseline='top';const ticks=5;g.strokeStyle=_hcDk?'#64748b':'#999';g.lineWidth=1;g.beginPath();g.moveTo(padL,H-padB+2);g.lineTo(padL+pw,H-padB+2);g.stroke();
   for(let t=0;t<=ticks;t++){const h=hmax*t/ticks,x=X(h);g.beginPath();g.moveTo(x,H-padB+2);g.lineTo(x,H-padB+6);g.stroke();g.fillText(P.f(h,3),x,H-padB+8)}
   return lab;
  }
@@ -287,7 +288,7 @@
     const R=run(V,metric,method),f=P.f,n=R.n;let k=Math.min(k0,n),lab=null;
     const html=()=>'<div class="small">'+n+' '+(mode==='rows'?'rows':'variables')+', '+esc(method)+' linkage, '+(metric==='euc'?'Euclidean':metric==='man'?'Manhattan':'1 − Pearson r')+' distance'+(method==='ward'&&hcD.value!=='euc'?' (Ward requires Euclidean)':'')+'. Cophenetic correlation = <b>'+f(R.ccc,4)+'</b> (closer to 1 = dendrogram preserves distances better).</div>'
      +'<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:6px 0"><label>k <input id="hcK" class="num" type="number" min="1" max="'+Math.min(n,50)+'" value="'+k+'" style="width:60px"></label><button class="btn" id="hcUpd">Update cut</button>'+(mode==='rows'?'<button class="btn" id="hcWr">Write cluster column</button>':'')+'<button class="btn" id="hcPng">Save PNG</button></div>'
-     +'<div id="hcInfo" class="small" style="margin-bottom:4px"></div><div style="max-height:46vh;overflow:auto;border:1px solid #ccc;background:#fff"><canvas id="hcCv" role="img" aria-label="Dendrogram"></canvas></div>'
+     +'<div id="hcInfo" class="small" style="margin-bottom:4px"></div><div style="max-height:46vh;overflow:auto;border:1px solid var(--line,#ccc);background:var(--card,#fff)"><canvas id="hcCv" role="img" aria-label="Dendrogram"></canvas></div>'
      +'<div class="small" style="margin-top:6px"><b>Last merge heights</b> (a large jump suggests a natural cut): '+R.merges.slice(-8).map((m,i)=>'k='+(Math.min(8,n-1)-i+1)+'→'+(Math.min(8,n-1)-i)+': '+f(m.h,3)).join(' · ')+'</div>';
     const refresh=()=>{
      k=Math.max(1,Math.min(n,Math.round(+document.getElementById('hcK').value)||1));lab=draw(document.getElementById('hcCv'),R,names,k);

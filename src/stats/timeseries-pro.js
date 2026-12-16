@@ -323,94 +323,101 @@
   }
 
   /* ---- SVG Renderers ---- */
+  function tsPal(){
+    const dk = typeof document !== 'undefined' && (document.documentElement.getAttribute('data-theme') === 'dark' || document.body.getAttribute('data-theme') === 'dark');
+    return dk
+      ? { bg: '#181e27', ink: '#e2e8f0', frame: '#475569', grid: '#334155', acf: '#818cf8', pacf: '#38bdf8', red: '#f87171', obs: '#e2e8f0', seas: '#38bdf8', res: '#34d399', fan: 'rgba(59,130,246,0.28)', hwBase: '#60a5fa', fitDash: '#94a3b8', fc: '#a78bfa' }
+      : { bg: '#ffffff', ink: '#334155', frame: '#334155', grid: '#cbd5e1', acf: '#4338ca', pacf: '#0284c7', red: '#dc2626', obs: '#1e293b', seas: '#0284c7', res: '#059669', fan: '#bfdbfe', hwBase: '#1e3a8a', fitDash: '#94a3b8', fc: '#7c3aed' };
+  }
   function svgWrap(w, h, inner){
-    return '<svg viewBox="0 0 '+w+' '+h+'" width="'+w+'" height="'+h+'" xmlns="http://www.w3.org/2000/svg"><rect x="0" y="0" width="'+w+'" height="'+h+'" fill="#fff"/>'+inner+'</svg>';
+    const p = tsPal();
+    return '<svg viewBox="0 0 '+w+' '+h+'" width="'+w+'" height="'+h+'" xmlns="http://www.w3.org/2000/svg"><rect x="0" y="0" width="'+w+'" height="'+h+'" fill="'+p.bg+'"/>'+inner+'</svg>';
   }
 
   function renderAcfSvg(ap){
-    const W = 450, H = 250, pad = { l: 42, r: 14, t: 18, b: 36 };
+    const p = tsPal(), W = 450, H = 250, pad = { l: 42, r: 14, t: 18, b: 36 };
     const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
     const py = v => pad.t + 0.5 * ph * (1 - Math.max(-1, Math.min(1, v)));
-    let out = '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="#334155"/>';
-    out += '<line x1="'+pad.l+'" y1="'+py(0).toFixed(1)+'" x2="'+(pad.l+pw)+'" y2="'+py(0).toFixed(1)+'" stroke="#334155"/>';
+    let out = '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="'+p.frame+'"/>';
+    out += '<line x1="'+pad.l+'" y1="'+py(0).toFixed(1)+'" x2="'+(pad.l+pw)+'" y2="'+py(0).toFixed(1)+'" stroke="'+p.frame+'"/>';
     const bPtsHi = [], bPtsLo = [];
     const bw = pw / ap.maxLag;
     for(let k = 1; k <= ap.maxLag; k++){
       const xc = pad.l + (k - 0.5) * bw;
       const yA = py(ap.acf[k]), yP = py(ap.pacf[k]), y0 = py(0);
-      out += '<rect x="'+(xc-bw*0.28).toFixed(1)+'" y="'+Math.min(y0,yA).toFixed(1)+'" width="'+(bw*0.28).toFixed(1)+'" height="'+Math.abs(yA-y0).toFixed(1)+'" fill="#4338ca"/>';
-      out += '<rect x="'+(xc+0.5).toFixed(1)+'" y="'+Math.min(y0,yP).toFixed(1)+'" width="'+(bw*0.28).toFixed(1)+'" height="'+Math.abs(yP-y0).toFixed(1)+'" fill="#0284c7"/>';
+      out += '<rect x="'+(xc-bw*0.28).toFixed(1)+'" y="'+Math.min(y0,yA).toFixed(1)+'" width="'+(bw*0.28).toFixed(1)+'" height="'+Math.abs(yA-y0).toFixed(1)+'" fill="'+p.acf+'"/>';
+      out += '<rect x="'+(xc+0.5).toFixed(1)+'" y="'+Math.min(y0,yP).toFixed(1)+'" width="'+(bw*0.28).toFixed(1)+'" height="'+Math.abs(yP-y0).toFixed(1)+'" fill="'+p.pacf+'"/>';
       bPtsHi.push(xc.toFixed(1)+','+py(ap.bartlett95[k]).toFixed(1));
       bPtsLo.push(xc.toFixed(1)+','+py(-ap.bartlett95[k]).toFixed(1));
     }
-    out += '<polyline fill="none" stroke="#dc2626" stroke-dasharray="4,2" points="'+bPtsHi.join(' ')+'"/>';
-    out += '<polyline fill="none" stroke="#dc2626" stroke-dasharray="4,2" points="'+bPtsLo.join(' ')+'"/>';
-    out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="9.5" text-anchor="middle" fill="#334155">ACF (Indigo) / PACF (Blue) + Bartlett 95% Band (LB Q='+fmt(ap.ljungBoxQ,2)+', p='+fmtP(ap.ljungBoxP)+')</text>';
+    out += '<polyline fill="none" stroke="'+p.red+'" stroke-dasharray="4,2" points="'+bPtsHi.join(' ')+'"/>';
+    out += '<polyline fill="none" stroke="'+p.red+'" stroke-dasharray="4,2" points="'+bPtsLo.join(' ')+'"/>';
+    out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="9.5" text-anchor="middle" fill="'+p.ink+'">ACF (Indigo) / PACF (Blue) + Bartlett 95% Band (LB Q='+fmt(ap.ljungBoxQ,2)+', p='+fmtP(ap.ljungBoxP)+')</text>';
     return svgWrap(W, H, out);
   }
 
   function renderDecompSvg(dc){
-    const W = 450, H = 250, pad = { l: 42, r: 12, t: 10, b: 22 };
+    const p = tsPal(), W = 450, H = 250, pad = { l: 42, r: 12, t: 10, b: 22 };
     const pw = W - pad.l - pad.r, trackH = (H - pad.t - pad.b) / 3 - 4;
     const panels = [
-      { label: 'Obs+Trend', data: dc.y, overlay: dc.trend, col: '#1e293b', ovCol: '#dc2626' },
-      { label: 'Seasonal', data: dc.seasonal, col: '#0284c7' },
-      { label: 'Residual', data: dc.residual, col: '#059669' }
+      { label: 'Obs+Trend', data: dc.y, overlay: dc.trend, col: p.obs, ovCol: p.red },
+      { label: 'Seasonal', data: dc.seasonal, col: p.seas },
+      { label: 'Residual', data: dc.residual, col: p.res }
     ];
     let out = '';
     panels.forEach((pn, pi) => {
       const yTop = pad.t + pi * (trackH + 5);
       const valid = pn.data.filter(Number.isFinite);
-      const lo = Math.min(...valid), hi = Math.max(...valid), sp = Math.max(1e-9, hi - lo);
+      const lo = __psMin(valid), hi = __psMax(valid), sp = Math.max(1e-9, hi - lo);
       const px = i => pad.l + (i / Math.max(1, dc.n - 1)) * pw;
       const py = v => yTop + trackH * (1 - (v - lo) / sp);
-      out += '<rect x="'+pad.l+'" y="'+yTop.toFixed(1)+'" width="'+pw+'" height="'+trackH.toFixed(1)+'" fill="none" stroke="#cbd5e1"/>';
+      out += '<rect x="'+pad.l+'" y="'+yTop.toFixed(1)+'" width="'+pw+'" height="'+trackH.toFixed(1)+'" fill="none" stroke="'+p.grid+'"/>';
       const pts = []; pn.data.forEach((v, i) => { if(Number.isFinite(v)) pts.push(px(i).toFixed(1)+','+py(v).toFixed(1)); });
       if(pts.length > 1) out += '<polyline fill="none" stroke="'+pn.col+'" stroke-width="1.4" points="'+pts.join(' ')+'"/>';
       if(pn.overlay){
         const oPts = []; pn.overlay.forEach((v, i) => { if(Number.isFinite(v)) oPts.push(px(i).toFixed(1)+','+py(v).toFixed(1)); });
         if(oPts.length > 1) out += '<polyline fill="none" stroke="'+pn.ovCol+'" stroke-width="1.6" points="'+oPts.join(' ')+'"/>';
       }
-      out += '<text x="'+(pad.l+4)+'" y="'+(yTop+10).toFixed(1)+'" font-size="8.5" fill="#334155">'+pn.label+'</text>';
+      out += '<text x="'+(pad.l+4)+'" y="'+(yTop+10).toFixed(1)+'" font-size="8.5" fill="'+p.ink+'">'+pn.label+'</text>';
     });
     return svgWrap(W, H, out);
   }
 
   function renderHwSvg(hw){
-    const W = 450, H = 250, pad = { l: 46, r: 14, t: 18, b: 36 };
+    const p = tsPal(), W = 450, H = 250, pad = { l: 46, r: 14, t: 18, b: 36 };
     const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
     const totN = hw.n + hw.horizon;
-    const yLo = Math.min(...hw.y, ...hw.lo95), yHi = Math.max(...hw.y, ...hw.hi95);
+    const yLo = Math.min(__psMin(hw.y), __psMin(hw.lo95)), yHi = Math.max(__psMax(hw.y), __psMax(hw.hi95));
     const sp = Math.max(1e-9, yHi - yLo);
     const px = i => pad.l + (i / Math.max(1, totN - 1)) * pw;
     const py = v => pad.t + ph * (1 - (v - (yLo - 0.08 * sp)) / (1.16 * sp));
-    let out = '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="#334155"/>';
+    let out = '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="'+p.frame+'"/>';
     // 95% forecast polygon
     const upper = hw.hi95.map((v, k) => px(hw.n + k).toFixed(1)+','+py(v).toFixed(1));
     const lower = hw.lo95.map((v, k) => px(hw.n + k).toFixed(1)+','+py(v).toFixed(1)).reverse();
-    out += '<polygon fill="#bfdbfe" opacity="0.55" points="'+upper.concat(lower).join(' ')+'"/>';
-    out += '<polyline fill="none" stroke="#1e3a8a" stroke-width="1.7" points="'+hw.y.map((v,i)=>px(i).toFixed(1)+','+py(v).toFixed(1)).join(' ')+'"/>';
-    out += '<polyline fill="none" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="3,2" points="'+hw.fitted.map((v,i)=>px(i).toFixed(1)+','+py(v).toFixed(1)).join(' ')+'"/>';
+    out += '<polygon fill="'+p.fan+'" opacity="0.7" points="'+upper.concat(lower).join(' ')+'"/>';
+    out += '<polyline fill="none" stroke="'+p.hwBase+'" stroke-width="1.7" points="'+hw.y.map((v,i)=>px(i).toFixed(1)+','+py(v).toFixed(1)).join(' ')+'"/>';
+    out += '<polyline fill="none" stroke="'+p.fitDash+'" stroke-width="1.2" stroke-dasharray="3,2" points="'+hw.fitted.map((v,i)=>px(i).toFixed(1)+','+py(v).toFixed(1)).join(' ')+'"/>';
     const fcPts = [px(hw.n-1).toFixed(1)+','+py(hw.y[hw.n-1]).toFixed(1)].concat(hw.forecasts.map((v,k)=>px(hw.n+k).toFixed(1)+','+py(v).toFixed(1)));
-    out += '<polyline fill="none" stroke="#7c3aed" stroke-width="2" points="'+fcPts.join(' ')+'"/>';
-    out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="9.5" text-anchor="middle" fill="#334155">Holt-Winters ('+hw.mode+', RMSE='+fmt(hw.rmse,3)+', +'+hw.horizon+' Forecast & 95% Fan)</text>';
+    out += '<polyline fill="none" stroke="'+p.fc+'" stroke-width="2" points="'+fcPts.join(' ')+'"/>';
+    out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="9.5" text-anchor="middle" fill="'+p.ink+'">Holt-Winters ('+hw.mode+', RMSE='+fmt(hw.rmse,3)+', +'+hw.horizon+' Forecast & 95% Fan)</text>';
     return svgWrap(W, H, out);
   }
 
   function renderTrendSvg(tr){
-    const W = 450, H = 250, pad = { l: 46, r: 14, t: 18, b: 36 };
+    const p = tsPal(), W = 450, H = 250, pad = { l: 46, r: 14, t: 18, b: 36 };
     const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
-    const xLo = Math.min(...tr.t), xHi = Math.max(...tr.t), yLo = Math.min(...tr.y), yHi = Math.max(...tr.y);
+    const xLo = __psMin(tr.t), xHi = __psMax(tr.t), yLo = __psMin(tr.y), yHi = __psMax(tr.y);
     const spY = Math.max(1e-9, yHi - yLo);
     const px = v => pad.l + ((v - xLo) / Math.max(1e-9, xHi - xLo)) * pw;
     const py = v => pad.t + ph * (1 - (v - (yLo - 0.08 * spY)) / (1.16 * spY));
-    let out = '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="#334155"/>';
-    out += '<polyline fill="none" stroke="#0369a1" stroke-width="1.6" points="'+tr.t.map((tv,i)=>px(tv).toFixed(1)+','+py(tr.y[i]).toFixed(1)).join(' ')+'"/>';
-    out += '<line x1="'+px(xLo).toFixed(1)+'" y1="'+py(tr.senIntercept + tr.senSlope * xLo).toFixed(1)+'" x2="'+px(xHi).toFixed(1)+'" y2="'+py(tr.senIntercept + tr.senSlope * xHi).toFixed(1)+'" stroke="#dc2626" stroke-width="1.8" stroke-dasharray="5,3"/>';
+    let out = '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="'+p.frame+'"/>';
+    out += '<polyline fill="none" stroke="'+p.pacf+'" stroke-width="1.6" points="'+tr.t.map((tv,i)=>px(tv).toFixed(1)+','+py(tr.y[i]).toFixed(1)).join(' ')+'"/>';
+    out += '<line x1="'+px(xLo).toFixed(1)+'" y1="'+py(tr.senIntercept + tr.senSlope * xLo).toFixed(1)+'" x2="'+px(xHi).toFixed(1)+'" y2="'+py(tr.senIntercept + tr.senSlope * xHi).toFixed(1)+'" stroke="'+p.red+'" stroke-width="1.8" stroke-dasharray="5,3"/>';
     tr.changepoints.forEach(cp => {
-      out += '<line x1="'+px(cp.tVal).toFixed(1)+'" y1="'+pad.t+'" x2="'+px(cp.tVal).toFixed(1)+'" y2="'+(pad.t+ph)+'" stroke="#7c3aed" stroke-width="1.8" stroke-dasharray="3,2"/>';
+      out += '<line x1="'+px(cp.tVal).toFixed(1)+'" y1="'+pad.t+'" x2="'+px(cp.tVal).toFixed(1)+'" y2="'+(pad.t+ph)+'" stroke="'+p.fc+'" stroke-width="1.8" stroke-dasharray="3,2"/>';
     });
-    out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="9.5" text-anchor="middle" fill="#334155">Sen Slope='+fmt(tr.senSlope,4)+' (MK p='+fmtP(tr.mkP)+', Change-Points='+tr.changepoints.length+')</text>';
+    out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="9.5" text-anchor="middle" fill="'+p.ink+'">Sen Slope='+fmt(tr.senSlope,4)+' (MK p='+fmtP(tr.mkP)+', Change-Points='+tr.changepoints.length+')</text>';
     return svgWrap(W, H, out);
   }
 

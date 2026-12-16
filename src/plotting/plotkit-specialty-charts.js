@@ -10,7 +10,7 @@
   const ex=K.ext(pts.map(p=>p[0]),.03),ey=K.ext(pts.map(p=>p[1]),.03),fr=K.frame(g,{xr:ex,yr:ey,xl:K.lab('xAxisLabelInput',K.name(xi)),yl:K.lab('yAxisLabelInput',K.name(yis[0])),title:'Hexbin density',mg:{right:70},noGrid:true});if(!fr)return;
   const nb=Math.max(4,Math.min(80,S.bins|0)),sz=fr.pw/(nb*1.7320508),cells=new Map();
   pts.forEach(p=>{const px=fr.X(p[0])-fr.mg.left,py=fr.Y(p[1])-fr.mg.top,q=(px*1.7320508/3-py/3)/sz,r=(2/3*py)/sz;let x=q,z=r,y=-x-z,rx=Math.round(x),ry=Math.round(y),rz=Math.round(z);const dx=Math.abs(rx-x),dy=Math.abs(ry-y),dz=Math.abs(rz-z);if(dx>dy&&dx>dz)rx=-ry-rz;else if(dy>dz)ry=-rx-rz;else rz=-rx-ry;const k=rx+','+rz,c=cells.get(k);c?c.n++:cells.set(k,{q:rx,r:rz,n:1})});
-  const cs=[...cells.values()],mx=Math.max(...cs.map(c=>c.n)),mn=S.minc|0,ctx=g.ctx,t=v=>S.log?Math.log(v)/Math.log(Math.max(2,mx)):(v-1)/Math.max(1,mx-1);
+  const cs=[...cells.values()],mx=(typeof __psMax==='function'?__psMax(cs.map(c=>c.n)):Math.max.apply(null,cs.map(c=>c.n))),mn=S.minc|0,ctx=g.ctx,t=v=>S.log?Math.log(v)/Math.log(Math.max(2,mx)):(v-1)/Math.max(1,mx-1);
   ctx.save();ctx.beginPath();ctx.rect(fr.mg.left,fr.mg.top,fr.pw,fr.ph);ctx.clip();
   cs.forEach(c=>{if(c.n<mn)return;const cx=fr.mg.left+sz*1.7320508*(c.q+c.r/2),cy=fr.mg.top+sz*1.5*c.r;ctx.beginPath();for(let k=0;k<6;k++){const a=Math.PI/180*(60*k-30);ctx.lineTo(cx+sz*Math.cos(a),cy+sz*Math.sin(a))}ctx.closePath();ctx.fillStyle=K.ramp(S.ramp,t(c.n));ctx.fill();ctx.strokeStyle='rgba(255,255,255,.35)';ctx.stroke();
    if(S.lab&&sz>11){ctx.fillStyle=t(c.n)>.55&&S.ramp!=='heat'&&S.ramp!=='blues'?'#111':'#fff';ctx.font='10px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(c.n,cx,cy)}
@@ -43,7 +43,7 @@
 (function(){
  const K=window.PSK;if(!K||!K.ramp)return;const $=id=>document.getElementById(id);
  function squarify(items,x,y,w,h){const out=[],tot=items.reduce((s,i)=>s+i.v,0);if(!tot)return out;let rest=items.map(i=>({...i,a:i.v/tot*w*h}));
-  const worst=(row,side)=>{const s=row.reduce((t,i)=>t+i.a,0),mx=Math.max(...row.map(i=>i.a)),mn=Math.min(...row.map(i=>i.a));return Math.max(side*side*mx/(s*s),s*s/(side*side*mn))};
+  const worst=(row,side)=>{const s=row.reduce((t,i)=>t+i.a,0),areas=row.map(i=>i.a),mx=(typeof __psMax==='function'?__psMax(areas):Math.max.apply(null,areas)),mn=(typeof __psMin==='function'?__psMin(areas):Math.min.apply(null,areas));return Math.max(side*side*mx/(s*s),s*s/(side*side*mn))};
   while(rest.length){const side=Math.min(w,h);let row=[rest[0]],k=1;while(k<rest.length&&worst(row.concat(rest[k]),side)<=worst(row,side)){row.push(rest[k]);k++}
    const s=row.reduce((t,i)=>t+i.a,0);if(w>=h){const rw=s/h;let yy=y;row.forEach(i=>{const hh=i.a/rw;out.push({...i,x,y:yy,w:rw,h:hh});yy+=hh});x+=rw;w-=rw}else{const rh=s/w;let xx=x;row.forEach(i=>{const ww=i.a/rh;out.push({...i,x:xx,y,w:ww,h:rh});xx+=ww});y+=rh;h-=rh}rest=rest.slice(row.length)}return out}
  K.reg('treemap','Treemap (area = value)',function(){
@@ -138,8 +138,8 @@
         for(let i=0;i<n;i++){ const s=String(cols[si].values[i]==null?'':cols[si].values[i]).trim(), t=String(cols[ti].values[i]==null?'':cols[ti].values[i]).trim(); const raw=String(cols[vi].values[i]==null?'':cols[vi].values[i]).trim(); const v=Number(raw.replace(/,/g,'')); rows.push({s,t,v}); }
         const L=layout(rows);
         if(!L.links.length){ window._pkUi.err(b,'No valid flows found. Check that Value holds positive numbers and Source/Target are filled.'); return false; }
-        const maxCol=Math.max(...Array.from({length:L.ncol},(_,c)=>L.nodes.filter(x=>x.depth===c).length));
-        const L2=layout(rows,{h:Math.max(320,Math.min(1000,maxCol*34+60))}), ttlVal=q('#sk73T').value, dkNow=document.body.getAttribute('data-theme')==='dark';
+        const colCounts=Array.from({length:L.ncol},(_,c)=>L.nodes.filter(x=>x.depth===c).length), maxCol=typeof __psMax==='function'?__psMax(colCounts):Math.max.apply(null,colCounts);
+        const L2=layout(rows,{h:Math.max(320,Math.min(1000,maxCol*34+60))}), ttlVal=q('#sk73T').value, dkNow=document.documentElement.dataset.theme==='dark'||document.body.getAttribute('data-theme')==='dark';
         const makeS=(dk)=>svg(L2,{title:ttlVal,dark:!!dk}), S=makeS(false), Sp=makeS(dkNow);
         PS.dialog('Sankey — '+L2.nodes.length+' nodes, '+L2.links.length+' flows'+(L2.dropped?' ('+L2.dropped+' circular flow(s) skipped)':''),
           '<div style="overflow:auto;max-height:60vh;background:var(--card,#fff);border:1px solid var(--line,#ccc);border-radius:6px">'+Sp+'</div>',

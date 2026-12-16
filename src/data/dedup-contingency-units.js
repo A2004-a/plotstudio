@@ -170,7 +170,7 @@
   const sc=new Array(k).fill(0);all.forEach((o,i)=>{sc[o.gi]+=P.qnorm(.5+rk[i]/(2*(N+1)))});const a=all.map((o,i)=>P.qnorm(.5+rk[i]/(2*(N+1)))),am=mean(a),V=a.reduce((s,x)=>s+(x-am)**2,0)/(N-1);
   const T=sc.reduce((s,t,i)=>s+n[i]*(t/n[i]-am)**2,0)/V;return{stat:T,df:k-1,p:P.chiP(T,k-1)}}
  P.varTests=(G)=>{if(G.length<2||G.some(g=>g.length<2))throw new Error('Need at least two groups with two or more values each.');return{bartlett:bartlett(G),levene:levene(G,'mean'),bf:levene(G,'median'),fligner:fligner(G)}};
- const TH='style="border:1px solid #999;padding:3px 7px;background:#e8eef7;text-align:left"',TD='style="border:1px solid #ccc;padding:3px 7px"';
+ const TH='style="border:1px solid var(--line,#999);padding:3px 7px;background:var(--bg-muted,#e8eef7);color:var(--ink,#0f172a);text-align:left"',TD='style="border:1px solid var(--line,#ccc);padding:3px 7px"';
  function show(names,G){let R;try{R=P.varTests(G)}catch(e){return setStatus('Variance tests: '+e.message)}
   const pf=p=>p<0.0001?'< 0.0001':fm(p,4),row=(n,t,note)=>'<tr><td '+TD+'>'+n+'</td><td '+TD+'>'+fm(t.stat,4)+'</td><td '+TD+'>'+t.df+(t.df2?', '+t.df2:'')+'</td><td '+TD+'><b>'+pf(t.p)+'</b></td><td '+TD+' class="small">'+note+'</td></tr>';
   const minP=Math.min(R.bf.p,R.fligner.p),sd=G.map(g=>Math.sqrt(vr(g))),ratio=Math.max(...sd)/Math.min(...sd);

@@ -64,9 +64,16 @@
     const cx = b0 / b1;
     const seCx = (syx / Math.abs(b1)) * Math.sqrt(1 / n + (ym * ym) / (b1 * b1 * scc));
     const tCrit = tInv(0.975, n - 2);
+    const gFiel = (tCrit * tCrit * syx * syx) / Math.max(1e-30, b1 * b1 * scc);
+    let ciLo = cx - tCrit * seCx, ciHi = cx + tCrit * seCx;
+    if(gFiel < 0.99){
+      const cxCenter = -cm + (ym / b1) / (1 - gFiel);
+      const hw = (tCrit * syx / (Math.abs(b1) * (1 - gFiel))) * Math.sqrt((1 - gFiel) / n + (ym * ym) / (b1 * b1 * scc));
+      ciLo = cxCenter - hw; ciHi = cxCenter + hw;
+    }
     return {
       n, b0, b1, syx, r2,
-      cx, seCx, ciLo: cx - tCrit * seCx, ciHi: cx + tCrit * seCx,
+      cx, seCx, ciLo, ciHi,
       cAdded, signalY
     };
   }
@@ -77,12 +84,15 @@
     const n = x.length;
     if(n < 4) throw new Error('Calibration needs at least 4 standards for Mandel/ICH analysis.');
     const weightMode = opts.weight || 'none'; // none | invX | invX2
-    const w = x.map(xv => {
-      const ax = Math.max(1e-9, Math.abs(xv));
+    const posX = x.filter(v => v > 0);
+    const xFloor = posX.length ? __psMin(posX) : 1;
+    const wOfX = xv => {
+      const ax = Math.max(Math.abs(xv), xFloor);
       if(weightMode === 'invX') return 1 / ax;
       if(weightMode === 'invX2') return 1 / (ax * ax);
       return 1;
-    });
+    };
+    const w = x.map(wOfX);
     const sw = w.reduce((a, b) => a + b, 0);
     const xw = w.reduce((s, wi, i) => s + wi * x[i], 0) / sw;
     const yw = w.reduce((s, wi, i) => s + wi * y[i], 0) / sw;
@@ -92,9 +102,14 @@
       sxx += w[i] * dx * dx; syy += w[i] * dy * dy; sxy += w[i] * dx * dy;
     }
     const slope = sxy / sxx, intercept = yw - slope * xw;
-    let sseLin = 0;
-    for(let i = 0; i < n; i++) sseLin += w[i] * Math.pow(y[i] - (intercept + slope * x[i]), 2);
+    let sseLin = 0, sseUnw = 0;
+    for(let i = 0; i < n; i++){
+      const r = y[i] - (intercept + slope * x[i]);
+      sseLin += w[i] * r * r;
+      sseUnw += r * r;
+    }
     const syx = Math.sqrt(sseLin / (n - 2));
+    const syxUnw = Math.sqrt(sseUnw / (n - 2));
     const r2 = syy > 0 ? Math.max(0, 1 - sseLin / syy) : 1;
 
     // Mandel Linearity F-test (compare deg-2 weighted poly vs linear)
@@ -124,15 +139,24 @@
       mandelP = fP(mandelF, 1, n - 3);
     }
 
-    const sigmaRef = Number.isFinite(opts.blankSd) && opts.blankSd > 0 ? opts.blankSd : syx;
+    const sigmaRef = Number.isFinite(opts.blankSd) && opts.blankSd > 0 ? opts.blankSd : syxUnw;
     const lod = (3.3 * sigmaRef) / Math.max(1e-15, Math.abs(slope));
     const loq = (10.0 * sigmaRef) / Math.max(1e-15, Math.abs(slope));
     const tCrit = tInv(0.975, n - 2);
+    const gFiel = (tCrit * tCrit * syx * syx) / Math.max(1e-30, slope * slope * sxx);
 
     const unknowns = (unknownYs || []).filter(Number.isFinite).map(y0 => {
       const xHat = (y0 - intercept) / slope;
-      const seX = (syx / Math.abs(slope)) * Math.sqrt(1 + 1 / n + Math.pow(y0 - yw, 2) / (slope * slope * sxx));
-      return { y0, xHat, seX, ciLo: xHat - tCrit * seX, ciHi: xHat + tCrit * seX };
+      const wPred = wOfX(xHat);
+      const vBase = (1 / wPred + 1 / sw);
+      const seX = (syx / Math.abs(slope)) * Math.sqrt(vBase + Math.pow(y0 - yw, 2) / (slope * slope * sxx));
+      let ciLo = xHat - tCrit * seX, ciHi = xHat + tCrit * seX;
+      if(gFiel < 0.99){
+        const xC = xw + ((y0 - yw) / slope) / (1 - gFiel);
+        const hw = (tCrit * syx / (Math.abs(slope) * (1 - gFiel))) * Math.sqrt((1 - gFiel) * vBase + Math.pow(y0 - yw, 2) / (slope * slope * sxx));
+        ciLo = xC - hw; ciHi = xC + hw;
+      }
+      return { y0, xHat, seX, ciLo, ciHi };
     });
 
     return { n, weightMode, slope, intercept, syx, r2, mandelF, mandelP, lod, loq, unknowns, x, y };
@@ -225,71 +249,78 @@
   }
 
   /* ---- SVG Renderers ---- */
+  function chPal(){
+    const dk = typeof document !== 'undefined' && (document.documentElement.getAttribute('data-theme') === 'dark' || document.body.getAttribute('data-theme') === 'dark');
+    return dk
+      ? { bg: '#181e27', ink: '#e2e8f0', sub: '#94a3b8', frame: '#475569', fit: '#34d399', red: '#f87171', blue: '#60a5fa', warn: '#fbbf24', unk: '#f472b6', ring: '#0f172a' }
+      : { bg: '#ffffff', ink: '#334155', sub: '#94a3b8', frame: '#334155', fit: '#065f46', red: '#dc2626', blue: '#1d4ed8', warn: '#f59e0b', unk: '#be185d', ring: '#ffffff' };
+  }
   function svgWrap(w, h, inner){
-    return '<svg viewBox="0 0 '+w+' '+h+'" width="'+w+'" height="'+h+'" xmlns="http://www.w3.org/2000/svg"><rect x="0" y="0" width="'+w+'" height="'+h+'" fill="#fff"/>'+inner+'</svg>';
+    const p = chPal();
+    return '<svg viewBox="0 0 '+w+' '+h+'" width="'+w+'" height="'+h+'" xmlns="http://www.w3.org/2000/svg"><rect x="0" y="0" width="'+w+'" height="'+h+'" fill="'+p.bg+'"/>'+inner+'</svg>';
   }
 
   function renderStdAddSvg(sa){
-    const W = 440, H = 248, pad = { l: 48, r: 16, t: 18, b: 36 };
+    const p = chPal(), W = 440, H = 248, pad = { l: 48, r: 16, t: 18, b: 36 };
     const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
-    const xLo = Math.min(-sa.cx * 1.2, 0), xHi = Math.max(...sa.cAdded) * 1.1;
-    const yLo = 0, yHi = Math.max(...sa.signalY) * 1.15;
+    const xLo = Math.min(-sa.cx * 1.2, 0), xHi = __psMax(sa.cAdded) * 1.1;
+    const yLo = 0, yHi = __psMax(sa.signalY) * 1.15;
     const px = v => pad.l + ((v - xLo) / Math.max(1e-9, xHi - xLo)) * pw;
     const py = v => pad.t + ph * (1 - (v - yLo) / Math.max(1e-9, yHi - yLo));
-    let out = '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="#334155"/>';
-    out += '<line x1="'+px(0).toFixed(1)+'" y1="'+pad.t+'" x2="'+px(0).toFixed(1)+'" y2="'+(pad.t+ph)+'" stroke="#94a3b8" stroke-dasharray="3,2"/>';
-    out += '<line x1="'+px(-sa.cx).toFixed(1)+'" y1="'+py(0).toFixed(1)+'" x2="'+px(xHi).toFixed(1)+'" y2="'+py(sa.b0 + sa.b1 * xHi).toFixed(1)+'" stroke="#dc2626" stroke-width="2"/>';
-    sa.cAdded.forEach((c, i) => out += '<circle cx="'+px(c).toFixed(1)+'" cy="'+py(sa.signalY[i]).toFixed(1)+'" r="3.8" fill="#1d4ed8"/>');
-    out += '<circle cx="'+px(-sa.cx).toFixed(1)+'" cy="'+py(0).toFixed(1)+'" r="4.5" fill="#065f46"/>';
-    out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="9.5" text-anchor="middle" fill="#334155">Added Conc (Intercept -Cx = -'+fmt(sa.cx,3)+' +/- '+fmt(sa.seCx,3)+')</text>';
+    let out = '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="'+p.frame+'"/>';
+    out += '<line x1="'+px(0).toFixed(1)+'" y1="'+pad.t+'" x2="'+px(0).toFixed(1)+'" y2="'+(pad.t+ph)+'" stroke="'+p.sub+'" stroke-dasharray="3,2"/>';
+    out += '<line x1="'+px(-sa.cx).toFixed(1)+'" y1="'+py(0).toFixed(1)+'" x2="'+px(xHi).toFixed(1)+'" y2="'+py(sa.b0 + sa.b1 * xHi).toFixed(1)+'" stroke="'+p.red+'" stroke-width="2"/>';
+    sa.cAdded.forEach((c, i) => out += '<circle cx="'+px(c).toFixed(1)+'" cy="'+py(sa.signalY[i]).toFixed(1)+'" r="3.8" fill="'+p.blue+'"/>');
+    out += '<circle cx="'+px(-sa.cx).toFixed(1)+'" cy="'+py(0).toFixed(1)+'" r="4.5" fill="'+p.fit+'"/>';
+    out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="9.5" text-anchor="middle" fill="'+p.ink+'">Added Conc (Intercept -Cx = -'+fmt(sa.cx,3)+' +/- '+fmt(sa.seCx,3)+')</text>';
     return svgWrap(W, H, out);
   }
 
   function renderCalSvg(cal){
-    const W = 440, H = 248, pad = { l: 48, r: 16, t: 18, b: 36 };
+    const p = chPal(), W = 440, H = 248, pad = { l: 48, r: 16, t: 18, b: 36 };
     const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
-    const xLo = Math.min(0, ...cal.x), xHi = Math.max(...cal.x, cal.loq * 1.1) * 1.08;
-    const yLo = Math.min(0, ...cal.y), yHi = Math.max(...cal.y) * 1.12;
+    const xLo = Math.min(0, __psMin(cal.x)), xHi = Math.max(__psMax(cal.x), cal.loq * 1.1) * 1.08;
+    const yLo = Math.min(0, __psMin(cal.y)), yHi = __psMax(cal.y) * 1.12;
     const px = v => pad.l + ((v - xLo) / Math.max(1e-9, xHi - xLo)) * pw;
     const py = v => pad.t + ph * (1 - (v - yLo) / Math.max(1e-9, yHi - yLo));
-    let out = '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="#334155"/>';
-    out += '<line x1="'+px(xLo).toFixed(1)+'" y1="'+py(cal.intercept + cal.slope * xLo).toFixed(1)+'" x2="'+px(xHi).toFixed(1)+'" y2="'+py(cal.intercept + cal.slope * xHi).toFixed(1)+'" stroke="#065f46" stroke-width="2"/>';
-    out += '<line x1="'+px(cal.lod).toFixed(1)+'" y1="'+pad.t+'" x2="'+px(cal.lod).toFixed(1)+'" y2="'+(pad.t+ph)+'" stroke="#f59e0b" stroke-dasharray="4,3"/>';
-    out += '<line x1="'+px(cal.loq).toFixed(1)+'" y1="'+pad.t+'" x2="'+px(cal.loq).toFixed(1)+'" y2="'+(pad.t+ph)+'" stroke="#dc2626" stroke-dasharray="4,3"/>';
-    cal.x.forEach((xv, i) => out += '<circle cx="'+px(xv).toFixed(1)+'" cy="'+py(cal.y[i]).toFixed(1)+'" r="3.6" fill="#1d4ed8"/>');
-    cal.unknowns.forEach(u => out += '<circle cx="'+px(u.xHat).toFixed(1)+'" cy="'+py(u.y0).toFixed(1)+'" r="4.8" fill="#be185d" stroke="#fff"/>');
-    out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="9.5" text-anchor="middle" fill="#334155">Calibration (LOD='+fmt(cal.lod,3)+', LOQ='+fmt(cal.loq,3)+', Mandel p='+fmtP(cal.mandelP)+')</text>';
+    let out = '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="'+p.frame+'"/>';
+    out += '<line x1="'+px(xLo).toFixed(1)+'" y1="'+py(cal.intercept + cal.slope * xLo).toFixed(1)+'" x2="'+px(xHi).toFixed(1)+'" y2="'+py(cal.intercept + cal.slope * xHi).toFixed(1)+'" stroke="'+p.fit+'" stroke-width="2"/>';
+    out += '<line x1="'+px(cal.lod).toFixed(1)+'" y1="'+pad.t+'" x2="'+px(cal.lod).toFixed(1)+'" y2="'+(pad.t+ph)+'" stroke="'+p.warn+'" stroke-dasharray="4,3"/>';
+    out += '<line x1="'+px(cal.loq).toFixed(1)+'" y1="'+pad.t+'" x2="'+px(cal.loq).toFixed(1)+'" y2="'+(pad.t+ph)+'" stroke="'+p.red+'" stroke-dasharray="4,3"/>';
+    cal.x.forEach((xv, i) => out += '<circle cx="'+px(xv).toFixed(1)+'" cy="'+py(cal.y[i]).toFixed(1)+'" r="3.6" fill="'+p.blue+'"/>');
+    cal.unknowns.forEach(u => out += '<circle cx="'+px(u.xHat).toFixed(1)+'" cy="'+py(u.y0).toFixed(1)+'" r="4.8" fill="'+p.unk+'" stroke="'+p.ring+'"/>');
+    out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="9.5" text-anchor="middle" fill="'+p.ink+'">Calibration (LOD='+fmt(cal.lod,3)+', LOQ='+fmt(cal.loq,3)+', Mandel p='+fmtP(cal.mandelP)+')</text>';
     return svgWrap(W, H, out);
   }
 
   function renderBaSvg(ba){
-    const W = 440, H = 248, pad = { l: 48, r: 16, t: 18, b: 36 };
+    const p = chPal(), W = 440, H = 248, pad = { l: 48, r: 16, t: 18, b: 36 };
     const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
-    const xLo = Math.min(...ba.means), xHi = Math.max(...ba.means);
-    const yLo = Math.min(ba.loaLo, ...ba.diffs), yHi = Math.max(ba.loaHi, ...ba.diffs);
+    const xLo = __psMin(ba.means), xHi = __psMax(ba.means);
+    const yLo = Math.min(ba.loaLo, __psMin(ba.diffs)), yHi = Math.max(ba.loaHi, __psMax(ba.diffs));
     const ys = Math.max(1e-9, yHi - yLo), loY = yLo - 0.14 * ys, hiY = yHi + 0.14 * ys;
     const px = v => pad.l + ((v - xLo) / Math.max(1e-9, xHi - xLo)) * pw;
     const py = v => pad.t + ph * (1 - (v - loY) / (hiY - loY));
-    let out = '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="#334155"/>';
-    out += '<line x1="'+pad.l+'" y1="'+py(ba.bias).toFixed(1)+'" x2="'+(pad.l+pw)+'" y2="'+py(ba.bias).toFixed(1)+'" stroke="#1d4ed8" stroke-width="1.8"/>';
-    out += '<line x1="'+pad.l+'" y1="'+py(ba.loaHi).toFixed(1)+'" x2="'+(pad.l+pw)+'" y2="'+py(ba.loaHi).toFixed(1)+'" stroke="#dc2626" stroke-dasharray="4,3"/>';
-    out += '<line x1="'+pad.l+'" y1="'+py(ba.loaLo).toFixed(1)+'" x2="'+(pad.l+pw)+'" y2="'+py(ba.loaLo).toFixed(1)+'" stroke="#dc2626" stroke-dasharray="4,3"/>';
-    ba.means.forEach((m, i) => out += '<circle cx="'+px(m).toFixed(1)+'" cy="'+py(ba.diffs[i]).toFixed(1)+'" r="3.6" fill="#065f46" opacity="0.85"/>');
-    out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="9.5" text-anchor="middle" fill="#334155">Bland-Altman Mean (Bias='+fmt(ba.bias,3)+', LoA=['+fmt(ba.loaLo,2)+', '+fmt(ba.loaHi,2)+'])</text>';
+    let out = '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="'+p.frame+'"/>';
+    out += '<line x1="'+pad.l+'" y1="'+py(ba.bias).toFixed(1)+'" x2="'+(pad.l+pw)+'" y2="'+py(ba.bias).toFixed(1)+'" stroke="'+p.blue+'" stroke-width="1.8"/>';
+    out += '<line x1="'+pad.l+'" y1="'+py(ba.loaHi).toFixed(1)+'" x2="'+(pad.l+pw)+'" y2="'+py(ba.loaHi).toFixed(1)+'" stroke="'+p.red+'" stroke-dasharray="4,3"/>';
+    out += '<line x1="'+pad.l+'" y1="'+py(ba.loaLo).toFixed(1)+'" x2="'+(pad.l+pw)+'" y2="'+py(ba.loaLo).toFixed(1)+'" stroke="'+p.red+'" stroke-dasharray="4,3"/>';
+    ba.means.forEach((m, i) => out += '<circle cx="'+px(m).toFixed(1)+'" cy="'+py(ba.diffs[i]).toFixed(1)+'" r="3.6" fill="'+p.fit+'" opacity="0.85"/>');
+    out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="9.5" text-anchor="middle" fill="'+p.ink+'">Bland-Altman Mean (Bias='+fmt(ba.bias,3)+', LoA=['+fmt(ba.loaLo,2)+', '+fmt(ba.loaHi,2)+'])</text>';
     return svgWrap(W, H, out);
   }
 
   function renderPbSvg(pb, dm){
-    const W = 440, H = 248, pad = { l: 48, r: 16, t: 18, b: 36 };
+    const p = chPal(), W = 440, H = 248, pad = { l: 48, r: 16, t: 18, b: 36 };
     const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
-    const lo = Math.min(...pb.x, ...pb.y), hi = Math.max(...pb.x, ...pb.y), sp = Math.max(1e-9, hi - lo);
+    const lo = Math.min(__psMin(pb.x), __psMin(pb.y)), hi = Math.max(__psMax(pb.x), __psMax(pb.y)), sp = Math.max(1e-9, hi - lo);
     const px = v => pad.l + ((v - lo) / sp) * pw, py = v => pad.t + ph * (1 - (v - lo) / sp);
-    let out = '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="#334155"/>';
-    out += '<line x1="'+pad.l+'" y1="'+(pad.t+ph)+'" x2="'+(pad.l+pw)+'" y2="'+pad.t+'" stroke="#94a3b8" stroke-dasharray="4,3"/>';
-    out += '<line x1="'+px(lo).toFixed(1)+'" y1="'+py(pb.intercept + pb.slope * lo).toFixed(1)+'" x2="'+px(hi).toFixed(1)+'" y2="'+py(pb.intercept + pb.slope * hi).toFixed(1)+'" stroke="#065f46" stroke-width="2"/>';
-    if(dm) out += '<line x1="'+px(lo).toFixed(1)+'" y1="'+py(dm.intercept + dm.slope * lo).toFixed(1)+'" x2="'+px(hi).toFixed(1)+'" y2="'+py(dm.intercept + dm.slope * hi).toFixed(1)+'" stroke="#dc2626" stroke-width="1.6" stroke-dasharray="5,2"/>';
-    pb.x.forEach((xv, i) => out += '<circle cx="'+px(xv).toFixed(1)+'" cy="'+py(pb.y[i]).toFixed(1)+'" r="3.6" fill="#1d4ed8"/>');
-    out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="9.5" text-anchor="middle" fill="#334155">Passing-Bablok Slope='+fmt(pb.slope,3)+' (Green) vs Deming (Red) vs Y=X</text>';
+    let out = '<rect x="'+pad.l+'" y="'+pad.t+'" width="'+pw+'" height="'+ph+'" fill="none" stroke="'+p.frame+'"/>';
+    out += '<line x1="'+pad.l+'" y1="'+(pad.t+ph)+'" x2="'+(pad.l+pw)+'" y2="'+pad.t+'" stroke="'+p.sub+'" stroke-dasharray="4,3"/>';
+    out += '<line x1="'+px(lo).toFixed(1)+'" y1="'+py(pb.intercept + pb.slope * lo).toFixed(1)+'" x2="'+px(hi).toFixed(1)+'" y2="'+py(pb.intercept + pb.slope * hi).toFixed(1)+'" stroke="'+p.fit+'" stroke-width="2"/>';
+    if(dm) out += '<line x1="'+px(lo).toFixed(1)+'" y1="'+py(dm.intercept + dm.slope * lo).toFixed(1)+'" x2="'+px(hi).toFixed(1)+'" y2="'+py(dm.intercept + dm.slope * hi).toFixed(1)+'" stroke="'+p.red+'" stroke-width="1.6" stroke-dasharray="5,2"/>';
+    pb.x.forEach((xv, i) => out += '<circle cx="'+px(xv).toFixed(1)+'" cy="'+py(pb.y[i]).toFixed(1)+'" r="3.6" fill="'+p.blue+'"/>');
+    out += '<text x="'+(pad.l+pw/2)+'" y="'+(H-8)+'" font-size="9.5" text-anchor="middle" fill="'+p.ink+'">Passing-Bablok Slope='+fmt(pb.slope,3)+' (Green) vs Deming (Red) vs Y=X</text>';
     return svgWrap(W, H, out);
   }
 
@@ -375,6 +406,7 @@
       const cols = window.columns || [], nr = window.numRows || 0;
       const x = [], y = [];
       for(let r = 0; r < nr; r++){
+        if(window._excludedRowIndices && window._excludedRowIndices.has(r)) continue;
         const a = parseFloat(cols[xi].values[r]), b = parseFloat(cols[yi].values[r]);
         if(Number.isFinite(a) && Number.isFinite(b)){ x.push(a); y.push(b); }
       }

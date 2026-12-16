@@ -338,7 +338,7 @@
       ctx.stroke(); });
     ctx.setLineDash([]);
     /* small legend, top-left of plot area */
-    ctx.font='11px Arial'; ctx.textBaseline='middle'; L.forEach((o,i)=>{ const y=ca.top+10+i*15; ctx.fillStyle='rgba(255,255,255,.85)'; const w=ctx.measureText(o.name).width+34; ctx.fillRect(ca.left+6,y-7,w,14); ctx.strokeStyle=o.color; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(ca.left+10,y); ctx.lineTo(ca.left+26,y); ctx.stroke(); ctx.fillStyle='#222'; ctx.fillText(o.name,ca.left+30,y); });
+    const _cfDk=(document.documentElement.dataset.theme==='dark')&&!(c&&c._psExportBg&&/^#f|^white/i.test(c._psExportBg)); ctx.font='11px Arial'; ctx.textBaseline='middle'; L.forEach((o,i)=>{ const y=ca.top+10+i*15; ctx.fillStyle=_cfDk?'rgba(24,30,39,.88)':'rgba(255,255,255,.85)'; const w=ctx.measureText(o.name).width+34; ctx.fillRect(ca.left+6,y-7,w,14); ctx.strokeStyle=o.color; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(ca.left+10,y); ctx.lineTo(ca.left+26,y); ctx.stroke(); ctx.fillStyle=_cfDk?'#e2e8f0':'#222'; ctx.fillText(o.name,ca.left+30,y); });
     ctx.restore();
   }});
   function statsFor(key,d){

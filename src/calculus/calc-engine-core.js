@@ -180,8 +180,8 @@ if(typeof module!=='undefined'&&module.exports) module.exports=PSCalc;
                 {label:'Area '+g(area),data:pts(A.x,A.y.map(function(q,i){return bl==='none'?PC.valueAt(x,v,A.x[i]):q;})),yAxisID:'y',showLine:true,pointRadius:0,borderWidth:0,fill:'origin',backgroundColor:'rgba(31,119,180,.25)'}];
         if(op!=='int') ds.push({label:dl,data:pts(x,D),yAxisID:'y2',borderColor:'#d62728',showLine:true,pointRadius:0,borderWidth:1.6});
         if(op!=='der') ds.push({label:'∫ dx',data:pts(x,I),yAxisID:'y2',borderColor:'#2ca02c',borderDash:[6,4],showLine:true,pointRadius:0,borderWidth:1.6});
-        switchView('graph'); try{ if(chart) chart.destroy(); }catch(_){}
-        chart=new Chart($('mainChart').getContext('2d'),{type:'scatter',data:{datasets:ds},options:{responsive:true,maintainAspectRatio:false,animation:false,scales:{x:{type:'linear',title:{display:true,text:xi>=0?(columns[xi].longName||columns[xi].name):'Row'}},y:{position:'left',title:{display:true,text:yname}},y2:{position:'right',grid:{drawOnChartArea:false},title:{display:true,text:op==='int'?'∫ y dx':op==='der'?dl:dl+'  /  ∫ y dx'}}}}});
+        switchView('graph');
+        psMountMainChart({type:'scatter',data:{datasets:ds},options:{responsive:true,maintainAspectRatio:false,animation:false,scales:{x:{type:'linear',title:{display:true,text:xi>=0?(columns[xi].longName||columns[xi].name):'Row'}},y:{position:'left',title:{display:true,text:yname}},y2:{position:'right',grid:{drawOnChartArea:false},title:{display:true,text:op==='int'?'∫ y dx':op==='der'?dl:dl+'  /  ∫ y dx'}}}}});
         var mi=0,ma=0; D.forEach(function(q,i){ if(q>D[ma]) ma=i; if(q<D[mi]) mi=i; });
         setStatus('Area '+g(area)+' for X='+g(a)+'…'+g(b)+' ['+meth+'; trapezoid '+g(rep.trapezoid)+', Simpson '+g(rep.simpson)+', cubic '+g(rep.cubic)+', est. error ±'+g(rep.err)+']; '+
           'derivative order '+ord+' ('+usedAcc+(usedAcc!==acc?' — reduced, few points':'')+'-order accurate) max '+g(D[ma])+' at X='+g(x[ma])+', min '+g(D[mi])+' at X='+g(x[mi])+(w?'; smoothed SG '+w:'')+'.');
@@ -276,8 +276,8 @@ PC.differentiate=function(x,y,o){ o=o||{}; var m=o.method||'fd',ord=o.order||1;
         }
         if(!defs.length) return setStatus(notes.join('; ')||'Nothing to differentiate.');
         H2.addCols(defs);
-        if($('dfG').checked){ switchView('graph'); try{ if(chart) chart.destroy(); }catch(_){}
-          chart=new Chart($('mainChart').getContext('2d'),{type:'scatter',data:{datasets:ds},options:{responsive:true,maintainAspectRatio:false,animation:false,scales:{x:{type:'linear',title:{display:true,text:xi>=0?(columns[xi].longName||columns[xi].name):'Row'}},y:{title:{display:true,text:'d'+SUP[ord]+'y/dx'+SUP[ord]}}}}}); }
+        if($('dfG').checked){ switchView('graph');
+          psMountMainChart({type:'scatter',data:{datasets:ds},options:{responsive:true,maintainAspectRatio:false,animation:false,scales:{x:{type:'linear',title:{display:true,text:xi>=0?(columns[xi].longName||columns[xi].name):'Row'}},y:{title:{display:true,text:'d'+SUP[ord]+'y/dx'+SUP[ord]}}}}}); }
         setStatus('Derivative order '+ord+' ('+(m==='fd'?'finite difference, '+acc+'th-order':m==='spline'?'cubic spline':'Savitzky–Golay '+w+'/'+p)+') → '+defs.length+' column(s). '+notes.join(' | '));
       });
     var mm=$('dfM'); if(mm) mm.onchange=function(){ var s=mm.value==='sg'; $('dfAw').style.display=m2(mm.value)==='fd'?'':'none'; $('dfWw').style.display=$('dfPw').style.display=s?'':'none'; };
@@ -374,8 +374,8 @@ PC.integrateReport=function(x,y,o){ o=o||{};
         if(!T.name.length) return setStatus(notes.join('; '));
         if($('inRep').checked) putCols([['Integrate: curve',T.name],['Area',T.area],['Area error ±',T.err],['|Area| (absolute)',T.abs],['Area % of total',T.pct],['Peak height',T.h],['Peak X',T.pos],['FWHM',T.fw],['Centroid X',T.cen],['From X',T.a],['To X',T.b]]);
         if(cum.length) putCols(cum);
-        if($('inG').checked&&ds.length){ switchView('graph'); try{ if(chart) chart.destroy(); }catch(_){}
-          chart=new Chart($('mainChart').getContext('2d'),{type:'scatter',data:{datasets:ds},options:{responsive:true,maintainAspectRatio:false,animation:false,scales:{x:{type:'linear',title:{display:true,text:xi>=0?(columns[xi].longName||columns[xi].name):'Row'}},y:{title:{display:true,text:'Y'}}}}}); }
+        if($('inG').checked&&ds.length){ switchView('graph');
+          psMountMainChart({type:'scatter',data:{datasets:ds},options:{responsive:true,maintainAspectRatio:false,animation:false,scales:{x:{type:'linear',title:{display:true,text:xi>=0?(columns[xi].longName||columns[xi].name):'Row'}},y:{title:{display:true,text:'Y'}}}}}); }
         setStatus('Integrated '+T.name.length+' curve(s) ['+(meth==='cubic'?'cubic':meth)+'; baseline '+(typeof bl==='number'?'Y='+bl:bl)+']: '+notes.join(' | '));
       });
   }

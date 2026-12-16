@@ -5,7 +5,28 @@
   for(let len=2;len<=n;len<<=1){const a=-2*Math.PI/len,wr=Math.cos(a),wi=Math.sin(a);for(let i=0;i<n;i+=len){let cr=1,ci=0;for(let k=0;k<len/2;k++){const u=i+k,v=u+len/2,xr=re[v]*cr-im[v]*ci,xi=re[v]*ci+im[v]*cr;re[v]=re[u]-xr;im[v]=im[u]-xi;re[u]+=xr;im[u]+=xi;const t=cr*wr-ci*wi;ci=cr*wi+ci*wr;cr=t}}}}
  function win(type,n){const w=new Array(n);for(let i=0;i<n;i++){const c=Math.cos(2*Math.PI*i/n);w[i]=type==='hann'?.5-.5*c:type==='hamming'?.54-.46*c:type==='blackman'?.42-.5*c+.08*Math.cos(4*Math.PI*i/n):1}return w}
  function detrend(s,m){const n=s.length;if(m==='none')return s;let mx=(n-1)/2,my=s.reduce((a,v)=>a+v,0)/n;if(m==='mean')return s.map(v=>v-my);let sxx=0,sxy=0;for(let i=0;i<n;i++){sxx+=(i-mx)**2;sxy+=(i-mx)*(s[i]-my)}const b=sxx?sxy/sxx:0;return s.map((v,i)=>v-my-b*(i-mx))}
- function welch(x,fs,nper,ovl,wt,dt,scal){const n=x.length;let N=1;while(N*2<=Math.min(nper,n))N*=2;const step=Math.max(1,Math.round(N*(1-ovl))),w=win(wt,N),U=w.reduce((a,v)=>a+v*v,0),S1=w.reduce((a,v)=>a+v,0);
+  function toUniformGrid(pr){
+  const pts = pr.x.map((xv, i) => ({ x: xv, y: pr.y[i] })).filter(p => isFinite(p.x) && isFinite(p.y)).sort((a, b) => a.x - b.x);
+  const ux = [], uy = [];
+  for(let i = 0; i < pts.length; i++){ if(!ux.length || pts[i].x > ux[ux.length - 1]){ ux.push(pts[i].x); uy.push(pts[i].y); } }
+  const n = ux.length;
+  if(n < 4) return null;
+  const span = ux[n - 1] - ux[0]; if(!(span > 0)) return null;
+  const dx = span / (n - 1);
+  let uni = true;
+  for(let i = 1; i < n; i++) if(Math.abs((ux[i] - ux[i - 1]) - dx) > 0.02 * dx){ uni = false; break; }
+  if(uni) return { y: uy, fs: 1 / dx };
+  // Linear uniform interpolation for irregular timestamps
+  const yUni = new Array(n); let j = 0;
+  for(let i = 0; i < n; i++){
+    const tx = ux[0] + i * dx;
+    while(j < n - 2 && ux[j + 1] < tx) j++;
+    const w = (tx - ux[j]) / Math.max(1e-18, ux[j + 1] - ux[j]);
+    yUni[i] = uy[j] + Math.max(0, Math.min(1, w)) * (uy[j + 1] - uy[j]);
+  }
+  return { y: yUni, fs: 1 / dx };
+}
+function welch(x,fs,nper,ovl,wt,dt,scal){const n=x.length;let N=1;while(N*2<=Math.min(nper,n))N*=2;const step=Math.max(1,Math.round(N*(1-ovl))),w=win(wt,N),U=w.reduce((a,v)=>a+v*v,0),S1=w.reduce((a,v)=>a+v,0);
   const H=N/2+1,Pw=new Array(H).fill(0);let K=0;
   for(let s=0;s+N<=n;s+=step){const seg=detrend(x.slice(s,s+N),dt),re=seg.map((v,i)=>v*w[i]),im=new Array(N).fill(0);fft(re,im);
    for(let k=0;k<H;k++){let p=re[k]*re[k]+im[k]*im[k];p=scal==='density'?p/(fs*U):p/(S1*S1);if(k>0&&k<N/2)p*=2;Pw[k]+=p}K++}
@@ -26,10 +47,8 @@
    +'<label><input type="checkbox" id="psB"> Show in dB (10·log10)</label> &nbsp; <label><input type="checkbox" id="psL"> Log frequency axis</label><br>'
    +'<label><input type="checkbox" id="psY"> Log power axis</label> &nbsp; <label><input type="checkbox" id="psWr"> Write result to worksheet</label>',
    ()=>{
-    const si=+psS.value,xi=+psX.value;let sig=[],fs=+psFs.value;if(xi>=0){const pr=P.xyPairs?P.xyPairs(columns[xi],columns[si]):null;if(pr){sig=pr.y;const dts=[];for(let i=1;i<pr.x.length;i++){const d=pr.x[i]-pr.x[i-1];if(isFinite(d)&&d>0)dts.push(d)}dts.sort((a,b)=>a-b);if(!dts.length)return setStatus('X column is not increasing.');fs=1/dts[dts.length>>1]}else{sig=P.num(columns[si]).filter(isFinite)}}else{sig=P.num(columns[si]).filter(isFinite)}
+    const si=+psS.value,xi=+psX.value;let sig=[],fs=+psFs.value;if(xi>=0){const pr=P.xyPairs?P.xyPairs(columns[xi],columns[si]):null;if(pr){const u=toUniformGrid(pr);if(!u)return setStatus('X column is not increasing.');sig=u.y;fs=u.fs}else{sig=P.num(columns[si]).filter(isFinite)}}else{sig=P.num(columns[si]).filter(isFinite)}
     if(!(fs>0))return setStatus('Sample rate must be positive.');if(sig.length<16)return setStatus('Need at least 16 numeric samples.');
-    if(xi<0){ /* fs parsed above */ }
-    if(!(fs>0))return setStatus('Sample rate must be positive.');
     const R=welch(sig,fs,+psN.value,+psO.value,psW.value,psD.value,psC.value);if(!R)return setStatus('Signal shorter than one segment — pick a smaller segment length.');
     const db=psB.checked,lf=psL.checked,ly=psY.checked&&!db,fm=P.f;
     let pk=1;for(let k=2;k<R.p.length;k++)if(R.p[k]>R.p[pk])pk=k;
@@ -84,8 +103,7 @@
    +'<label>Dynamic range <select id="spD"><option value="40">40 dB</option><option value="60" selected>60 dB</option><option value="80">80 dB</option><option value="100">100 dB</option></select></label> '
    +'<label>Max frequency (Hz, 0 = Nyquist) <input id="spM" type="number" value="0" step="any" style="width:80px"></label>',
    ()=>{
-    const xi=+spX.value;let sig=[],fs=+spFs.value;if(xi>=0&&P.xyPairs){const pr=P.xyPairs(columns[xi],columns[+spS.value]);sig=pr.y;const d=[];for(let i=1;i<pr.x.length;i++){const q=pr.x[i]-pr.x[i-1];if(isFinite(q)&&q>0)d.push(q)}d.sort((a,b)=>a-b);if(!d.length)return setStatus('X column is not increasing.');fs=1/d[d.length>>1]}else{sig=P.num(columns[+spS.value]).filter(isFinite)}
-    if(!(fs>0))return setStatus('Sample rate must be positive.');/* paired */
+    const xi=+spX.value;let sig=[],fs=+spFs.value;if(xi>=0&&P.xyPairs){const pr=P.xyPairs(columns[xi],columns[+spS.value]);const pts=pr.x.map((xv,i)=>({x:xv,y:pr.y[i]})).filter(p=>isFinite(p.x)&&isFinite(p.y)).sort((a,b)=>a.x-b.x);if(pts.length>=4&&pts[pts.length-1].x>pts[0].x){const span=pts[pts.length-1].x-pts[0].x,nU=pts.length,dx=span/(nU-1);let j=0;for(let i=0;i<nU;i++){const tx=pts[0].x+i*dx;while(j<nU-2&&pts[j+1].x<tx)j++;const w=(tx-pts[j].x)/Math.max(1e-18,pts[j+1].x-pts[j].x);sig.push(pts[j].y+Math.max(0,Math.min(1,w))*(pts[j+1].y-pts[j].y))}fs=1/dx}else return setStatus('X column is not increasing.');}else{sig=P.num(columns[+spS.value]).filter(isFinite)}
     if(!(fs>0))return setStatus('Sample rate must be positive.');
     let N=+spN.value;while(N>sig.length)N>>=1;if(N<16)return setStatus('Need at least 16 numeric samples.');
     const R=stft(sig,fs,N,+spO.value,spW.value);if(R.cols.length<1)return setStatus('Signal shorter than one window.');
@@ -197,9 +215,10 @@
  const pow2=n=>{let N=1;while(N<n)N<<=1;return N};
  function cwt(x,fs,f0,f1,nf,kind,w0){const n=x.length,N=pow2(2*n),m=x.reduce((a,v)=>a+v,0)/n,re=x.map(v=>v-m).concat(new Array(N-n).fill(0)),im=new Array(N).fill(0);P.fft(re,im);
   const freqs=[],Z=[];for(let i=0;i<nf;i++)freqs.push(f0*Math.pow(f1/f0,nf>1?i/(nf-1):0));
-  for(const f of freqs){const s=kind==='morlet'?w0/(2*Math.PI*f):kind==='mexh'?Math.sqrt(2.5)/(Math.PI*f):(2*4+1)/(4*Math.PI*f),rr=new Array(N),ii=new Array(N);
+  for(const f of freqs){const s=kind==='morlet'?w0/(2*Math.PI*f):kind==='mexh'?Math.sqrt(2.5)/(Math.PI*f):(2*4+1)/(4*Math.PI*f),rr=new Array(N),ii=new Array(N),sNorm=Math.sqrt(Math.max(1e-12,s*fs));
    for(let k=0;k<N;k++){const kk=k<=N/2?k:k-N,w=2*Math.PI*kk*fs/N;let psi=0;
     if(kind==='morlet'){psi=w>0?Math.exp(-0.5*(s*w-w0)**2):0}else if(kind==='mexh'){const u=s*w;psi=u*u*Math.exp(-u*u/2)}else{psi=w>0?Math.pow(s*w,4)*Math.exp(-s*w):0}
+    psi*=sNorm;
     rr[k]=re[k]*psi;ii[k]=im[k]*psi}
    for(let k=0;k<N;k++)ii[k]=-ii[k];P.fft(rr,ii);const row=new Array(n);for(let t=0;t<n;t++){const a=rr[t]/N,b=-ii[t]/N;row[t]=a*a+b*b}Z.push(row)}
   return{freqs,Z}}
@@ -208,7 +227,7 @@
  const S3=Math.sqrt(3),H4=[(1+S3),(3+S3),(3-S3),(1-S3)].map(v=>v/(4*Math.SQRT2)),G4=[H4[3],-H4[2],H4[1],-H4[0]];
  function d4(x){const n=x.length,h=n>>1,a=[],d=[];for(let i=0;i<h;i++){let s=0,t=0;for(let k=0;k<4;k++){const v=x[(2*i+k)%n];s+=H4[k]*v;t+=G4[k]*v}a.push(s);d.push(t)}return[a,d]}
  function id4(a,d){const h=a.length,n=2*h,o=new Array(n).fill(0);for(let i=0;i<h;i++)for(let k=0;k<4;k++){const j=(2*i+k)%n;o[j]+=H4[k]*a[i]+G4[k]*d[i]}return o}
- function denoise(x,kind,levels,mode){let n=x.length,N=n;while(N%(1<<levels))N++;const pad=x.concat(new Array(N-n).fill(x[n-1])),F=kind==='haar'?haar:d4,I=kind==='haar'?ihaar:id4,det=[];let a=pad;
+ function denoise(x,kind,levels,mode){let n=x.length,block=1<<levels,N=Math.ceil(n/block)*block;const pad=new Array(N);for(let i=0;i<N;i++){let idx=i<n?i:(2*n-2-i);if(idx<0)idx=-idx;pad[i]=x[Math.max(0,Math.min(n-1,idx))]}const F=kind==='haar'?haar:d4,I=kind==='haar'?ihaar:id4,det=[];let a=pad;
   for(let l=0;l<levels;l++){const r=F(a);det.push(r[1]);a=r[0]}
   const d1=det[0].map(Math.abs).sort((p,q)=>p-q),sig=d1[d1.length>>1]/0.6745,thr=sig*Math.sqrt(2*Math.log(N));
   det.forEach((d,l)=>{for(let i=0;i<d.length;i++){const v=d[i],av=Math.abs(v);d[i]=mode==='hard'?(av>thr?v:0):(av>thr?Math.sign(v)*(av-thr):0)}});
@@ -225,9 +244,8 @@
    +'<b>Denoising:</b> <label>Wavelet <select id="wvW"><option value="d4">Daubechies-4</option><option value="haar">Haar</option></select></label> <label>Levels <input id="wvV" type="number" value="4" min="1" max="8" style="width:50px"></label> <label>Threshold <select id="wvT"><option value="soft">Soft</option><option value="hard">Hard</option></select></label><br><br>'
    +'<label><input type="checkbox" id="wvR"> Write denoised signal to the worksheet</label>',
    ()=>{
-    const xi=+wvX.value;let sig=[],fs=+wvF.value;if(xi>=0&&P.xyPairs){const pr=P.xyPairs(columns[xi],columns[+wvS.value]);sig=pr.y;const d=[];for(let i=1;i<pr.x.length;i++){const q=pr.x[i]-pr.x[i-1];if(isFinite(q)&&q>0)d.push(q)}d.sort((a,b)=>a-b);if(!d.length)return setStatus('X column is not increasing.');fs=1/d[d.length>>1]}else{sig=P.num(columns[+wvS.value]).filter(isFinite)}
+    const xi=+wvX.value;let sig=[],fs=+wvF.value;if(xi>=0&&P.xyPairs){const pr=P.xyPairs(columns[xi],columns[+wvS.value]);const pts=pr.x.map((xv,i)=>({x:xv,y:pr.y[i]})).filter(p=>isFinite(p.x)&&isFinite(p.y)).sort((a,b)=>a.x-b.x);if(pts.length>=4&&pts[pts.length-1].x>pts[0].x){const span=pts[pts.length-1].x-pts[0].x,nU=pts.length,dx=span/(nU-1);let j=0;for(let i=0;i<nU;i++){const tx=pts[0].x+i*dx;while(j<nU-2&&pts[j+1].x<tx)j++;const w=(tx-pts[j].x)/Math.max(1e-18,pts[j+1].x-pts[j].x);sig.push(pts[j].y+Math.max(0,Math.min(1,w))*(pts[j+1].y-pts[j].y))}fs=1/dx}else return setStatus('X column is not increasing.');}else{sig=P.num(columns[+wvS.value]).filter(isFinite)}
     if(sig.length<32)return setStatus('Need at least 32 numeric samples.');
-    if(!(fs>0))return setStatus('Sample rate must be positive.');/* paired */
     if(!(fs>0))return setStatus('Sample rate must be positive.');
     const nm=columns[+wvS.value].longName||columns[+wvS.value].name,fm=P.f;
     if(wvM.value==='den'){const R=denoise(sig,wvW.value,Math.max(1,Math.min(8,+wvV.value||4)),wvT.value),rm=Math.sqrt(sig.reduce((a,v,i)=>a+(v-R.y[i])**2,0)/sig.length);
@@ -237,7 +255,7 @@
       {label:'Denoised',data:R.y.map((v,i)=>({x:i/fs,y:v})),showLine:true,borderColor:'#d62828',pointRadius:0,borderWidth:1.6,fill:false}]},options:{scales:{x:{type:'linear',title:{display:true,text:'Time (s)'}}}}});setStatus('Wavelet denoising done.')},30)}
     const nf=Math.max(8,Math.min(160,+wvB.value||64)),f1=+wvH.value>0?Math.min(+wvH.value,fs/2):fs/2.2,f0=+wvL.value>0?+wvL.value:Math.max(4*fs/sig.length,f1/200);
     if(!(f1>f0))return setStatus('Max frequency must exceed min frequency.');
-    const maxN=2048,step=Math.ceil(sig.length/maxN),xs=step>1?sig.filter((_,i)=>i%step===0):sig,fs2=fs/step,R=cwt(xs,fs2,f0,Math.min(f1,fs2/2.2),nf,wvK.value,6),db=R.Z.map(r=>r.map(v=>10*Math.log10(Math.max(v,1e-300))));
+    const maxN=2048,step=Math.ceil(sig.length/maxN),xs=step>1?Array.from({length:Math.floor(sig.length/step)},(_,bi)=>{let s=0;for(let q=0;q<step;q++)s+=sig[bi*step+q];return s/step}):sig,fs2=fs/step,R=cwt(xs,fs2,f0,Math.min(f1,fs2/2.2),nf,wvK.value,6),db=R.Z.map(r=>r.map(v=>10*Math.log10(Math.max(v,1e-300))));
     let top=-Infinity;db.forEach(r=>r.forEach(v=>{if(v>top)top=v}));const Zc=db.map(r=>r.map(v=>Math.max(v,top-60)));
     setTimeout(()=>{P.heatCanvas('Wavelet scalogram — '+nm,'<b>Wavelet</b> '+wvK.value+' &nbsp;|&nbsp; <b>fs</b> '+fm(fs2,5)+' Hz'+(step>1?' (signal decimated ×'+step+')':'')+' &nbsp;|&nbsp; <b>frequency</b> '+fm(R.freqs[0],4)+'–'+fm(R.freqs[nf-1],4)+' Hz (log spaced) &nbsp;|&nbsp; 60 dB range. Edge effects (cone of influence) affect the first and last few cycles at low frequency.',Zc,0,(xs.length-1)/fs2,R.freqs[0],R.freqs[nf-1],'Time (s)','Frequency (Hz)',wvC.value,'dB',true)},30);
     setStatus('Scalogram: '+nf+' frequency bins × '+xs.length+' samples.')})}
@@ -263,11 +281,11 @@
    throw new Error('Cannot read line: '+l)});
   if(!vars.length)throw new Error("Write equations like  x' = expression");
   const y0=vars.map(()=>NaN);ics.split(/[,;\n]/).forEach(s=>{const m=s.trim().match(/^([A-Za-z_]\w*)\s*(?:\(0\))?\s*=\s*(.+)$/);if(m){const i=vars.indexOf(m[1]);if(i>=0)y0[i]=m[2]}});
-  const pv=[];for(const k in par){pv.push(k)}const M='const {sin,cos,tan,asin,acos,atan,exp,log,log10,sqrt,pow,abs,sinh,cosh,tanh,min,max,floor,ceil,sign,PI}=Math;';
-  const pf=new Function(M+'const E=Math.E;return {'+pv.map(k=>k+':('+par[k]+')').join(',')+'}');
-  let p;try{p=pf()}catch(e){throw new Error('Parameter error: '+e.message)}
-  const cv=y0.map((v,i)=>{if(v!==v)throw new Error('Missing initial value for '+vars[i]);return new Function(M+'return ('+v+')')()});
-  const f=new Function('t','Y','p',M+'const {'+pv.join(',')+(pv.length?'}=p;':'}=p;')+'const ['+vars.join(',')+']=Y;return ['+ex.join(',')+']');
+  const pv=Object.keys(par),p={};
+  try{pv.forEach(k=>{p[k]=window.__psSafeCompile(par[k],pv)(p)})}catch(e){throw new Error('Parameter error: '+e.message)}
+  const cv=y0.map((v,i)=>{if(v!==v)throw new Error('Missing initial value for '+vars[i]);return window.__psSafeCompile(v,pv)(p)});
+  const compiledEx=ex.map(e=>window.__psSafeCompile(e,['t',...vars,...pv]));
+  const f=(t,Y,pm)=>{const env=Object.create(null);env.t=t;vars.forEach((v,i)=>{env[v]=Y[i]});pv.forEach(k=>{env[k]=pm[k]});return compiledEx.map(fn=>fn(env))};
   return{vars,f,p,y0:cv}}
  function rk45(f,p,t0,t1,y0,tol,maxSteps){const n=y0.length,c=[0,1/5,3/10,4/5,8/9,1,1],A=[[],[1/5],[3/40,9/40],[44/45,-56/15,32/9],[19372/6561,-25360/2187,64448/6561,-212/729],[9017/3168,-355/33,46732/5247,49/176,-5103/18656],[35/384,0,500/1113,125/192,-2187/6784,11/84]],
    b5=[35/384,0,500/1113,125/192,-2187/6784,11/84,0],b4=[5179/57600,0,7571/16695,393/640,-92097/339200,187/2100,1/40];

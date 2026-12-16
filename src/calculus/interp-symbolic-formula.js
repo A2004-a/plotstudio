@@ -98,8 +98,8 @@ PC.interpolate=function(x,y,xq,o){ o=o||{}; var method=o.method||'spline', ex=o.
         });
         if(defs.length<2) return setStatus('Not enough numeric points in the chosen columns.');
         H2.addCols(defs);
-        if($('ipP').checked){ switchView('graph'); try{ if(chart) chart.destroy(); }catch(_){}
-          chart=new Chart($('mainChart').getContext('2d'),{type:'scatter',data:{datasets:ds},options:{responsive:true,maintainAspectRatio:false,animation:false,scales:{x:{type:'linear',title:{display:true,text:xi>=0?(columns[xi].longName||columns[xi].name):'Row'}},y:{}}}}); }
+        if($('ipP').checked){ switchView('graph');
+          psMountMainChart({type:'scatter',data:{datasets:ds},options:{responsive:true,maintainAspectRatio:false,animation:false,scales:{x:{type:'linear',title:{display:true,text:xi>=0?(columns[xi].longName||columns[xi].name):'Row'}},y:{}}}}); }
         setStatus(m+' interpolation: '+q.length+' points from X='+g(a)+' to '+g(b)+' for '+(defs.length-1)+' column(s)'+(ex!=='none'?'; outside the data: '+ex:'')+(skipped?'; skipped '+skipped+' column(s) with too few points':'')+'.');
       });
     var gsel=$('ipG'); if(gsel) gsel.onchange=function(){ var v=gsel.value; $('ipCw').style.display=v==='c'?'':'none'; $('ipNw').style.display=v==='c'?'none':''; $('ipRg').style.display=v==='c'?'none':'flex'; $('ipN').value=v==='s'?'0.1':'200'; };
@@ -213,8 +213,8 @@ PC.quad=function(F,a,b,o){ o=o||{}; var rel=o.rel||1e-10,abs=o.abs||1e-14,maxN=o
         if($('qG').checked){ var lo=isFinite(a)?a:(isFinite(b)?b-10:-10), hi=isFinite(b)?b:(isFinite(a)?a+10:10); if(lo>hi){var t=lo;lo=hi;hi=t;} if(lo===hi){lo-=1;hi+=1;}
           var pad=(hi-lo)*(isFinite(a)&&isFinite(b)?0.08:0), L=lo-pad, Hh=hi+pad, pts=[],inside=[],N=500;
           for(var i=0;i<=N;i++){ var x=L+(Hh-L)*i/N, y=f(x); if(isFinite(y)){ pts.push({x:x,y:y}); if(x>=Math.min(a,b)&&x<=Math.max(a,b)) inside.push({x:x,y:y}); } }
-          switchView('graph'); try{ if(chart) chart.destroy(); }catch(_){}
-          chart=new Chart($('mainChart').getContext('2d'),{type:'scatter',data:{datasets:[{label:'f(x) = '+fs,data:pts,showLine:true,pointRadius:0,borderWidth:2,borderColor:'#1f77b4'},{label:'∫ = '+g(r.value),data:inside,showLine:true,pointRadius:0,borderWidth:0,fill:'origin',backgroundColor:'rgba(31,119,180,.28)'}]},options:{responsive:true,maintainAspectRatio:false,animation:false,scales:{x:{type:'linear',title:{display:true,text:'x'}},y:{title:{display:true,text:'f(x)'}}}}}); }
+          switchView('graph');
+          psMountMainChart({type:'scatter',data:{datasets:[{label:'f(x) = '+fs,data:pts,showLine:true,pointRadius:0,borderWidth:2,borderColor:'#1f77b4'},{label:'∫ = '+g(r.value),data:inside,showLine:true,pointRadius:0,borderWidth:0,fill:'origin',backgroundColor:'rgba(31,119,180,.28)'}]},options:{responsive:true,maintainAspectRatio:false,animation:false,scales:{x:{type:'linear',title:{display:true,text:'x'}},y:{title:{display:true,text:'f(x)'}}}}}); }
         setStatus('∫ f(x) dx from '+as+' to '+bs+' = '+g(r.value)+'  (error estimate ±'+g(r.err)+', '+r.evals+' evaluations, '+r.intervals+' subintervals'+(r.ok?'':'; NOT fully converged — result may be unreliable, e.g. a singularity or oscillation')+(r.bad?'; '+r.bad+' undefined points were treated as 0':'')+').');
       });
   }
@@ -364,7 +364,7 @@ PE.compileAst=function(ast,scope){ var sc=Object.assign({},scope||{}); return fu
       '<label>f(x) = <input class="num" id="sdF" style="width:96%" value="'+pre.replace(/"/g,'&quot;')+'" placeholder="e.g. a*sin(b*x)+c"></label>'+
       '<div style="font-size:11px;color:#555;margin:3px 0 6px">'+(fromFit()&&!last.f?'Loaded from the Custom fit equation box. ':'')+'Other letters (a, b, c …) are treated as constants / fit parameters.</div>'+
       '<div style="'+row+'"><label>Highest order <select class="num" id="sdO"><option>1</option><option>2</option><option>3</option><option>4</option></select></label></div>'+
-      '<div id="sdOut" style="margin:8px 0;padding:6px 8px;background:#f4f8fc;border:1px solid #c9d8e8;font:12px Consolas,monospace;max-height:170px;overflow:auto;white-space:pre-wrap"></div>'+
+      '<div id="sdOut" class="ps-formula-out" style="margin:8px 0;padding:6px 8px;background:var(--panel-alt,#f4f8fc);border:1px solid var(--border,#c9d8e8);font:12px Consolas,monospace;max-height:170px;overflow:auto;white-space:pre-wrap"></div>'+
       '<b>Evaluate &amp; plot (optional)</b><div style="'+row+';margin-top:4px"><label>Constants <input class="num" id="sdP" style="width:130px" value="'+last.p+'" placeholder="a=2; b=0.5; c=1"></label>'+
       '<label>x from <input class="num" id="sdA" style="width:60px" value="'+da+'"></label><label>to <input class="num" id="sdB" style="width:60px" value="'+db+'"></label><label>points <input class="num" id="sdN" style="width:55px" value="'+last.n+'"></label></div><br>'+
       '<div style="'+row+'"><label><input type="checkbox" id="sdG" checked> plot f and its derivatives</label><label><input type="checkbox" id="sdW" checked> write columns and formulas to the worksheet</label></div>',
@@ -382,11 +382,11 @@ PE.compileAst=function(ast,scope){ var sc=Object.assign({},scope||{}); return fu
         if($('sdW').checked){ var defs=[['x',X,'X'],['f(x)',Y]]; DY.forEach(function(c,j){ defs.push(['f'+['′','″','‴','⁗'][j]+'(x) (exact)',c]); }); defs.push(['Symbolic derivative formulas',texts]); putCols(defs); }
         if($('sdG').checked){ var pal=['#1f77b4','#d62728','#2ca02c','#9467bd','#ff7f0e'], ds=[{label:'f(x)',data:X.map(function(q,i){return {x:q,y:Y[i]};}).filter(function(p){return isFinite(p.y);}),showLine:true,pointRadius:0,borderWidth:2,borderColor:pal[0]}];
           DY.forEach(function(c,j){ ds.push({label:'f'+['′','″','‴','⁗'][j]+'(x)',data:X.map(function(q,i){return {x:q,y:c[i]};}).filter(function(p){return isFinite(p.y);}),showLine:true,pointRadius:0,borderWidth:1.6,borderColor:pal[j+1],borderDash:j?[6,3]:[]}); });
-          switchView('graph'); try{ if(chart) chart.destroy(); }catch(_){}
-          chart=new Chart($('mainChart').getContext('2d'),{type:'scatter',data:{datasets:ds},options:{responsive:true,maintainAspectRatio:false,animation:false,scales:{x:{type:'linear',title:{display:true,text:'x'}},y:{}}}}); }
+          switchView('graph');
+          psMountMainChart({type:'scatter',data:{datasets:ds},options:{responsive:true,maintainAspectRatio:false,animation:false,scales:{x:{type:'linear',title:{display:true,text:'x'}},y:{}}}}); }
         setStatus(texts.slice(0,2).join('   |   ')+(order>1?'   (all orders in the worksheet)':''));
       });
-    var upd=function(){ var d=describe($('sdF').value.trim(),+$('sdO').value), o=$('sdOut'); if(!o) return; o.textContent=d.error?('⚠ '+d.error):d.lines.join('\n'); o.style.color=d.error?'#b00':'#111'; };
+    var upd=function(){ var d=describe($('sdF').value.trim(),+$('sdO').value), o=$('sdOut'); if(!o) return; o.textContent=d.error?('⚠ '+d.error):d.lines.join('\n'); o.style.color=d.error?'#e11d48':'inherit'; };
     setTimeout(function(){ if($('sdF')){ $('sdF').oninput=upd; $('sdO').onchange=upd; $('sdO').value=last.o; upd(); } },0);
     $('sdO')&&($('sdO').onchange=function(){ last.o=$('sdO').value; upd(); });
   }
