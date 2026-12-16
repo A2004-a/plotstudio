@@ -10,8 +10,10 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 const zlib = require('zlib');
+const { execFileSync } = require('child_process');
 const { buildStandalone } = require('./build-standalone');
 const { createIconPng, createIconIco, createIconIcns } = require('./lib/icon-assets');
+const { buildDmgFromDir } = require('./lib/dmg-builder');
 
 const REPO_ROOT = path.resolve(__dirname, '..');
 
@@ -345,6 +347,23 @@ function buildPackages() {
     'utf8'
   );
 
+  // 5. macOS compressed disk image .dmg (native hdiutil on macOS, pure-Node UDZO + ISO-9660 Rock Ridge on Windows/Linux)
+  const dmgName = `PlotStudio-${version}-macOS.dmg`;
+  const dmgPath = path.join(outDir, dmgName);
+  if (fs.existsSync(dmgPath)) fs.unlinkSync(dmgPath);
+  if (process.platform === 'darwin') {
+    const appsLink = path.join(outDir, 'macos', 'Applications');
+    if (!fs.existsSync(appsLink)) fs.symlinkSync('/Applications', appsLink);
+    try {
+      execFileSync('hdiutil', ['create', '-volname', 'PlotStudio', '-srcfolder', path.join(outDir, 'macos'), '-ov', '-format', 'UDZO', dmgPath], { stdio: 'pipe' });
+    } finally {
+      fs.rmSync(appsLink, { force: true });
+    }
+  } else {
+    buildDmgFromDir(path.join(outDir, 'macos'), dmgPath, { volumeName: 'PlotStudio' });
+  }
+  fs.rmSync(path.join(outDir, 'macos'), { recursive: true, force: true });
+
   return {
     version,
     outDir: path.relative(REPO_ROOT, outDir),
@@ -353,7 +372,7 @@ function buildPackages() {
       { file: win32Name, bytes: fs.statSync(path.join(outDir, win32Name)).size },
       { file: debName, bytes: fs.statSync(path.join(outDir, debName)).size },
       { file: shName, bytes: fs.statSync(path.join(outDir, shName)).size },
-      { file: 'macos/PlotStudio.app', bytes: htmlBuf.length },
+      { file: dmgName, bytes: fs.statSync(dmgPath).size },
     ],
   };
 }

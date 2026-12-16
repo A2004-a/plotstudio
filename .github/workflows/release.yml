@@ -73,14 +73,13 @@ jobs:
         with:
           node-version: 20
 
-      - name: Build standalone bundle and macOS .app
+      - name: Build standalone bundle and macOS disk image (.dmg)
         run: node scripts/build-packages.js
 
-      - name: Create macOS disk image (.dmg)
+      - name: Verify macOS disk image (.dmg)
         run: |
           VERSION=$(node -p "require('./package.json').version")
-          ln -s /Applications dist/packages/macos/Applications
-          hdiutil create -volname "PlotStudio" -srcfolder dist/packages/macos -ov -format UDZO "dist/packages/PlotStudio-${VERSION}-macOS.dmg"
+          hdiutil verify "dist/packages/PlotStudio-${VERSION}-macOS.dmg"
 
       - name: Build iOS WebView app (.ipa, unsigned)
         run: |

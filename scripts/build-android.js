@@ -193,6 +193,7 @@ function buildApk() {
     ]);
 
     runTool(javaExe, ['-jar', apksignerJar, 'verify', outApk]);
+    fs.rmSync(outApk + '.idsig', { force: true });
     writeAndroidIdeFiles(androidJar);
     return {
       apk: path.relative(REPO_ROOT, outApk),
