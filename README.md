@@ -113,13 +113,31 @@ Launch from VS Code with [.vscode/launch.json](.vscode/launch.json) (`F5`), or d
 | `src/packaging/` | PWA/offline packager and Windows self-extracting stub payloads |
 | `platforms/` | Native `android/` (`WebView` APK) and `ios/` (`WKWebView` Xcode) projects |
 | `docs/` | Architecture notes (`ARCHITECTURE.md`), app logo (`assets/`), and screenshots |
-| `scripts/` | Standalone bundler, icon generator, desktop/Android packagers, static dev server |
+| `scripts/` | Standalone bundler, icon generator, desktop/Android packagers, dev & MCP stdio servers |
 | `tests/` | Zero-dependency repository verification suite (`verify-repo.js`) |
+| `.mcp.json`, `opencode.json`, `.codex/`, `.agents/` | Ready-to-use MCP client configurations for Claude Code, OpenCode, Codex CLI, and Antigravity |
 | `.github/` | Issue/PR templates and CI, Pages, and Release GitHub Actions workflows |
+
+---
+
+## MCP Server Support
+
+Control PlotStudio end-to-end from **Claude Code**, **OpenCode**, **Codex CLI**, or **Google Antigravity** over stdio JSON-RPC (17 tools, 6 resources, 3 guided workflows):
+
+```bash
+# Start MCP stdio server directly
+npm run mcp
+
+# Print or install user-global client configs (claude | opencode | codex | antigravity | all)
+npm run mcp:setup -- --install all
+```
+
+See [MCP Server Documentation](docs/MCP.md) for setup details and the full tool reference.
 
 ---
 
 ## Documentation & Contributing
 
 - [Architecture & Module Load Order](docs/ARCHITECTURE.md)
+- [MCP Server Guide (Claude Code, OpenCode, Codex, Antigravity)](docs/MCP.md)
 - [Contributing Guidelines](CONTRIBUTING.md)

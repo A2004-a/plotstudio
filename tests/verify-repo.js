@@ -13,7 +13,9 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const vm = require('vm');
+const { spawnSync } = require('child_process');
 const { buildStandalone } = require('../scripts/build-standalone');
+const { getClientPayloads, installTarget } = require('../scripts/mcp-setup');
 
 const REPO_ROOT = path.resolve(__dirname, '..');
 const assert = (cond, msg) => {
@@ -132,6 +134,7 @@ const firstPartyFiles = [
   'README.md',
   'CONTRIBUTING.md',
   'docs/ARCHITECTURE.md',
+  'docs/MCP.md',
   ...walkFiles('scripts', ['.js']),
   ...walkFiles('platforms', ['.java', '.swift', '.xml', '.plist']),
   ...diskCss,
@@ -173,6 +176,55 @@ try {
   if (fs.existsSync(tmpOut)) fs.unlinkSync(tmpOut);
 }
 
+// 7. Validate MCP client configs, installer logic, and live stdio JSON-RPC handshake
+const mcpJson = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, '.mcp.json'), 'utf8'));
+assert(mcpJson.mcpServers && mcpJson.mcpServers.plotstudio && mcpJson.mcpServers.plotstudio.command === 'node', 'Invalid .mcp.json');
+const ocJson = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'opencode.json'), 'utf8'));
+assert(ocJson.mcp && ocJson.mcp.plotstudio && Array.isArray(ocJson.mcp.plotstudio.command), 'Invalid opencode.json');
+const agyJson = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, '.agents', 'mcp_config.json'), 'utf8'));
+assert(agyJson.mcpServers && agyJson.mcpServers.plotstudio, 'Invalid .agents/mcp_config.json');
+const codexToml = fs.readFileSync(path.join(REPO_ROOT, '.codex', 'config.toml'), 'utf8');
+assert(codexToml.includes('[mcp_servers.plotstudio]') && codexToml.includes('scripts/mcp-server.js'), 'Invalid .codex/config.toml');
+
+const payloads = getClientPayloads(false);
+assert(payloads.claude && payloads.opencode && payloads.antigravity && payloads.codexToml, 'Missing getClientPayloads targets');
+
+const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'plotstudio-mcp-home-'));
+let installedFiles = [];
+try {
+  fs.mkdirSync(path.join(tmpHome, '.gemini', 'antigravity'), { recursive: true });
+  installedFiles = installTarget('all', { homeDir: tmpHome });
+  assert(installedFiles.length >= 4, 'Expected at least 4 installed config targets, got ' + installedFiles.length);
+  for (const f of installedFiles) assert(fs.existsSync(f), 'Missing installed config file: ' + f);
+} finally {
+  fs.rmSync(tmpHome, { recursive: true, force: true });
+}
+
+const rpcInput = [
+  JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'verify-repo', version: '1.0' } } }),
+  JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized', params: {} }),
+  JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} }),
+  JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'resources/list', params: {} }),
+  JSON.stringify({ jsonrpc: '2.0', id: 4, method: 'prompts/list', params: {} }),
+  JSON.stringify({ jsonrpc: '2.0', id: 5, method: 'ping', params: {} }),
+].join('\n') + '\n';
+const mcpRun = spawnSync('node', [path.join(REPO_ROOT, 'scripts', 'mcp-server.js')], {
+  cwd: REPO_ROOT,
+  input: rpcInput,
+  encoding: 'utf8',
+  timeout: 10000,
+});
+assert(mcpRun.status === 0, 'MCP stdio handshake exited with status ' + mcpRun.status + ': ' + (mcpRun.stderr || ''));
+const rpcReplies = mcpRun.stdout
+  .trim()
+  .split(/\r?\n/)
+  .filter(Boolean)
+  .map((line) => JSON.parse(line));
+assert(rpcReplies.length === 5, 'Expected 5 JSON-RPC replies from stdio handshake, got ' + rpcReplies.length);
+const toolsReply = rpcReplies.find((r) => r.id === 2);
+assert(toolsReply && toolsReply.result && toolsReply.result.tools.length === 17, 'Expected 17 MCP tools');
+assert(toolsReply.result.tools.every((t) => t.annotations && typeof t.annotations.readOnlyHint === 'boolean'), 'Expected annotations on all MCP tools');
+
 console.log(
   JSON.stringify(
     {
@@ -183,6 +235,9 @@ console.log(
       duplicateStaticIds: 0,
       brandCleanVerified: true,
       standaloneBundleCheck: 'passed',
+      mcpConfigsVerified: 4,
+      mcpToolsCount: toolsReply.result.tools.length,
+      mcpHandshakeCheck: 'passed',
     },
     null,
     2

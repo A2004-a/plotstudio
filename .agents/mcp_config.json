@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "plotstudio": {
+      "command": "node",
+      "args": ["scripts/mcp-server.js"]
+    }
+  }
+}

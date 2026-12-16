@@ -6,6 +6,8 @@
   "scripts": {
     "start": "node scripts/serve.js",
     "serve": "node scripts/serve.js",
+    "mcp": "node scripts/mcp-server.js",
+    "mcp:setup": "node scripts/mcp-setup.js",
     "test": "node tests/verify-repo.js",
     "verify": "node tests/verify-repo.js",
     "build": "node scripts/build-standalone.js",
