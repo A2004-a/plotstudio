@@ -64,6 +64,25 @@ function inLetterP(u, v) {
   return false;
 }
 
+function encodePngRgba(width, height, raw) {
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = 8; // bit depth
+  ihdr[9] = 6; // RGBA
+  ihdr[10] = 0;
+  ihdr[11] = 0;
+  ihdr[12] = 0;
+
+  const idat = zlib.deflateSync(raw, { level: 9 });
+  return Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    pngChunk('IHDR', ihdr),
+    pngChunk('IDAT', idat),
+    pngChunk('IEND', Buffer.alloc(0)),
+  ]);
+}
+
 function createIconPng(size) {
   const rowBytes = 1 + size * 4;
   const raw = Buffer.alloc(rowBytes * size);
@@ -110,22 +129,105 @@ function createIconPng(size) {
     }
   }
 
-  const ihdr = Buffer.alloc(13);
-  ihdr.writeUInt32BE(size, 0);
-  ihdr.writeUInt32BE(size, 4);
-  ihdr[8] = 8; // bit depth
-  ihdr[9] = 6; // RGBA
-  ihdr[10] = 0;
-  ihdr[11] = 0;
-  ihdr[12] = 0;
+  return encodePngRgba(size, size, raw);
+}
 
-  const idat = zlib.deflateSync(raw, { level: 9 });
-  return Buffer.concat([
-    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
-    pngChunk('IHDR', ihdr),
-    pngChunk('IDAT', idat),
-    pngChunk('IEND', Buffer.alloc(0)),
-  ]);
+function roundedRectSdf(px, py, x0, y0, x1, y1, r) {
+  const cx = Math.max(x0 + r, Math.min(x1 - r, px));
+  const cy = Math.max(y0 + r, Math.min(y1 - r, py));
+  return Math.hypot(px - cx, py - cy) - r;
+}
+
+function blendPixel(raw, idx, r, g, b, a) {
+  if (a <= 0) return;
+  const srcA = Math.min(1, a);
+  const dstR = raw[idx];
+  const dstG = raw[idx + 1];
+  const dstB = raw[idx + 2];
+  raw[idx] = Math.round(dstR * (1 - srcA) + r * srcA);
+  raw[idx + 1] = Math.round(dstG * (1 - srcA) + g * srcA);
+  raw[idx + 2] = Math.round(dstB * (1 - srcA) + b * srcA);
+  raw[idx + 3] = 255;
+}
+
+function createDmgBackgroundPng(scale = 1) {
+  const w = 640 * scale;
+  const h = 400 * scale;
+  const rowBytes = 1 + w * 4;
+  const raw = Buffer.alloc(rowBytes * h);
+
+  const leftCard = { x0: 87, y0: 98, x1: 263, y1: 274, r: 22 };
+  const rightCard = { x0: 377, y0: 98, x1: 553, y1: 274, r: 22 };
+  const ay = 186;
+  const ax0 = 288;
+  const ax1 = 352;
+  const headLen = 13;
+  const strokeHalf = 2.6;
+
+  for (let y = 0; y < h; y++) {
+    const rowStart = y * rowBytes;
+    raw[rowStart] = 0;
+    const ly = y / scale;
+    const ty = y / Math.max(1, h - 1);
+    const baseR = 248 * (1 - ty) + 232 * ty;
+    const baseG = 251 * (1 - ty) + 241 * ty;
+    const baseB = 255 * (1 - ty) + 250 * ty;
+
+    for (let x = 0; x < w; x++) {
+      const lx = x / scale;
+      const idx = rowStart + 1 + x * 4;
+      raw[idx] = Math.round(baseR);
+      raw[idx + 1] = Math.round(baseG);
+      raw[idx + 2] = Math.round(baseB);
+      raw[idx + 3] = 255;
+
+      // Top brand accent strip
+      if (ly < 4) {
+        const tx = x / Math.max(1, w - 1);
+        raw[idx] = Math.round(58 * (1 - tx) + 31 * tx);
+        raw[idx + 1] = Math.round(155 * (1 - tx) + 111 * tx);
+        raw[idx + 2] = Math.round(191 * (1 - tx) + 181 * tx);
+        continue;
+      }
+
+      // Left and right drop-zone cards
+      const dL = roundedRectSdf(lx, ly, leftCard.x0, leftCard.y0, leftCard.x1, leftCard.y1, leftCard.r);
+      if (dL < 1) {
+        const fillAlpha = Math.max(0, Math.min(1, 0.5 - dL)) * 0.72;
+        blendPixel(raw, idx, 255, 255, 255, fillAlpha);
+        const borderAlpha = Math.max(0, 1 - Math.abs(dL));
+        blendPixel(raw, idx, 198, 217, 235, borderAlpha * 0.9);
+      }
+
+      const dR = roundedRectSdf(lx, ly, rightCard.x0, rightCard.y0, rightCard.x1, rightCard.y1, rightCard.r);
+      if (dR < 1) {
+        const fillAlpha = Math.max(0, Math.min(1, 0.5 - dR)) * 0.55;
+        blendPixel(raw, idx, 255, 255, 255, fillAlpha);
+        const borderAlpha = Math.max(0, 1 - Math.abs(dR));
+        blendPixel(raw, idx, 155, 196, 228, borderAlpha * 0.9);
+      }
+
+      // Center drag arrow pointing from PlotStudio.app to Applications
+      const dShaft = distToSegment(lx, ly, ax0, ay, ax1 - 3, ay);
+      const dTopWing = distToSegment(lx, ly, ax1 - headLen, ay - headLen, ax1, ay);
+      const dBotWing = distToSegment(lx, ly, ax1 - headLen, ay + headLen, ax1, ay);
+      const dArrow = Math.min(dShaft, dTopWing, dBotWing);
+      if (dArrow <= strokeHalf + 1) {
+        const aa = Math.max(0, Math.min(1, strokeHalf + 0.75 - dArrow));
+        const tx = Math.max(0, Math.min(1, (lx - ax0) / (ax1 - ax0)));
+        blendPixel(
+          raw,
+          idx,
+          58 * (1 - tx) + 31 * tx,
+          155 * (1 - tx) + 111 * tx,
+          191 * (1 - tx) + 181 * tx,
+          aa
+        );
+      }
+    }
+  }
+
+  return encodePngRgba(w, h, raw);
 }
 
 function createIconIco(png256) {
@@ -144,7 +246,7 @@ function createIconIco(png256) {
   return Buffer.concat([hdr, png256]);
 }
 
-function createIconIcns(png256, png512) {
+function createIconIcns(png256, png512, extra = {}) {
   const mkChunk = (type, payload) => {
     const c = Buffer.alloc(8 + payload.length);
     c.write(type, 0, 4, 'ascii');
@@ -152,11 +254,15 @@ function createIconIcns(png256, png512) {
     payload.copy(c, 8);
     return c;
   };
-  const body = Buffer.concat([mkChunk('ic08', png256), mkChunk('ic09', png512)]);
+  const chunks = [];
+  if (extra.png128) chunks.push(mkChunk('ic07', extra.png128));
+  chunks.push(mkChunk('ic08', png256), mkChunk('ic09', png512));
+  if (extra.png1024) chunks.push(mkChunk('ic10', extra.png1024));
+  const body = Buffer.concat(chunks);
   const hdr = Buffer.alloc(8);
   hdr.write('icns', 0, 4, 'ascii');
   hdr.writeUInt32BE(8 + body.length, 4);
   return Buffer.concat([hdr, body]);
 }
 
-module.exports = { createIconPng, createIconIco, createIconIcns };
+module.exports = { createIconPng, createIconIco, createIconIcns, createDmgBackgroundPng };

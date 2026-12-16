@@ -60,7 +60,7 @@
 | OS | Installer / Package | Format | Installation Notes |
 | :--- | :--- | :--- | :--- |
 | **Windows** | [**Win64 Setup `.exe`**](https://github.com/A2004-a/plotstudio/releases/latest/download/PlotStudio-Setup-2026.2.0-win64.exe) · [Win32 `.exe`](https://github.com/A2004-a/plotstudio/releases/latest/download/PlotStudio-Setup-2026.2.0-win32.exe) | `.exe` | Run setup to install locally with Desktop &amp; Start Menu shortcuts *(unsigned build: **More info → Run anyway** if prompted)*. |
-| **macOS** | [**macOS Disk Image `.dmg`**](https://github.com/A2004-a/plotstudio/releases/latest/download/PlotStudio-2026.2.0-macOS.dmg) | `.dmg` (`.app`) | Open `.dmg`, drag **PlotStudio.app** to **Applications**, then right-click **Open** on first launch. |
+| **macOS** | [**macOS Disk Image `.dmg`**](https://github.com/A2004-a/plotstudio/releases/latest/download/PlotStudio-2026.2.0-macOS.dmg) | `.dmg` (Universal `.app`) | Native Cocoa `WKWebView` app (Apple Silicon + Intel). Open `.dmg`, drag **PlotStudio.app** to **Applications**, then right-click **Open** on first launch. |
 | **Linux** | [**Debian / Ubuntu `.deb`**](https://github.com/A2004-a/plotstudio/releases/latest/download/plotstudio_2026.2.0_all.deb) · [Universal `.sh`](https://github.com/A2004-a/plotstudio/releases/latest/download/PlotStudio-Setup-2026.2.0.sh) | `.deb` / `.sh` | `sudo apt install ./plotstudio_2026.2.0_all.deb` or `bash PlotStudio-Setup-2026.2.0.sh` |
 | **Android** | [**Android Package `.apk`**](https://github.com/A2004-a/plotstudio/releases/latest/download/PlotStudio-2026.2.0-android.apk) | `.apk` | Download and install on Android (offline `WebView` app with file import and export). |
 | **iOS** | [**iOS Unsigned `.ipa`**](https://github.com/A2004-a/plotstudio/releases/latest/download/PlotStudio-2026.2.0-ios-unsigned.ipa) · [Safari Web App](https://a2004-a.github.io/plotstudio/) | `.ipa` / PWA | Sideload `.ipa` via AltStore, Sideloadly, or Xcode; or use **Safari → Share → Add to Home Screen** when hosted on HTTPS. |
@@ -84,7 +84,7 @@ npm start
 # 3. Build single-file portable HTML (dist/PlotStudio.html)
 npm run build
 
-# 4. Build native packages (.exe, .deb, .sh, macOS .app) and Android .apk
+# 4. Build native packages (.exe, .deb, .sh, macOS .dmg) and Android .apk
 npm run build:packages
 npm run build:android
 ```
@@ -111,7 +111,7 @@ Launch from VS Code with [.vscode/launch.json](.vscode/launch.json) (`F5`), or d
 | `src/science/` | Analytical chemistry, domain fits, kinetics, CODATA, DOE/RSM, chromatography, DSC/TGA |
 | `src/workbench/` | Plain-language **Auto** bar and Batch Workflow pipeline runner |
 | `src/packaging/` | PWA/offline packager and Windows self-extracting stub payloads |
-| `platforms/` | Native `android/` (`WebView` APK) and `ios/` (`WKWebView` Xcode) projects |
+| `platforms/` | Native `macos/` (`WKWebView` Cocoa), `android/` (`WebView` APK), and `ios/` (`WKWebView` Xcode) projects |
 | `docs/` | Architecture notes (`ARCHITECTURE.md`), app logo (`assets/`), and screenshots |
 | `scripts/` | Standalone bundler, icon generator, desktop/Android packagers, dev & MCP stdio servers |
 | `tests/` | Zero-dependency repository verification suite (`verify-repo.js`) |

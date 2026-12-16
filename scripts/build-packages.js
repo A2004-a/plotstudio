@@ -10,10 +10,10 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 const zlib = require('zlib');
-const { execFileSync } = require('child_process');
 const { buildStandalone } = require('./build-standalone');
 const { createIconPng, createIconIco, createIconIcns } = require('./lib/icon-assets');
 const { buildDmgFromDir, verifyDmgBuffer } = require('./lib/dmg-builder');
+const { buildMacAppBundle, buildStyledMacDmg } = require('./lib/mac-packager');
 
 const REPO_ROOT = path.resolve(__dirname, '..');
 
@@ -313,65 +313,74 @@ function buildPackages() {
     'bash "$T/install.sh" "$T/PlotStudio.html"\nexit $?\n__PLOTSTUDIO_HTML__\n';
   fs.writeFileSync(path.join(outDir, shName), Buffer.concat([Buffer.from(shHeader, 'utf8'), htmlBuf]), { mode: 0o755 });
 
-  // 4. Stage macOS PlotStudio.app bundle temporarily for .dmg wrapping
-  const macAppDir = path.join(outDir, 'macos', 'PlotStudio.app');
-  fs.rmSync(path.join(outDir, 'macos'), { recursive: true, force: true });
-  fs.mkdirSync(path.join(macAppDir, 'Contents', 'MacOS'), { recursive: true });
-  fs.mkdirSync(path.join(macAppDir, 'Contents', 'Resources'), { recursive: true });
-  const plist = [
-    '<?xml version="1.0" encoding="UTF-8"?>',
-    '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">',
-    '<plist version="1.0"><dict>',
-    '<key>CFBundleExecutable</key><string>PlotStudio</string>',
-    '<key>CFBundleName</key><string>PlotStudio</string>',
-    '<key>CFBundleDisplayName</key><string>PlotStudio</string>',
-    '<key>CFBundleIdentifier</key><string>app.plotstudio.workbench</string>',
-    '<key>CFBundleIconFile</key><string>PlotStudio</string>',
-    '<key>CFBundlePackageType</key><string>APPL</string>',
-    '<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>',
-    `<key>CFBundleShortVersionString</key><string>${version}</string>`,
-    `<key>CFBundleVersion</key><string>${buildInfo.s}</string>`,
-    '<key>NSHighResolutionCapable</key><true/>',
-    '<key>LSApplicationCategoryType</key><string>public.app-category.education</string>',
-    '<key>LSMinimumSystemVersion</key><string>10.13</string>',
-    '</dict></plist>',
-    '',
-  ].join('\n');
-  fs.writeFileSync(path.join(macAppDir, 'Contents', 'Info.plist'), plist, 'utf8');
-  fs.writeFileSync(path.join(macAppDir, 'Contents', 'MacOS', 'PlotStudio'), SH_MAC, { mode: 0o755 });
-  fs.writeFileSync(path.join(macAppDir, 'Contents', 'Resources', 'PlotStudio.icns'), icnsBuf);
-  fs.writeFileSync(path.join(macAppDir, 'Contents', 'Resources', 'PlotStudio.html'), htmlBuf);
-  fs.writeFileSync(
-    path.join(macAppDir, 'Contents', 'Resources', 'version.txt'),
-    `${buildInfo.s}|v${buildInfo.v}|${buildInfo.d}\n`,
-    'utf8'
-  );
+  // 4. Stage & build macOS PlotStudio.app bundle + compressed .dmg
+  const macStageDir = path.join(outDir, 'macos');
+  fs.rmSync(macStageDir, { recursive: true, force: true });
+  fs.mkdirSync(macStageDir, { recursive: true });
 
-  // 5. macOS compressed disk image .dmg (native hdiutil on macOS, pure-Node UDZO + ISO-9660 Rock Ridge on Windows/Linux)
   const dmgName = `PlotStudio-${version}-macOS.dmg`;
   const dmgPath = path.join(outDir, dmgName);
   if (fs.existsSync(dmgPath)) fs.unlinkSync(dmgPath);
+
+  let macStyledLayout = false;
   if (process.platform === 'darwin') {
-    const appsLink = path.join(outDir, 'macos', 'Applications');
-    if (!fs.lstatSync(appsLink, { throwIfNoEntry: false })) {
-      fs.symlinkSync('/Applications', appsLink);
-    }
-    try {
-      execFileSync('hdiutil', ['create', '-volname', 'PlotStudio', '-srcfolder', path.join(outDir, 'macos'), '-ov', '-format', 'UDZO', dmgPath], { stdio: 'pipe' });
-    } finally {
-      try {
-        if (fs.lstatSync(appsLink, { throwIfNoEntry: false })) fs.unlinkSync(appsLink);
-      } catch (_) {}
-    }
+    const { icnsBuf: macIcnsBuf } = buildMacAppBundle({
+      repoRoot: REPO_ROOT,
+      stageDir: macStageDir,
+      version,
+      buildInfo,
+      htmlBuf,
+      png256,
+      png512,
+    });
+    const dmgRes = buildStyledMacDmg({
+      stageDir: macStageDir,
+      outDmgPath: dmgPath,
+      icnsBuf: macIcnsBuf,
+      volumeName: 'PlotStudio',
+    });
+    macStyledLayout = dmgRes.styledFinderLayout;
   } else {
-    buildDmgFromDir(path.join(outDir, 'macos'), dmgPath, { volumeName: 'PlotStudio' });
+    const macAppDir = path.join(macStageDir, 'PlotStudio.app');
+    fs.mkdirSync(path.join(macAppDir, 'Contents', 'MacOS'), { recursive: true });
+    fs.mkdirSync(path.join(macAppDir, 'Contents', 'Resources'), { recursive: true });
+    const plist = [
+      '<?xml version="1.0" encoding="UTF-8"?>',
+      '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">',
+      '<plist version="1.0"><dict>',
+      '<key>CFBundleExecutable</key><string>PlotStudio</string>',
+      '<key>CFBundleName</key><string>PlotStudio</string>',
+      '<key>CFBundleDisplayName</key><string>PlotStudio</string>',
+      '<key>CFBundleIdentifier</key><string>app.plotstudio.workbench</string>',
+      '<key>CFBundleIconFile</key><string>PlotStudio</string>',
+      '<key>CFBundlePackageType</key><string>APPL</string>',
+      '<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>',
+      `<key>CFBundleShortVersionString</key><string>${version}</string>`,
+      `<key>CFBundleVersion</key><string>${buildInfo.s}</string>`,
+      '<key>NSHighResolutionCapable</key><true/>',
+      '<key>LSApplicationCategoryType</key><string>public.app-category.education</string>',
+      '<key>LSMinimumSystemVersion</key><string>10.13</string>',
+      '</dict></plist>',
+      '',
+    ].join('\n');
+    fs.writeFileSync(path.join(macAppDir, 'Contents', 'Info.plist'), plist, 'utf8');
+    fs.writeFileSync(path.join(macAppDir, 'Contents', 'MacOS', 'PlotStudio'), SH_MAC, { mode: 0o755 });
+    fs.writeFileSync(path.join(macAppDir, 'Contents', 'Resources', 'PlotStudio.icns'), icnsBuf);
+    fs.writeFileSync(path.join(macAppDir, 'Contents', 'Resources', 'PlotStudio.html'), htmlBuf);
+    fs.writeFileSync(
+      path.join(macAppDir, 'Contents', 'Resources', 'version.txt'),
+      `${buildInfo.s}|v${buildInfo.v}|${buildInfo.d}\n`,
+      'utf8'
+    );
+    buildDmgFromDir(macStageDir, dmgPath, { volumeName: 'PlotStudio' });
     verifyDmgBuffer(fs.readFileSync(dmgPath));
   }
-  fs.rmSync(path.join(outDir, 'macos'), { recursive: true, force: true });
+  fs.rmSync(macStageDir, { recursive: true, force: true });
 
   return {
     version,
     outDir: path.relative(REPO_ROOT, outDir),
+    macStyledLayout,
     files: [
       { file: win64Name, bytes: fs.statSync(path.join(outDir, win64Name)).size },
       { file: win32Name, bytes: fs.statSync(path.join(outDir, win32Name)).size },

@@ -270,6 +270,16 @@ assert(
   'iOS Info.plist CFBundleVersion mismatch'
 );
 
+const macPlist = fs.readFileSync(path.join(REPO_ROOT, 'platforms', 'macos', 'PlotStudio', 'Info.plist'), 'utf8');
+assert(
+  new RegExp(`<key>CFBundleShortVersionString</key>\\s*<string>${appVersion.replace(/\./g, '\\.')}</string>`).test(macPlist),
+  'macOS Info.plist CFBundleShortVersionString mismatch'
+);
+assert(
+  new RegExp(`<key>CFBundleVersion</key>\\s*<string>${buildCode}</string>`).test(macPlist),
+  'macOS Info.plist CFBundleVersion mismatch'
+);
+
 const pwaJs = fs.readFileSync(path.join(REPO_ROOT, 'src', 'packaging', 'pwa-installer.js'), 'utf8');
 assert(
   pwaJs.includes(`APP_VERSION='${appVersion}'`) && pwaJs.includes(`PS_APP_VERSION='${appVersion}'`),
