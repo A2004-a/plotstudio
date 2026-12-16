@@ -39,17 +39,21 @@ jobs:
       - name: Build Windows (.exe), Linux (.deb, .sh), and standalone HTML
         run: node scripts/build-packages.js
 
-      - name: Verify Debian package metadata
-        run: dpkg-deb -I dist/packages/plotstudio_*.deb
+      - name: Verify Linux packages (.deb, .sh)
+        run: |
+          dpkg-deb -I dist/packages/plotstudio_*.deb
+          dpkg-deb -c dist/packages/plotstudio_*.deb
+          sed '/^__PLOTSTUDIO_HTML__$/q' dist/packages/PlotStudio-Setup-*.sh | bash -n
 
       - name: Build and sign Android package (.apk)
         run: node scripts/build-android.js
 
-      - name: Verify APK manifest and signature
+      - name: Verify APK manifest, signature, and alignment
         run: |
           SDK_BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
           "$SDK_BT/aapt2" dump badging dist/packages/*.apk | head -n 5
           "$SDK_BT/apksigner" verify dist/packages/*.apk
+          "$SDK_BT/zipalign" -c -p 4 dist/packages/*.apk
 
       - name: Upload cross-platform artifacts
         uses: actions/upload-artifact@v4
@@ -72,6 +76,9 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
+
+      - name: Verify repository
+        run: npm test
 
       - name: Build standalone bundle and macOS disk image (.dmg)
         run: node scripts/build-packages.js

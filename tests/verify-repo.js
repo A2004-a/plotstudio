@@ -16,6 +16,7 @@ const vm = require('vm');
 const { spawnSync } = require('child_process');
 const { buildStandalone } = require('../scripts/build-standalone');
 const { getClientPayloads, installTarget } = require('../scripts/mcp-setup');
+const { buildDmgFromDir, verifyDmgBuffer } = require('../scripts/lib/dmg-builder');
 
 const REPO_ROOT = path.resolve(__dirname, '..');
 const assert = (cond, msg) => {
@@ -225,6 +226,29 @@ const toolsReply = rpcReplies.find((r) => r.id === 2);
 assert(toolsReply && toolsReply.result && toolsReply.result.tools.length === 17, 'Expected 17 MCP tools');
 assert(toolsReply.result.tools.every((t) => t.annotations && typeof t.annotations.readOnlyHint === 'boolean'), 'Expected annotations on all MCP tools');
 
+// 8. Verify pure-Node macOS UDZO .dmg + ISO-9660 Rock Ridge builder & verifier round-trip
+const dmgWork = fs.mkdtempSync(path.join(os.tmpdir(), 'plotstudio-dmg-verify-'));
+try {
+  const appMac = path.join(dmgWork, 'stage', 'PlotStudio.app', 'Contents', 'MacOS');
+  const appRes = path.join(dmgWork, 'stage', 'PlotStudio.app', 'Contents', 'Resources');
+  fs.mkdirSync(appMac, { recursive: true });
+  fs.mkdirSync(appRes, { recursive: true });
+  fs.writeFileSync(path.join(appMac, 'PlotStudio'), '#!/bin/sh\necho ok\n', 'utf8');
+  fs.writeFileSync(path.join(appRes, 'empty.txt'), Buffer.alloc(0));
+  const testDmgPath = path.join(dmgWork, 'test.dmg');
+  buildDmgFromDir(path.join(dmgWork, 'stage'), testDmgPath, { volumeName: 'PlotStudio' });
+  const dmgCheck = verifyDmgBuffer(fs.readFileSync(testDmgPath));
+  assert(dmgCheck.valid && dmgCheck.crcMatch, 'DMG round-trip verification failed');
+  const appsEntry = dmgCheck.entries.find((e) => e.path === '/Applications');
+  const execEntry = dmgCheck.entries.find((e) => e.path === '/PlotStudio.app/Contents/MacOS/PlotStudio');
+  const zeroEntry = dmgCheck.entries.find((e) => e.path === '/PlotStudio.app/Contents/Resources/empty.txt');
+  assert(appsEntry && appsEntry.slTarget === '/Applications', 'DMG /Applications symlink missing');
+  assert(execEntry && execEntry.mode === 0o100755, 'DMG executable permission mismatch');
+  assert(zeroEntry && zeroEntry.lba === 0 && zeroEntry.size === 0, 'DMG zero-byte file LBA/size mismatch');
+} finally {
+  fs.rmSync(dmgWork, { recursive: true, force: true });
+}
+
 console.log(
   JSON.stringify(
     {
@@ -238,6 +262,7 @@ console.log(
       mcpConfigsVerified: 4,
       mcpToolsCount: toolsReply.result.tools.length,
       mcpHandshakeCheck: 'passed',
+      dmgRoundTripCheck: 'passed',
     },
     null,
     2

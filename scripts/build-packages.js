@@ -4,7 +4,7 @@
  * Builds native OS installer packages in dist/packages/:
  *   - Windows: PlotStudio-Setup-<version>-win64.exe & PlotStudio-Setup-<version>-win32.exe
  *   - Linux:   plotstudio_<version>_all.deb & PlotStudio-Setup-<version>.sh
- *   - macOS:   dist/packages/macos/PlotStudio.app bundle (ready for hdiutil .dmg on macOS CI)
+ *   - macOS:   PlotStudio-<version>-macOS.dmg (hdiutil on macOS, pure-Node UDZO + ISO-9660 Rock Ridge elsewhere)
  */
 const fs = require('fs');
 const path = require('path');
@@ -13,7 +13,7 @@ const zlib = require('zlib');
 const { execFileSync } = require('child_process');
 const { buildStandalone } = require('./build-standalone');
 const { createIconPng, createIconIco, createIconIcns } = require('./lib/icon-assets');
-const { buildDmgFromDir } = require('./lib/dmg-builder');
+const { buildDmgFromDir, verifyDmgBuffer } = require('./lib/dmg-builder');
 
 const REPO_ROOT = path.resolve(__dirname, '..');
 
@@ -178,7 +178,7 @@ if ! ok "$SRC"; then
 fi
 NV=$(num "$(ver "$SRC")"); OV=0
 [ -f "$D/PlotStudio.html" ] && OV=$(num "$(ver "$D/PlotStudio.html")")
-if [ ! -f "$D/PlotStudio.html" ] || [ "$NV" -gt "$OV" ] || ! cmp -s "$SRC" "$D/PlotStudio.html"; then
+if [ ! -f "$D/PlotStudio.html" ] || [ "$NV" -gt "$OV" ] || { [ "$NV" -eq "$OV" ] && ! cmp -s "$SRC" "$D/PlotStudio.html"; }; then
   [ -f "$D/PlotStudio.html" ] && cp "$D/PlotStudio.html" "$D/PlotStudio.previous.html"
   cp "$SRC" "$D/PlotStudio.html"
 fi
@@ -313,7 +313,7 @@ function buildPackages() {
     'bash "$T/install.sh" "$T/PlotStudio.html"\nexit $?\n__PLOTSTUDIO_HTML__\n';
   fs.writeFileSync(path.join(outDir, shName), Buffer.concat([Buffer.from(shHeader, 'utf8'), htmlBuf]), { mode: 0o755 });
 
-  // 4. macOS PlotStudio.app bundle (ready for hdiutil DMG wrapping on macOS runner)
+  // 4. Stage macOS PlotStudio.app bundle temporarily for .dmg wrapping
   const macAppDir = path.join(outDir, 'macos', 'PlotStudio.app');
   fs.rmSync(path.join(outDir, 'macos'), { recursive: true, force: true });
   fs.mkdirSync(path.join(macAppDir, 'Contents', 'MacOS'), { recursive: true });
@@ -353,14 +353,19 @@ function buildPackages() {
   if (fs.existsSync(dmgPath)) fs.unlinkSync(dmgPath);
   if (process.platform === 'darwin') {
     const appsLink = path.join(outDir, 'macos', 'Applications');
-    if (!fs.existsSync(appsLink)) fs.symlinkSync('/Applications', appsLink);
+    if (!fs.lstatSync(appsLink, { throwIfNoEntry: false })) {
+      fs.symlinkSync('/Applications', appsLink);
+    }
     try {
       execFileSync('hdiutil', ['create', '-volname', 'PlotStudio', '-srcfolder', path.join(outDir, 'macos'), '-ov', '-format', 'UDZO', dmgPath], { stdio: 'pipe' });
     } finally {
-      fs.rmSync(appsLink, { force: true });
+      try {
+        if (fs.lstatSync(appsLink, { throwIfNoEntry: false })) fs.unlinkSync(appsLink);
+      } catch (_) {}
     }
   } else {
     buildDmgFromDir(path.join(outDir, 'macos'), dmgPath, { volumeName: 'PlotStudio' });
+    verifyDmgBuffer(fs.readFileSync(dmgPath));
   }
   fs.rmSync(path.join(outDir, 'macos'), { recursive: true, force: true });
 

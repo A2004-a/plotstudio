@@ -43,6 +43,12 @@ function findJdkBin() {
     IS_WIN && 'C:\\tools\\jdk-21.0.13+9\\bin',
     '/usr/lib/jvm/java-17-openjdk-amd64/bin',
   ].filter(Boolean);
+  if (IS_WIN) {
+    for (const base of ['C:\\tools', 'C:\\Program Files\\Eclipse Adoptium', 'C:\\Program Files\\Java']) {
+      const hit = findLatestDir(base, 'jdk');
+      if (hit) candidates.push(path.join(hit, 'bin'));
+    }
+  }
   const javacName = IS_WIN ? 'javac.exe' : 'javac';
   for (const binDir of candidates) {
     if (fs.existsSync(path.join(binDir, javacName))) return binDir;
@@ -175,25 +181,29 @@ function buildApk() {
     const apkName = `PlotStudio-${version}-android.apk`;
     const outApk = path.join(outDir, apkName);
 
-    runTool(javaExe, [
-      '-jar',
-      apksignerJar,
-      'sign',
-      '--ks',
-      ksPath,
-      '--ks-pass',
-      `pass:${ksPass}`,
-      '--ks-key-alias',
-      ksAlias,
-      '--key-pass',
-      `pass:${ksPass}`,
-      '--out',
-      outApk,
-      alignedApk,
-    ]);
+    try {
+      runTool(javaExe, [
+        '-jar',
+        apksignerJar,
+        'sign',
+        '--ks',
+        ksPath,
+        '--ks-pass',
+        `pass:${ksPass}`,
+        '--ks-key-alias',
+        ksAlias,
+        '--key-pass',
+        `pass:${ksPass}`,
+        '--out',
+        outApk,
+        alignedApk,
+      ]);
 
-    runTool(javaExe, ['-jar', apksignerJar, 'verify', outApk]);
-    fs.rmSync(outApk + '.idsig', { force: true });
+      runTool(javaExe, ['-jar', apksignerJar, 'verify', outApk]);
+      runTool(zipalign, ['-c', '-p', '4', outApk]);
+    } finally {
+      fs.rmSync(outApk + '.idsig', { force: true });
+    }
     writeAndroidIdeFiles(androidJar);
     return {
       apk: path.relative(REPO_ROOT, outApk),
