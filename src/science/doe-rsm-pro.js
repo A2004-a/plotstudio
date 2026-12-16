@@ -227,12 +227,12 @@
     const ssRes = residuals.reduce((s, r) => s + r * r, 0);
     const ssTot = yRaw.reduce((s, v) => s + (v - ym) * (v - ym), 0);
     const ssReg = Math.max(0, ssTot - ssRes);
-    const dfReg = Math.max(1, p - 1), dfRes = Math.max(1, N - p);
-    const msReg = ssReg / dfReg, msRes = ssRes / dfRes;
+    const dfReg = Math.max(1, p - 1), dfResRaw = N - p, isSaturated = dfResRaw <= 0, dfRes = Math.max(1, dfResRaw);
+    const msReg = ssReg / dfReg, msRes = isSaturated ? 0 : ssRes / dfRes;
     const fStat = msRes > 0 ? msReg / msRes : 0;
     const pModel = fP(fStat, dfReg, dfRes);
     const r2 = ssTot > 0 ? Math.max(0, 1 - ssRes / ssTot) : 1;
-    const adjR2 = ssTot > 0 && N > p ? Math.max(0, 1 - (ssRes / dfRes) / (ssTot / (N - 1))) : r2;
+    const adjR2 = isSaturated ? NaN : (ssTot > 0 && N > p ? Math.max(0, 1 - (ssRes / dfRes) / (ssTot / (N - 1))) : r2);
 
     // PRESS Q^2 via hat matrix diagonal h_ii = x_i^T (X'X)^-1 x_i
     let press = 0;
@@ -242,7 +242,7 @@
       const denom = Math.max(1e-4, 1 - hii);
       press += Math.pow(residuals[i] / denom, 2);
     }
-    const predR2 = ssTot > 0 ? Math.max(-1, 1 - press / ssTot) : 1;
+    const predR2 = isSaturated ? NaN : (ssTot > 0 ? Math.max(-1, 1 - press / ssTot) : 1);
 
     // Lenth PSE on non-intercept absolute coefficients (helpful for saturated designs)
     const nonIntAbs = beta.slice(1).map(Math.abs).sort((a, b) => a - b);
@@ -250,12 +250,12 @@
     const s0 = 1.5 * med(nonIntAbs);
     const trimmed = nonIntAbs.filter(v => v <= 2.5 * s0);
     const lenthPse = 1.5 * med(trimmed.length ? trimmed : nonIntAbs);
-    const tCrit = tInv(0.975, dfRes);
+    const lenthDf = Math.max(1, Math.floor((p - 1) / 3)); const tCrit = tInv(0.975, isSaturated ? lenthDf : dfRes);
 
     const terms = firstBasis.labels.map((lbl, j) => {
-      const se = Math.sqrt(Math.max(0, inv[j][j] * msRes));
+      const se = isSaturated ? lenthPse : Math.sqrt(Math.max(0, inv[j][j] * msRes));
       const tVal = se > 1e-12 ? beta[j] / se : (N === p && lenthPse > 1e-12 ? beta[j] / lenthPse : 0);
-      const pVal = tPval2(tVal, dfRes);
+      const pVal = tPval2(tVal, isSaturated ? lenthDf : dfRes);
       return { name: lbl, kind: firstBasis.kinds[j], coef: beta[j], se, tVal, absT: Math.abs(tVal), pVal };
     });
 
@@ -270,7 +270,7 @@
 
     return {
       n: N, k, modelOrder: order, names, mins, maxs,
-      r2, adjR2, predR2, press, rmse: Math.sqrt(msRes),
+      r2, adjR2, predR2, press, rmse: Math.sqrt(msRes), saturated: isSaturated,
       fStat, pModel, dfReg, dfRes, tCrit, lenthPse,
       terms, beta, yRaw, yHat, residuals, Xcoded,
       predictCoded, predictReal
@@ -471,7 +471,7 @@
       try{
         const k = Number($('psDeK').value) || 3;
         const bParts = ($('psDeBnd').value || '').split(',').map(s => {
-          const ab = s.trim().split(':').map(Number);
+          const ab = s.trim().split(':').map(t => t.trim()).filter(Boolean).map(Number);
           return (ab.length === 2 && Number.isFinite(ab[0]) && Number.isFinite(ab[1])) ? ab : [-1, 1];
         });
         while(bParts.length < k) bParts.push([-1, 1]);
@@ -492,35 +492,35 @@
 
     $('psDePushBtn').onclick = () => {
       if(!lastDesign) $('psDeGenBtn').click();
-      if(!lastDesign || !window.columns) return;
+      if(!lastDesign || !window.columns) return; if(typeof window.snapshotState === 'function') window.snapshotState();
       window.columns.length = 0;
       window.numRows = lastDesign.nRuns;
       for(let j = 0; j < lastDesign.k; j++){
         window.columns.push({ name: 'X'+(j+1), longName: lastDesign.names[j], type: j === 0 ? 'X' : 'Y', values: lastDesign.realRows.map(r => String(Number(r[j].toPrecision(5)))) });
       }
       window.columns.push({ name: 'Resp', longName: 'Response_Y', type: 'Y', values: new Array(lastDesign.nRuns).fill('') });
-      if(typeof window.renderSheet === 'function') window.renderSheet();
+      if(typeof window.renderSheet === 'function') window.renderSheet(); if(typeof window.renderSheetTabs === 'function') window.renderSheetTabs(); if(typeof window.scheduleAutosave === 'function') window.scheduleAutosave();
       if(ensureModal._sync) ensureModal._sync();
       $('psDeStatus').textContent = 'Wrote ' + lastDesign.nRuns + ' DOE runs + Response_Y column to worksheet.';
     };
 
     $('psDeFitBtn').onclick = () => {
       try{
-        const xIdxs = ($('psDeXCols').value || '').split(/[,\s]+/).map(Number).filter(Number.isFinite);
+        const xIdxs = ($('psDeXCols').value || '').trim().split(/[,\s]+/).filter(Boolean).map(Number).filter(Number.isFinite);
         const yIdx = Number($('psDeYCol').value);
         const cols = window.columns || [], nr = window.numRows || 0;
         if(!xIdxs.length || yIdx < 0 || yIdx >= cols.length) throw new Error('Check factor indices and Response Y column.');
         const Xraw = [], yRaw = [];
         for(let r = 0; r < nr; r++){
-          const row = xIdxs.map(ci => parseFloat(cols[ci].values[r]));
+          if(window._excludedRowIndices && window._excludedRowIndices.has(r)) continue; const row = xIdxs.map(ci => parseFloat(cols[ci].values[r]));
           const yv = parseFloat(cols[yIdx].values[r]);
           if(row.every(Number.isFinite) && Number.isFinite(yv)){ Xraw.push(row); yRaw.push(yv); }
         }
         const names = xIdxs.map(ci => cols[ci].longName || cols[ci].name);
         lastRsm = fitRsmPro(Xraw, yRaw, { names, modelOrder: $('psDeOrder').value });
         renderKpis('psDeRsmKpis', [
-          ['R^2 / Adj R^2', lastRsm.r2.toFixed(4) + ' / ' + lastRsm.adjR2.toFixed(4), lastRsm.r2 > 0.9 ? 'ps-de-ok' : ''],
-          ['PRESS Q^2', lastRsm.predR2.toFixed(4)],
+          ['R^2 / Adj R^2', lastRsm.r2.toFixed(4) + ' / ' + (Number.isFinite(lastRsm.adjR2) ? lastRsm.adjR2.toFixed(4) : 'Sat.'), lastRsm.r2 > 0.9 ? 'ps-de-ok' : ''],
+          ['PRESS Q^2', Number.isFinite(lastRsm.predR2) ? lastRsm.predR2.toFixed(4) : 'Sat. (df=0)'],
           ['ANOVA F / p', fmt(lastRsm.fStat, 2) + ' / ' + fmtP(lastRsm.pModel), lastRsm.pModel < 0.05 ? 'ps-de-ok' : 'ps-de-warn'],
           ['RMSE / Order', fmt(lastRsm.rmse, 3) + ' (' + lastRsm.modelOrder + ')']
         ]);

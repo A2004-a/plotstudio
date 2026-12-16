@@ -1,6 +1,6 @@
 (function(){
  const P=window.PSX=window.PSX||{};
- P.num=c=>c.values.map(v=>{const t=String(v??'').trim();return t===''?NaN:Number(t)});
+ P.num=c=>{const ex=window._excludedRowIndices;return(c&&c.values||[]).map((v,r)=>{if(ex&&ex.has&&ex.has(r))return NaN;const t=String(v??'').trim();return t===''?NaN:Number(t)})};P.xyPairs=(xc,yc)=>{const ex=window._excludedRowIndices,xr=xc&&xc.values||[],yr=yc&&yc.values||[],n=Math.min(xr.length,yr.length),x=[],y=[];for(let r=0;r<n;r++){if(ex&&ex.has&&ex.has(r))continue;const a=String(xr[r]??'').trim(),b=String(yr[r]??'').trim();if(a===''||b==='')continue;const xv=Number(a),yv=Number(b);if(isFinite(xv)&&isFinite(yv)){x.push(xv);y.push(yv)}}return{x,y}};
  P.cn=c=>(c.longName&&c.longName!==c.name)?c.name+' – '+c.longName:c.name;
  P.opts=(sel,none)=>(none?'<option value="-1">'+none+'</option>':'')+columns.map((c,i)=>'<option value="'+i+'"'+(i===sel?' selected':'')+'>'+P.cn(c)+'</option>').join('');
  P.f=(x,d=4)=>(typeof x!=='number'||!isFinite(x))?'—':(Math.abs(x)>=1e5||(x!==0&&Math.abs(x)<1e-3))?x.toExponential(3):String(+x.toFixed(d));
@@ -157,15 +157,15 @@
   const m=P.matrix();if(m.length<2||m[0].length<2) return setStatus('Need a worksheet with at least a 2×2 block of numbers (Matrix sheet or a grid).');
   const R=m.length,C=m[0].length,all=m.flat().filter(isFinite),mn=__psMin([...all]),mx=__psMax([...all]);
   showPrompt('Matrix Heatmap / Contour','<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:6px"><label>Colormap <select id="hmM">'+Object.keys(MAPS).map(k=>'<option>'+k+'</option>').join('')+'</select></label><label>Contour levels <input class="num" id="hmL" value="8" style="width:46px"></label><label><input type="checkbox" id="hmK" checked> lines</label><button id="hmS" type="button">💾 PNG</button></div><canvas id="hmCv" width="640" height="440" style="max-width:100%;border:1px solid #ccc"></canvas><div class="small">'+R+' rows × '+C+' columns · min '+P.f(mn)+' · max '+P.f(mx)+'</div>',()=>{});
-  const draw=()=>{const cv=document.getElementById('hmCv'),g=cv&&cv.getContext('2d');if(!g)return;const W=cv.width,H=cv.height,L=48,T=10,Rr=70,B=24,pw=W-L-Rr,ph=H-T-B,cw=pw/C,rh=ph/R,mp=hmM.value;
+  const draw=()=>{const cv=document.getElementById('hmCv'),g=cv&&cv.getContext('2d');if(!g)return;const W=cv.width,H=cv.height,L=48,T=10,Rr=70,B=24,pw=W-L-Rr,ph=H-T-B,cw=pw/C,rh=ph/R,mp=hmM.value,topDown=!!(typeof sheets!=='undefined'&&sheets[activeSheetIdx]&&sheets[activeSheetIdx].matrix&&sheets[activeSheetIdx].matrix.imageTopDown),yRow=i=>topDown?i:(R-1-i);
    g.fillStyle='#fff';g.fillRect(0,0,W,H);
-   for(let i=0;i<R;i++)for(let j=0;j<C;j++){const v=m[i][j];if(!isFinite(v))continue;const c=P.cmap(mp,(v-mn)/((mx-mn)||1));g.fillStyle='rgb('+c+')';g.fillRect(L+j*cw,T+(R-1-i)*rh,Math.ceil(cw)+.5,Math.ceil(rh)+.5)}
+   for(let i=0;i<R;i++)for(let j=0;j<C;j++){const v=m[i][j];if(!isFinite(v))continue;const c=P.cmap(mp,(v-mn)/((mx-mn)||1));g.fillStyle='rgb('+c+')';g.fillRect(L+j*cw,T+yRow(i)*rh,Math.ceil(cw)+.5,Math.ceil(rh)+.5)}
    const nl=Math.max(0,Math.min(30,parseInt(hmL.value)||0));
-   if(hmK.checked&&nl>0){g.strokeStyle='rgba(0,0,0,.65)';g.lineWidth=1;for(let k=1;k<=nl;k++){const lv=mn+(mx-mn)*k/(nl+1);g.beginPath();P.contourSegs(m,lv).forEach(([a,b])=>{g.moveTo(L+(a[0]+.5)*cw,T+(R-1-a[1]+.5)*rh);g.lineTo(L+(b[0]+.5)*cw,T+(R-1-b[1]+.5)*rh)});g.stroke()}}
+   if(hmK.checked&&nl>0){g.strokeStyle='rgba(0,0,0,.65)';g.lineWidth=1;for(let k=1;k<=nl;k++){const lv=mn+(mx-mn)*k/(nl+1);g.beginPath();P.contourSegs(m,lv).forEach(([a,b])=>{g.moveTo(L+(a[0]+.5)*cw,T+(yRow(a[1])+.5)*rh);g.lineTo(L+(b[0]+.5)*cw,T+(yRow(b[1])+.5)*rh)});g.stroke()}}
    g.strokeStyle='#333';g.strokeRect(L,T,pw,ph);
    for(let k=0;k<ph;k++){const c=P.cmap(mp,1-k/ph);g.fillStyle='rgb('+c+')';g.fillRect(W-Rr+14,T+k,16,1.5)}
    g.fillStyle='#222';g.font='11px sans-serif';g.fillText(P.f(mx,3),W-Rr+34,T+10);g.fillText(P.f((mx+mn)/2,3),W-Rr+34,T+ph/2+4);g.fillText(P.f(mn,3),W-Rr+34,T+ph);
-   g.fillText('col 1',L,H-8);g.fillText('col '+C,L+pw-30,H-8);g.fillText('row '+R,4,T+10);g.fillText('row 1',4,T+ph)};
+   g.fillText('col 1',L,H-8);g.fillText('col '+C,L+pw-30,H-8);g.fillText(topDown?'row 1':'row '+R,4,T+10);g.fillText(topDown?'row '+R:'row 1',4,T+ph)};
   setTimeout(()=>{draw();[hmM,hmL,hmK].forEach(e=>e.onchange=draw);hmS.onclick=()=>{hmCv.toBlob(b=>psSave(b,'matrix_heatmap.png'))}},40);
  }
  P.newMatrix=newMatrix; P.hook('mMatrixSheet',newMatrix);
@@ -202,7 +202,7 @@
    ipR.onclick=()=>{if(S.orig){S.cur=S.orig.slice();draw()}};
    ipS.onclick=()=>{if(S.cur)ipC.toBlob(b=>psSave(b,'processed.png'))};
    ipH.onclick=()=>{if(!S.cur)return;const h=I.hist(S.cur);P.addCol('Intensity',[...Array(256).keys()],'X');P.addCol('Pixel count',h,'Y');setStatus('Added intensity histogram columns (0–255).')};
-   ipM.onclick=()=>{if(!S.cur)return;const w=S.w,h=S.h,cur=S.cur;document.getElementById('promptModal').classList.remove('show');addSheet();const sh=sheets[activeSheetIdx];sh.name='Image'+(sheets.filter(s=>s.isMatrix).length+1);sh.isMatrix=true;columns.length=0;
+   ipM.onclick=()=>{if(!S.cur)return;const w=S.w,h=S.h,cur=S.cur;document.getElementById('promptModal').classList.remove('show');addSheet();const sh=sheets[activeSheetIdx];sh.name='Image'+(sheets.filter(s=>s.isMatrix).length+1);sh.isMatrix=true;sh.matrix={x0:0,x1:w-1,y0:h-1,y1:0,imageTopDown:true};columns.length=0;
     for(let x=0;x<w;x++){const v=[];for(let y=0;y<h;y++)v.push(String(Math.round(cur[y*w+x])));columns.push({name:colLetter(x),longName:'px '+(x+1),type:'Y',values:v})}numRows=h;sh.columns=columns;sh.numRows=h;renderSheet();renderSheetTabs();scheduleAutosave();setStatus('Image sent to a matrix sheet ('+h+' × '+w+'). Open Worksheet ▸ Matrix Heatmap to view it.')};
   },40);
  }
@@ -279,14 +279,14 @@
  const SZ={1:1,2:1,3:2,4:2,5:4,6:4,7:4,9:8,12:8,13:8};
  const rd=(dv,o,t,le)=>t===1?dv.getInt8(o):t===2?dv.getUint8(o):t===3?dv.getInt16(o,le):t===4?dv.getUint16(o,le):t===5?dv.getInt32(o,le):t===6?dv.getUint32(o,le):t===7?dv.getFloat32(o,le):t===9?dv.getFloat64(o,le):t===12?Number(dv.getBigInt64(o,le)):Number(dv.getBigUint64(o,le));
  P.parseMat=async buf=>{const u8=buf instanceof Uint8Array?buf:new Uint8Array(buf),le=String.fromCharCode(u8[126],u8[127])==='IM',vars=[];
-  if(String.fromCharCode(...u8.slice(0,4))==='MATL'===false&&u8.length<128)throw new Error('Not a valid .mat matrix file.');
+  if(u8.length<136||!/^MATL/.test(String.fromCharCode(...u8.slice(0,4))))throw new Error('Not a valid .mat matrix file.');
   const el=async(a,o,end)=>{while(o+8<=end){const dv=new DataView(a.buffer,a.byteOffset,a.byteLength);let t=dv.getUint32(o,le),n,d;if(t>>>16){n=t>>>16;t&=0xffff;d=o+4;o+=8}else{n=dv.getUint32(o+4,le);d=o+8;o+=8+(t===15?n:Math.ceil(n/8)*8)}
-    if(t===15){const x=await P.inflate(a.slice(d,d+n));await el(x,0,x.length)}else if(t===14){const v=await P.mat1(a,d,d+n,le);if(v)vars.push(v)}}};
+    if(d+n>end)break;if(t===15){const x=await P.inflate(a.slice(d,d+n));await el(x,0,x.length)}else if(t===14){const v=await P.mat1(a,d,d+n,le);if(v)vars.push(v)}}};
   await el(u8,128,u8.length);return vars};
  P.mat1=async(a,o,end,le)=>{const dv=new DataView(a.buffer,a.byteOffset,a.byteLength),sub=[];
-  while(o+8<=end){let t=dv.getUint32(o,le),n,d;if(t>>>16){n=t>>>16;t&=0xffff;d=o+4;o+=8}else{n=dv.getUint32(o+4,le);d=o+8;o+=8+Math.ceil(n/8)*8}sub.push([t,d,n])}
+  while(o+8<=end){let t=dv.getUint32(o,le),n,d;if(t>>>16){n=t>>>16;t&=0xffff;d=o+4;o+=8}else{n=dv.getUint32(o+4,le);d=o+8;o+=8+Math.ceil(n/8)*8}if(d+n<=end)sub.push([t,d,n])}
   if(sub.length<4)return null;const cls=dv.getUint32(sub[0][1],le)&0xff,cx=!!(dv.getUint32(sub[0][1],le)&0x800);if(cls<6||cls>15)return null;
-  const dims=[];for(let i=0;i<sub[1][2]/4;i++)dims.push(dv.getInt32(sub[1][1]+i*4,le));const name=String.fromCharCode(...a.slice(sub[2][1],sub[2][1]+sub[2][2])),[t,d,n]=sub[3],cnt=n/SZ[t],v=new Array(cnt);
+  const dims=[];for(let i=0;i<sub[1][2]/4;i++)dims.push(dv.getInt32(sub[1][1]+i*4,le));const name=String.fromCharCode(...a.slice(sub[2][1],sub[2][1]+sub[2][2])),[t,d,n]=sub[3],sz=SZ[t];if(!sz)return null;const cnt=Math.floor(n/sz),v=new Array(cnt);
   for(let i=0;i<cnt;i++)v[i]=rd(dv,d+i*SZ[t],t,le);if(dims.length!==2)return null;return{name,r:dims[0],c:dims[1],v,complex:cx}};
  P.parseNpy=buf=>{const u8=new Uint8Array(buf);if(u8[0]!==0x93||String.fromCharCode(...u8.slice(1,6))!=='NUMPY')throw new Error('Not a NumPy .npy file.');const mj=u8[6],dv=new DataView(u8.buffer,u8.byteOffset,u8.byteLength),hl=mj===1?dv.getUint16(8,true):dv.getUint32(8,true),ho=mj===1?10:12,h=new TextDecoder().decode(u8.slice(ho,ho+hl));
   const ds=/'descr':\s*'([^']+)'/.exec(h)[1],fo=/'fortran_order':\s*True/.test(h),sh=(/'shape':\s*\(([^)]*)\)/.exec(h)[1].split(',').map(s=>s.trim()).filter(Boolean).map(Number)),le=ds[0]!=='>',k=ds.slice(1),

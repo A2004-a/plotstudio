@@ -41,7 +41,7 @@
  function pelt(y,pen,minLen){const n=y.length,S=new Float64Array(n+1),S2=new Float64Array(n+1);for(let i=0;i<n;i++){S[i+1]=S[i]+y[i];S2[i+1]=S2[i]+y[i]*y[i]}
   const C=(a,b)=>{const m=b-a;return S2[b]-S2[a]-(S[b]-S[a])**2/m},F=new Float64Array(n+1).fill(Infinity),prev=new Int32Array(n+1);F[0]=-pen;let R=[0];
   for(let t=minLen;t<=n;t++){let best=Infinity,bs=0;const cand=[];for(const s of R){if(t-s<minLen)continue;const v=F[s]+C(s,t)+pen;cand.push([s,F[s]+C(s,t)]);if(v<best){best=v;bs=s}}
-   F[t]=best;prev[t]=bs;const keep=cand.filter(c=>c[1]<=best-pen+1e-9).map(c=>c[0]);R=R.filter(s=>t-s<minLen||keep.indexOf(s)>=0);R.push(t-minLen+1>0&&t-minLen+1>R[R.length-1]?t-minLen+1:t);R=[...new Set(R)].sort((a,b)=>a-b)}
+   F[t]=best;prev[t]=bs;const keep=cand.filter(c=>c[1]<=best+1e-9).map(c=>c[0]);R=R.filter(s=>t-s<minLen||keep.indexOf(s)>=0);R.push(t-minLen+1>0&&t-minLen+1>R[R.length-1]?t-minLen+1:t);R=[...new Set(R)].sort((a,b)=>a-b)}
   const cps=[];let t=n;while(t>0){const s=prev[t];if(s>0)cps.push(s);t=s}return cps.reverse()}
  P.changepoints=(y,sens,minLen)=>{const n=y.length,d=[];for(let i=1;i<n;i++)d.push(y[i]-y[i-1]);const md=med(d),sig=med(d.map(v=>Math.abs(v-md)))/(0.6745*Math.SQRT2)||1e-12;
   const pen=(sens||1)*2*sig*sig*Math.log(n),cps=pelt(y,pen,Math.max(2,minLen||2)),b=[0,...cps,n],segs=[];for(let i=0;i<b.length-1;i++){const s=y.slice(b[i],b[i+1]);segs.push({from:b[i],to:b[i+1]-1,n:s.length,mean:s.reduce((a,v)=>a+v,0)/s.length})}

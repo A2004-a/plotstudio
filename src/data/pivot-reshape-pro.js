@@ -40,7 +40,8 @@
     for(let i = 0; i < values.length; i++){
       const rk = String(rowKeys[i] ?? '').trim();
       const ck = hasCol ? String(colKeys[i] ?? '').trim() : 'Value';
-      const v = Number(values[i]);
+      const _rv = String(values[i] ?? '').trim();
+      const v = _rv === '' ? NaN : Number(_rv);
       if(!rk || !ck || !Number.isFinite(v)) continue;
       const key = rk + '\u0001' + ck;
       if(!map.has(key)) map.set(key, []);
@@ -114,6 +115,7 @@
     return { aligned: true, cols: outCols };
   }
 
+  function joinSheetsPro(sheetAIdx, keyAIdx, sheetBIdx, keyBIdx, opts){ opts = opts || {}; const mode = opts.mode || 'inner'; const shList = (typeof window.sheets !== 'undefined' && Array.isArray(window.sheets)) ? window.sheets : []; const getSh = si => { if(si === window.activeSheetIdx) return { name: (shList[si] && shList[si].name) || 'Active', cols: window.columns || [], nr: window.numRows || 0 }; const s = shList[si]; return s ? { name: s.name || ('Sheet'+(si+1)), cols: s.columns || [], nr: s.numRows || 0 } : null; }; const A = getSh(sheetAIdx), B = getSh(sheetBIdx); if(!A || !B || !A.cols[keyAIdx] || !B.cols[keyBIdx]) throw new Error('Select valid sheets and key columns to merge.'); const bMap = new Map(); for(let r = 0; r < B.nr; r++){ const k = String(B.cols[keyBIdx].values[r] ?? '').trim(); if(k && !bMap.has(k)) bMap.set(k, r); } const outCols = [], usedNames = new Set(), uniqName = nm => { let base = nm || 'Col', cur = base, k = 2; while(usedNames.has(cur)) cur = base + '_' + (k++); usedNames.add(cur); return cur; }; A.cols.forEach((c, ci) => outCols.push({ name: uniqName(c.longName || c.name), type: ci === keyAIdx ? 'X' : (c.type || 'Y'), values: [] })); const bCopyIdx = []; B.cols.forEach((c, ci) => { if(ci !== keyBIdx){ bCopyIdx.push(ci); outCols.push({ name: uniqName(c.longName || c.name), type: c.type || 'Y', values: [] }); } }); const seenB = new Set(); for(let r = 0; r < A.nr; r++){ const k = String(A.cols[keyAIdx].values[r] ?? '').trim(); const br = k ? bMap.get(k) : undefined; if(br === undefined && mode === 'inner') continue; if(br !== undefined) seenB.add(br); let outCi = 0; A.cols.forEach(c => outCols[outCi++].values.push(c.values[r] ?? '')); bCopyIdx.forEach(bi => outCols[outCi++].values.push(br !== undefined ? (B.cols[bi].values[br] ?? '') : '')); } if(mode === 'outer'){ for(let r = 0; r < B.nr; r++){ if(seenB.has(r)) continue; let outCi = 0; A.cols.forEach((_, ai) => outCols[outCi++].values.push(ai === keyAIdx ? (B.cols[keyBIdx].values[r] ?? '') : '')); bCopyIdx.forEach(bi => outCols[outCi++].values.push(B.cols[bi].values[r] ?? '')); } } if(!outCols.length || !outCols[0].values.length) throw new Error('No matching rows found for ' + mode + ' join.'); return { mode, cols: outCols, rowCount: outCols[0].values.length }; }
   /* ---- 3. CONDITION FILTERING & SCIENTIFIC IMPUTATION ---- */
   function evalCondition(rawVal, op, v1, v2){
     if(op === 'eq' || op === '==') return String(rawVal ?? '').trim() === String(v1).trim();
@@ -198,7 +200,7 @@
     if(rule.type === 'lt') return v < rule.a ? 'rgba(239, 68, 68, 0.22)' : '';
     if(rule.type === 'outside') return (v < rule.a || v > rule.b) ? 'rgba(245, 158, 11, 0.28)' : '';
 
-    const nums = cols[colIdx].values.map(Number).filter(Number.isFinite);
+    const nums = cols[colIdx].values.map(v => { const s = String(v ?? '').trim(); return s === '' ? NaN : Number(s); }).filter(Number.isFinite);
     if(nums.length < 2) return '';
     if(rule.type === 'zscore'){
       const m = nums.reduce((a, b) => a + b, 0) / nums.length;
@@ -261,7 +263,7 @@
         '<div id="psRsHead"><span>PlotStudio Pivot Table, Reshape &amp; Conditional Formatting Pro <span class="ps-rs-badge">Pivot · Stack/Unstack · Filter/Impute · Heatmap Cells</span></span><button id="psRsClose" type="button" title="Close">\u00d7</button></div>' +
         '<div id="psRsTabs">' +
           '<button class="ps-rs-tab active" data-tab="pivot" type="button">Pivot Table Pro</button>' +
-          '<button class="ps-rs-tab" data-tab="stack" type="button">Stack / Unstack (Wide \u2194 Long)</button>' +
+          '<button class="ps-rs-tab" data-tab="stack" type="button">Stack / Unstack / Merge</button>' +
           '<button class="ps-rs-tab" data-tab="impute" type="button">Filter Rows &amp; Impute Missing</button>' +
           '<button class="ps-rs-tab" data-tab="fmt" type="button">Conditional Sheet Highlight</button>' +
         '</div>' +
@@ -284,7 +286,7 @@
               '<div class="ps-rs-fld"><label>Unstack Value Col</label><select id="psRsUnVal"></select></div>' +
               '<div class="ps-rs-fld"><label>Align Key X Col (optional)</label><select id="psRsUnKey"></select></div>' +
               '<div class="ps-rs-fld"><button id="psRsStRun" type="button" class="btn primary" style="height:27px">Reshape &amp; Preview</button></div>' +
-            '</div><div style="margin-top:6px"><div style="font-size:11px;font-weight:600;color:var(--o-ink-dim,#475569)">Columns to Stack (Wide -> Long):</div><div id="psRsStCols" class="ps-rs-cols-box"></div></div></div>' +
+            '</div><div style="margin-top:6px"><div style="font-size:11px;font-weight:600;color:var(--o-ink-dim,#475569)">Columns to Stack (Wide -> Long):</div><div id="psRsStCols" class="ps-rs-cols-box"></div><div style="font-size:11px;font-weight:600;color:var(--o-ink-dim,#475569);margin-top:6px">ID / X Columns to Preserve:</div><div id="psRsStIdCols" class="ps-rs-cols-box"></div></div></div><div class="ps-rs-card" style="margin-top:8px"><div class="ps-rs-grid"><div class="ps-rs-fld"><label>Sheet A</label><select id="psRsJnS1"></select></div><div class="ps-rs-fld"><label>Key A</label><select id="psRsJnK1"></select></div><div class="ps-rs-fld"><label>Sheet B</label><select id="psRsJnS2"></select></div><div class="ps-rs-fld"><label>Key B</label><select id="psRsJnK2"></select></div><div class="ps-rs-fld"><label>Join Mode</label><select id="psRsJnMode"><option value="inner" selected>Inner Join</option><option value="left">Left Join</option><option value="outer">Outer Join</option></select></div><div class="ps-rs-fld"><button id="psRsJnRun" type="button" class="btn primary" style="height:27px">Merge Sheets</button></div></div></div>' +
             '<div id="psRsStTbl" class="ps-rs-tbl-wrap"></div>' +
           '</div>' +
 
@@ -339,7 +341,7 @@
         const ri = Number($('psRsPvRow').value), ci = Number($('psRsPvCol').value), vi = Number($('psRsPvVal').value);
         const rKeys = [], cKeys = [], vals = [];
         for(let r = 0; r < nr; r++){
-          rKeys.push(cols[ri].values[r]);
+          if(window._excludedRowIndices && window._excludedRowIndices.has(r)) continue; rKeys.push(cols[ri].values[r]);
           cKeys.push(ci >= 0 && cols[ci] ? cols[ci].values[r] : '');
           vals.push(cols[vi].values[r]);
         }
@@ -363,7 +365,7 @@
         if(dir === 'stack'){
           const idxs = [...$('psRsStCols').querySelectorAll('input:checked')].map(i => Number(i.value));
           if(!idxs.length) throw new Error('Check at least 1 column to stack.');
-          res = stackColumnsPro(idxs.map(i => ({ name: cols[i].longName || cols[i].name, values: cols[i].values })), []);
+          const idIdxs = $('psRsStIdCols') ? [...$('psRsStIdCols').querySelectorAll('input:checked')].map(i => Number(i.value)).filter(i => !idxs.includes(i)) : []; res = stackColumnsPro(idxs.map(i => ({ name: cols[i].longName || cols[i].name, values: cols[i].values })), idIdxs.map(i => ({ name: cols[i].longName || cols[i].name, values: cols[i].values })));
         } else {
           const gi = Number($('psRsUnGrp').value), vi = Number($('psRsUnVal').value), ki = Number($('psRsUnKey').value);
           const gVals = cols[gi].values, vVals = cols[vi].values, kVals = ki >= 0 && cols[ki] ? cols[ki].values : null;
@@ -381,6 +383,7 @@
       }catch(e){ $('psRsStatus').textContent = 'Reshape notice: ' + e.message; }
     };
 
+    if($('psRsJnRun')) $('psRsJnRun').onclick = () => { try{ const res = joinSheetsPro(Number($('psRsJnS1').value), Number($('psRsJnK1').value), Number($('psRsJnS2').value), Number($('psRsJnK2').value), { mode: $('psRsJnMode').value }); lastReshape = res; lastPivot = null; const previewN = Math.min(12, res.rowCount); let tbl = '<table class="ps-rs-tbl"><thead><tr>'+res.cols.map(c=>'<th>'+esc(c.name)+'</th>').join('')+'</tr></thead><tbody>'; for(let r = 0; r < previewN; r++) tbl += '<tr>'+res.cols.map(c=>'<td>'+esc(c.values[r] ?? '')+'</td>').join('')+'</tr>'; tbl += '</tbody></table>'; $('psRsStTbl').innerHTML = tbl; $('psRsStatus').textContent = 'Merged ('+res.mode+') into '+res.cols.length+' cols x '+res.rowCount+' rows — click Push Output to Sheet.'; }catch(e){ $('psRsStatus').textContent = 'Merge notice: ' + e.message; } };
     $('psRsImRun').onclick = () => {
       const ci = Number($('psRsImCol').value), m = $('psRsImMeth').value;
       const cols = window.columns || [];
@@ -439,7 +442,7 @@
       if($('psRsPvCol')) $('psRsPvCol').innerHTML = noneOpt + opts;
       if($('psRsUnKey')) $('psRsUnKey').innerHTML = noneOpt + opts;
       if($('psRsStCols')){
-        $('psRsStCols').innerHTML = cols.map((c, i) => '<label><input type="checkbox" value="'+i+'"'+(c.type!=='X'?' checked':'')+'> '+esc(c.longName||c.name)+'</label>').join('');
+        $('psRsStCols').innerHTML = cols.map((c, i) => '<label><input type="checkbox" value="'+i+'"'+(c.type!=='X'?' checked':'')+'> '+esc(c.longName||c.name)+'</label>').join(''); if($('psRsStIdCols')) $('psRsStIdCols').innerHTML = cols.map((c, i) => '<label><input type="checkbox" value="'+i+'"'+(c.type==='X'?' checked':'')+'> '+esc(c.longName||c.name)+'</label>').join(''); const shList = (typeof window.sheets !== 'undefined' && Array.isArray(window.sheets)) ? window.sheets : []; const syncKeySel = (shId, kId) => { if(!$(shId) || !$(kId)) return; const si = Number($(shId).value); const sCols = (si === window.activeSheetIdx ? window.columns : (shList[si] && shList[si].columns)) || []; $(kId).innerHTML = sCols.map((c, i) => '<option value="'+i+'">'+esc(c.longName||c.name)+' ('+c.type+')</option>').join(''); }; if($('psRsJnS1') && $('psRsJnS2')){ const sOpts = (shList.length ? shList : [{ name: 'Sheet1' }]).map((s, i) => '<option value="'+i+'">'+esc(s.name || ('Sheet'+(i+1)))+'</option>').join(''); $('psRsJnS1').innerHTML = sOpts; $('psRsJnS2').innerHTML = sOpts; $('psRsJnS1').value = String(window.activeSheetIdx || 0); $('psRsJnS2').value = String(shList.length > 1 ? ((window.activeSheetIdx === 0) ? 1 : 0) : 0); syncKeySel('psRsJnS1', 'psRsJnK1'); syncKeySel('psRsJnS2', 'psRsJnK2'); $('psRsJnS1').onchange = () => syncKeySel('psRsJnS1', 'psRsJnK1'); $('psRsJnS2').onchange = () => syncKeySel('psRsJnS2', 'psRsJnK2'); }
       }
     };
   }
@@ -487,7 +490,7 @@
   else init();
 
   window.PS_DATA_RESHAPE_PRO = {
-    pivotTablePro, stackColumnsPro, unstackColumnsPro,
+    pivotTablePro, stackColumnsPro, unstackColumnsPro, joinSheetsPro,
     evalCondition, filterRowsIndices, imputeColumnPro,
     applySheetFormatting, cellRules,
     open, installHooks

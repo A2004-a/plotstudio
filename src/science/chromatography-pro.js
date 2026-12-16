@@ -204,7 +204,7 @@
 
   /* ---- SVG Renderers ---- */
   function svgWrap(w, h, inner){
-    return '<svg viewBox="0 0 '+w+' '+h+'" width="'+w+' '+h+'" xmlns="http://www.w3.org/2000/svg"><rect x="0" y="0" width="'+w+'" height="'+h+'" fill="#fff"/>'+inner+'</svg>'.replace('width="'+w+' '+h+'"','width="'+w+'" height="'+h+'"');
+    return '<svg viewBox="0 0 '+w+' '+h+'" width="'+w+'" height="'+h+'" xmlns="http://www.w3.org/2000/svg"><rect x="0" y="0" width="'+w+'" height="'+h+'" fill="#fff"/>'+inner+'</svg>';
   }
 
   function renderChromSvg(ch){
@@ -374,7 +374,7 @@
       try{
         const p = getPairs(Number($('psChmKvC').value), Number($('psChmKvT').value));
         const table = p.x.map((c, i) => ({ carbon: c, tR: p.y[i] }));
-        const samps = ($('psChmKvSamp').value || '').split(/[,\s]+/).map(Number).filter(Number.isFinite);
+        const samps = ($('psChmKvSamp').value || '').trim().split(/[,\s]+/).filter(Boolean).map(Number).filter(Number.isFinite);
         const t0 = Number($('psChmKvT0').value) || 0, mode = $('psChmKvMode').value;
         let tbl = '<table class="ps-chm-tbl"><thead><tr><th>Analyte tR</th><th>Bracket C_n .. C_{n+1}</th><th>Mode</th><th>Retention Index RI</th></tr></thead><tbody>';
         samps.forEach(ts => {

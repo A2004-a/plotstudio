@@ -21,12 +21,13 @@
     return absArr.map((a, i) => (Number.isFinite(a) && Number.isFinite(wnCm1[i]) && wnCm1[i] > 0) ? a * (wnCm1[i] / nuRef) : NaN);
   }
 
-  function absorbTransConvert(vals, dir){
+  function absorbTransConvert(vals, dir, opts){
+    opts = opts || {}; const fin = vals.filter(Number.isFinite); const scale100 = opts.scale === 'pct' || (opts.scale !== 'frac' && fin.length > 0 && Math.max(...fin) > 1.5);
     // dir: 'T2A' (%T -> A) | 'A2T' (A -> %T)
     return vals.map(v => {
       if(!Number.isFinite(v)) return NaN;
       if(dir === 'A2T') return 100 * Math.pow(10, -v);
-      const frac = Math.max(1e-6, (v > 1.5 ? v / 100 : v));
+      const frac = Math.max(1e-6, (scale100 ? v / 100 : v));
       return -Math.log10(frac);
     });
   }
@@ -160,7 +161,7 @@
 
   /* ---- SVG Heatmap & Spectrum Renderers ---- */
   function svgWrap(w, h, inner){
-    return '<svg viewBox="0 0 '+w+' '+h+'" width="'+w+' '+h+'" xmlns="http://www.w3.org/2000/svg"><rect x="0" y="0" width="'+w+'" height="'+h+'" fill="#fff"/>'+inner+'</svg>'.replace('width="'+w+' '+h+'"','width="'+w+'" height="'+h+'"');
+    return '<svg viewBox="0 0 '+w+' '+h+'" width="'+w+'" height="'+h+'" xmlns="http://www.w3.org/2000/svg"><rect x="0" y="0" width="'+w+'" height="'+h+'" fill="#fff"/>'+inner+'</svg>';
   }
 
   function render2dCosSvg(cosRes, which){
@@ -281,7 +282,7 @@
     const getNumCol = ci => {
       const cols = window.columns || [], nr = window.numRows || 0;
       if(ci < 0 || ci >= cols.length) return [];
-      const out = []; for(let r = 0; r < nr; r++){ const v = parseFloat(cols[ci].values[r]); out.push(Number.isFinite(v) ? v : 0); }
+      const out = [], ex = window._excludedRowIndices; for(let r = 0; r < nr; r++){ if(ex && ex.has && ex.has(r)) continue; const v = parseFloat(cols[ci].values[r]); out.push(Number.isFinite(v) ? v : 0); }
       return out;
     };
     const renderKpis = (id, pairs) => {
@@ -291,7 +292,7 @@
     $('psSp4CosRun').onclick = () => {
       try{
         const wn = getNumCol(Number($('psSp4Wn').value));
-        const spIdxs = ($('psSp4Cols').value || '').split(/[,\s]+/).map(Number).filter(Number.isFinite);
+        const spIdxs = ($('psSp4Cols').value || '').trim().split(/[,\s]+/).filter(Boolean).map(Number).filter(Number.isFinite);
         const res = twoDCosPro(wn, spIdxs.map(getNumCol));
         renderKpis('psSp4CosKpis', [
           ['Perturbations / Ch', res.nPerturb + ' / ' + res.nChan],
@@ -325,7 +326,7 @@
       try{
         const cols = window.columns || [];
         const q = getNumCol(Number($('psSp4HqQ').value));
-        const idxs = ($('psSp4HqLibs').value || '').split(/[,\s]+/).map(Number).filter(Number.isFinite);
+        const idxs = ($('psSp4HqLibs').value || '').trim().split(/[,\s]+/).filter(Boolean).map(Number).filter(Number.isFinite);
         const matches = spectralMatchHqiPro(q, idxs.map(getNumCol), idxs.map(i => (cols[i] && (cols[i].longName || cols[i].name)) || ('Col'+i)), { firstDeriv: $('psSp4HqPre').value === 'd1' });
         let tbl = '<table class="ps-sp4-tbl"><thead><tr><th>Rank</th><th>Candidate</th><th>Cosine Sim</th><th>HQI (0..1000)</th></tr></thead><tbody>';
         matches.forEach((m, ri) => tbl += '<tr><td>#'+(ri+1)+'</td><td>'+esc(m.name)+'</td><td>'+m.cosine.toFixed(5)+'</td><td class="ps-sp4-ok">'+m.hqi.toFixed(1)+'</td></tr>');

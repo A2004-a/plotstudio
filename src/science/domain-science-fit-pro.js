@@ -26,7 +26,7 @@
     const seSlope = syx / Math.sqrt(sxx);
     const seInt = syx * Math.sqrt(1 / n + (xm * xm) / sxx);
     const r2 = syy > 0 ? Math.max(0, 1 - sse / syy) : 1;
-    return { n, slope, intercept, seSlope, seInt, syx, sse, r2 };
+    return { n, slope, intercept, seSlope, seInt, syx, sse, r2, xm, sxx };
   }
 
   function solveLinSys(A, b){
@@ -163,14 +163,15 @@
     }
     const epa = E[idxMax], ipa = I[idxMax], epc = E[idxMin], ipc = I[idxMin];
     const deltaEp = Math.abs(epa - epc);
-    const deltaEpmV = deltaEp < 5 ? deltaEp * 1000 : deltaEp; // handle V vs mV
+    const eSpan = Math.abs(Math.max(...E) - Math.min(...E)); const deltaEpmV = (opts.eUnit === 'V' || (opts.eUnit !== 'mV' && eSpan > 0 && eSpan < 15)) ? deltaEp * 1000 : deltaEp;
     const eHalf = 0.5 * (epa + epc);
     const ratio = Math.abs(ipc) > 1e-15 ? Math.abs(ipa / ipc) : NaN;
     let reversibility = 'Irreversible';
     if(deltaEpmV <= 75 && Number.isFinite(ratio) && ratio >= 0.8 && ratio <= 1.25) reversibility = 'Reversible (~59/n mV)';
     else if(deltaEpmV <= 220) reversibility = 'Quasi-reversible';
     let chargeC = 0;
-    for(let i = 1; i < n; i++) chargeC += 0.5 * (Math.abs(I[i]) + Math.abs(I[i - 1])) * Math.abs(E[i] - E[i - 1]) / scanRateVs;
+    const eScaleV = (opts.eUnit === 'V' || (opts.eUnit !== 'mV' && eSpan > 0 && eSpan < 15)) ? 1 : 1e-3;
+    for(let i = 1; i < n; i++) chargeC += 0.5 * (Math.abs(I[i]) + Math.abs(I[i - 1])) * Math.abs(E[i] - E[i - 1]) * eScaleV / scanRateVs;
     return { n, epa, ipa, epc, ipc, deltaEp, deltaEpmV, eHalf, ratio, reversibility, chargeC, E, I };
   }
 
@@ -322,7 +323,7 @@
       }
     }
     const eg = -best.r.intercept / best.r.slope;
-    const seEg = Math.abs(best.r.syx / best.r.slope) * Math.sqrt(1 / best.r.n + Math.pow(eg - 0.5 * (best.eLo + best.eHi), 2) * best.r.n);
+    const sxx = Math.max(1e-18, best.r.sxx || 1); const xm = Number.isFinite(best.r.xm) ? best.r.xm : 0.5 * (best.eLo + best.eHi); const seEg = Math.abs(best.r.syx / best.r.slope) * Math.sqrt(1 / best.r.n + Math.pow(eg - xm, 2) / sxx);
     // Urbach tail just below Eg
     let urbachEu = NaN;
     const uX = [], uY = [];
@@ -617,7 +618,7 @@
               '<div class="ps-df-fld"><label>Mode</label><select id="psDfCvMode"><option value="single" selected>Single CV Trace (E, I)</option><option value="randles">Multi-Scan Randles-Sevcik (nu, Ip)</option></select></div>' +
               '<div class="ps-df-fld"><label>X Col (E or Scan Rate)</label><select id="psDfCvX"></select></div>' +
               '<div class="ps-df-fld"><label>Y Col (I or Peak Ip)</label><select id="psDfCvY"></select></div>' +
-              '<div class="ps-df-fld"><label>n e- / Area(cm2) / Conc(mM)</label><input id="psDfCvMeta" type="text" value="1, 0.0707, 1.0"></div>' +
+              '<div class="ps-df-fld"><label>n e- / Area(cm2) / Conc(mM) / v(V/s)</label><input id="psDfCvMeta" type="text" value="1, 0.0707, 1.0, 0.05"></div>' +
               '<div class="ps-df-fld"><button id="psDfCvRun" type="button" class="btn primary" style="height:27px">Analyze CV / RS</button></div>' +
             '</div></div>' +
             '<div id="psDfCvKpis" class="ps-df-kpis"></div>' +
@@ -693,7 +694,7 @@
       if(ci < 0 || ci >= cols.length) return null;
       const out = [];
       for(let r = 0; r < nr; r++){
-        const v = parseFloat(cols[ci].values[r]);
+        if(window._excludedRowIndices && window._excludedRowIndices.has(r)) continue; const v = parseFloat(cols[ci].values[r]);
         if(Number.isFinite(v)) out.push(v);
       }
       return out;
@@ -702,7 +703,7 @@
       const cols = window.columns || [], nr = window.numRows || 0;
       const x = [], y = [];
       for(let r = 0; r < nr; r++){
-        const a = parseFloat(cols[xi].values[r]), b = parseFloat(cols[yi].values[r]);
+        if(window._excludedRowIndices && window._excludedRowIndices.has(r)) continue; const a = parseFloat(cols[xi].values[r]), b = parseFloat(cols[yi].values[r]);
         if(Number.isFinite(a) && Number.isFinite(b)){ x.push(a); y.push(b); }
       }
       return { x, y };
@@ -715,9 +716,9 @@
       try{
         const p = getPairs(Number($('psDfCvX').value), Number($('psDfCvY').value));
         const mode = $('psDfCvMode').value;
-        const parts = ($('psDfCvMeta').value || '').split(/[,\s]+/).map(Number);
+        const rawMeta = $('psDfCvMeta').value || ''; const parts = rawMeta.split(/[,\s]+/).map(s => parseFloat(s));
         if(mode === 'single'){
-          const cv = cvPro(p.x, p.y);
+          const sr = (Number.isFinite(parts[3]) && parts[3] > 0) ? parts[3] : (Number.isFinite(parts[0]) && parts.filter(Number.isFinite).length === 1 && parts[0] > 0 ? parts[0] : 0.05); const cv = cvPro(p.x, p.y, { scanRateVs: /mV\/?s/i.test(rawMeta) ? sr * 1e-3 : sr });
           renderKpis('psDfCvKpis', [
             ['Epa / Ipa', fmt(cv.epa,3)+' / '+fmt(cv.ipa,4)],
             ['Epc / Ipc', fmt(cv.epc,3)+' / '+fmt(cv.ipc,4)],
@@ -735,7 +736,7 @@
           lastCurveExport = { name: 'CV_Trace', x: cv.E, y: cv.I };
           $('psDfStatus').textContent = 'CV analyzed: Delta Ep = ' + fmt(cv.deltaEpmV, 1) + ' mV (' + cv.reversibility + ').';
         } else {
-          const rs = randlesSevcikPro(p.x, p.y, { nElectrons: parts[0] || 1, areaCm2: parts[1] || 0.0707, concMm: parts[2] || 1.0 });
+          const rs = randlesSevcikPro(p.x, p.y, { nElectrons: parts[0] || 1, areaCm2: parts[1] || 0.0707, concMm: parts[2] || 1.0, rateUnit: /mV/i.test(rawMeta) ? 'mVs' : 'Vs', currUnit: /uA/i.test(rawMeta) ? 'uA' : (/mA/i.test(rawMeta) ? 'mA' : 'A') });
           renderKpis('psDfCvKpis', [
             ['Diffusion D (cm2/s)', fmt(rs.diffCoeff, 4), 'ps-df-ok'],
             ['RS Slope', fmt(rs.slope, 5)],
@@ -806,7 +807,7 @@
     $('psDfXrdRun').onclick = () => {
       try{
         const p = getPairs(Number($('psDfXrdX').value), Number($('psDfXrdY').value));
-        const meta = ($('psDfXrdMeta').value || '').split(/[,\s]+/).map(Number);
+        const meta = ($('psDfXrdMeta').value || '').trim().split(/[,\s]+/).filter(Boolean).map(Number);
         const xrd = xrdScherrerPro(p.x, p.y, { inputType: $('psDfXrdMode').value, lambdaNm: meta[0] || 0.15406, shapeK: meta[1] || 0.9, betaInstDeg: meta[2] || 0 });
         renderKpis('psDfXrdKpis', [
           ['Mean Scherrer D', fmt(xrd.meanScherrerNm, 2) + ' nm', 'ps-df-ok'],

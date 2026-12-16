@@ -384,21 +384,22 @@
 
     const pairs = [];
     const sigMat = G.map(() => G.map(() => false));
-    const ptukey = window._psPT;
+    const ptukey = window._psPT || (window.PSX && window.PSX.ptukey);
 
     if(method === 'dunnett'){
-      const cGrp = G[Math.min(ctrlIdx, K - 1)];
+      const foundC = G.findIndex(g => g.idx === ctrlIdx); const cPos = foundC >= 0 ? foundC : Math.min(ctrlIdx, K - 1);
+      const cGrp = G[cPos];
       const nComp = K - 1;
       for(let i=0;i<K;i++){
-        if(i === cGrp.idx) continue;
+        if(i === cPos) continue;
         const a = G[i];
         const se = Math.sqrt(Math.max(1e-18, msW * (1/a.n + 1/cGrp.n)));
         const t = (a.m - cGrp.m) / se;
         const pRaw = pFromT(t, dfW);
         // Dunnett / Sidak conservative simultaneous adjustment for K-1 contrasts with common control
         const pAdj = clamp(1 - Math.pow(1 - pRaw, nComp * 0.85 + 0.15), 0, 1);
-        pairs.push({ gA: a.name, gB: cGrp.name + ' (Ctrl)', diff: a.m - cGrp.m, stat: t, df: dfW, p: pAdj, sig: pAdj < alpha, iA: i, iB: cGrp.idx });
-        if(pAdj < alpha){ sigMat[i][cGrp.idx] = sigMat[cGrp.idx][i] = true; }
+        pairs.push({ gA: a.name, gB: cGrp.name + ' (Ctrl)', diff: a.m - cGrp.m, stat: t, df: dfW, p: pAdj, sig: pAdj < alpha, iA: i, iB: cPos });
+        if(pAdj < alpha){ sigMat[i][cPos] = sigMat[cPos][i] = true; }
       }
     } else {
       for(let i=0;i<K;i++){

@@ -274,15 +274,16 @@
     let beta = rrxSlope > 0 ? Math.max(0.1, Math.min(50, 1 / rrxSlope)) : 1.5;
 
     // Censored MLE profile score f(beta) = 0 solved by bisection + Newton
-    const sumLnFail = fails.reduce((s, d) => s + Math.log(d.t), 0) / m;
+    const _tScale = fails[Math.floor(m / 2)].t || 1;
+    const sumLnFail = fails.reduce((s, d) => s + Math.log(d.t / _tScale), 0) / m;
     const scoreFn = b => {
       let sumTb = 0, sumTbLn = 0;
       for(let i = 0; i < N; i++){
-        const tb = Math.pow(items[i].t, b);
-        const lt = Math.log(items[i].t);
+        const tb = Math.pow(items[i].t / _tScale, b);
+        const lt = Math.log(items[i].t / _tScale);
         sumTb += tb; sumTbLn += tb * lt;
       }
-      return (1 / b) + sumLnFail - (sumTbLn / Math.max(1e-30, sumTb));
+      return (!Number.isFinite(sumTb) || !Number.isFinite(sumTbLn) || sumTb <= 0) ? -1 : ((1 / b) + sumLnFail - (sumTbLn / sumTb));
     };
     let lo = 0.05, hi = 60;
     while(scoreFn(lo) < 0 && lo > 1e-4) lo *= 0.5;
@@ -293,8 +294,8 @@
     }
     beta = 0.5 * (lo + hi);
     let sumTb = 0;
-    for(let i = 0; i < N; i++) sumTb += Math.pow(items[i].t, beta);
-    const eta = Math.pow(sumTb / m, 1 / beta);
+    for(let i = 0; i < N; i++) sumTb += Math.pow(items[i].t / _tScale, beta);
+    const eta = _tScale * Math.pow(sumTb / m, 1 / beta);
     const mttf = eta * gammaVal(1 + 1 / beta);
     const b10 = eta * Math.pow(-Math.log(0.9), 1 / beta);
     const b50 = eta * Math.pow(Math.LN2, 1 / beta);
@@ -315,7 +316,7 @@
     for(let i = 0; i < valsRaw.length; i++){
       const y = Number(valsRaw[i]);
       if(partsRaw[i] != null && opsRaw[i] != null && Number.isFinite(y)){
-        obs.push({ p: String(partsRaw[i]), o: String(opsRaw[i]), y });
+        const _ps = String(partsRaw[i]).trim(), _os = String(opsRaw[i]).trim(); if(_ps && _os) obs.push({ p: _ps, o: _os, y });
       }
     }
     const N = obs.length;
@@ -345,6 +346,7 @@
     const ssPO = Math.max(0, ssTot - ssP - ssO - ssErr);
 
     const dfP = P - 1, dfO = O - 1, dfPO = Math.max(1, dfP * dfO), dfErr = Math.max(1, N - P * O);
+    if(N === P * O) throw new Error('Gage R&R requires replicate measurements per Part × Operator cell (N > P × O).');
     const msP = ssP / dfP, msO = ssO / dfO, msPO = ssPO / dfPO, msErr = ssErr / dfErr;
     const fPO = msErr > 0 ? msPO / msErr : 0;
     const pPO = fP(fPO, dfPO, dfErr);

@@ -98,10 +98,22 @@ jobs:
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
 
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Verify repository and build standalone bundle
+        run: |
+          npm test
+          npm run build
+
       - name: Stage static web bundle
         run: |
-          mkdir -p _site
+          mkdir -p _site _site/dist
+          touch _site/.nojekyll
           cp index.html _site/
+          cp dist/PlotStudio.html _site/dist/
           cp -r vendor styles src docs _site/
 
       - name: Upload static site bundle

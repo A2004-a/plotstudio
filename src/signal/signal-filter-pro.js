@@ -165,9 +165,9 @@
         return g1 * g2;
       }
       // bandstop / notch
-      const g1 = f <= fLow - 0.5*bandWidthLP ? 1 : (f >= fLow + 0.5*bandWidthLP ? 0 : rc((f - (fLow - 0.5*bandWidthLP)) / bandWidthLP));
-      const g2 = f <= fHigh - 0.5*bandWidthHP ? 0 : (f >= fHigh + 0.5*bandWidthHP ? 1 : 1 - rc((f - (fHigh - 0.5*bandWidthHP)) / bandWidthHP));
-      return clamp(g1 + g2, 0, 1);
+      const bwS1 = Math.max(df, taper * Math.max(fLow, df)), bwS2 = Math.max(df, taper * Math.max(fHigh, df)); const g1 = f <= fLow - bwS1 ? 1 : (f >= fLow - 0.25*df ? 0 : rc((f - (fLow - bwS1)) / Math.max(1e-12, bwS1 - 0.25*df)));
+      const g2 = f <= fHigh + 0.25*df ? 0 : (f >= fHigh + bwS2 ? 1 : 1 - rc((f - (fHigh + 0.25*df)) / Math.max(1e-12, bwS2 - 0.25*df)));
+      return (f >= fLow - 0.5*df && f <= fHigh + 0.5*df) ? 0 : clamp(Math.max(g1, g2), 0, 1);
     };
 
     for(let k=0;k<=half;k++){
@@ -273,9 +273,9 @@
       yFiltUni = butterPassZeroPhase(hp, 'lowpass', fHigh, fs, order);
     } else {
       // Zero-phase bandstop = LP(fLow) + HP(fHigh) (complementary split)
-      const lp = butterPassZeroPhase(ySrc, 'lowpass', fLow, fs, order);
-      const hp = butterPassZeroPhase(ySrc, 'highpass', fHigh, fs, order);
-      yFiltUni = lp.map((v, i) => v + hp[i]);
+      const fL = Math.max(fs * 1e-4, Math.min(fLow, fHigh - Math.max(fs * 2e-4, 0.002 * fNyq))), fH = Math.min(fNyq * 0.995, Math.max(fHigh, fL + Math.max(fs * 2e-4, 0.002 * fNyq))); const wa1 = Math.tan(Math.PI * fL / fs), wa2 = Math.tan(Math.PI * fH / fs), bwA = Math.max(1e-8, wa2 - wa1), w02 = wa1 * wa2, denB = 1 + w02 + bwA;
+      const secBS = { b0: (1 + w02) / denB, b1: 2 * (w02 - 1) / denB, b2: (1 + w02) / denB, a1: 2 * (w02 - 1) / denB, a2: (1 + w02 - bwA) / denB };
+      const passes = Math.max(1, Math.round(order / 4)); const padLen = Math.min(ySrc.length - 1, Math.max(12, order * 6)); const { arr: bsArr, pad: bsPad } = reflectPad(ySrc, padLen); let curBs = bsArr; for(let p=0;p<passes;p++) curBs = applyBiquadForward(curBs, secBS); curBs = curBs.slice().reverse(); for(let p=0;p<passes;p++) curBs = applyBiquadForward(curBs, secBS); curBs = curBs.slice().reverse(); yFiltUni = Array.from({length: ySrc.length}, (_, i) => curBs[bsPad + i]);
     }
 
     let yFiltered = yFiltUni;
@@ -842,7 +842,7 @@
       const nR = typeof window.numRows === 'number' ? window.numRows : cols[yi].values.length;
       const xs = [], ys = [], rows = [];
       for(let r=0;r<nR;r++){
-        const xv = parseFloat(cols[xi].values[r]), yv = parseFloat(cols[yi].values[r]);
+        if(window._excludedRowIndices && window._excludedRowIndices.has(r)) continue; const xv = parseFloat(cols[xi].values[r]), yv = parseFloat(cols[yi].values[r]);
         if(isFinite(xv) && isFinite(yv)){ xs.push(xv); ys.push(yv); rows.push(r); }
       }
       if(xs.length < 5) throw new Error('Need at least 5 finite numeric points.');

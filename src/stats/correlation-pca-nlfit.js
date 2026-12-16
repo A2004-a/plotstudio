@@ -163,12 +163,13 @@
         const seeds=[1,.5,2,.2,5].map((s,i)=>p0.map((v,j)=>{ let x0=(i===0||m.P[j].indexOf('m (')===0)?v:v*s; if(isFinite(lo[j])&&x0<lo[j]) x0=lo[j]; if(isFinite(hi[j])&&x0>hi[j]) x0=hi[j]; return x0; }));
         if(typeof window.psFitMultiStart==='function'){
           const r=window.psFitMultiStart(m.f,seeds,pr.x,pr.y,{weights:ei>=0?w:null,lower:lo,upper:hi,maxIter:400});
-          best={p:r.p,sse:r.sse,A:r.normalFree};
+          best={p:r.p,sse:r.sse,A:r.normalFree,freeIdx:r.freeIdx,atBound:r.atBound};
         } else {
           seeds.forEach(st=>{ try{ const r=lm(m.f,pr.x,pr.y,w,st,{lower:lo,upper:hi}); if(!best||r.sse<best.sse) best=r; }catch(_){} });
         }
         if(!best||!isFinite(best.sse)) return setStatus('Fit failed — try different start values or bounds.');
-        const n=pr.x.length,k=m.P.length,df=Math.max(1,n-k), mse=best.sse/df, cov=inv(best.A), se=cov?cov.map((r,i)=>Math.sqrt(Math.max(0,r[i]*mse))):m.P.map(()=>NaN);
+        const n=pr.x.length,k=m.P.length, fIdx=(Array.isArray(best.freeIdx)&&best.freeIdx.length)?best.freeIdx:null, kFree=fIdx?fIdx.length:k, df=Math.max(1,n-kFree), mse=best.sse/df, cov=inv(best.A), se=m.P.map(()=>NaN);
+        if(cov){ (fIdx||m.P.map((_,i)=>i)).forEach((pj,fi)=>{ if(cov[fi]&&cov[fi][fi]>=0) se[pj]=Math.sqrt(cov[fi][fi]*mse); }); }
         const resU=pr.x.map((x,i)=>pr.y[i]-m.f(best.p,x)), ssU=resU.reduce((s,v)=>s+v*v,0), my=pr.y.reduce((s,v)=>s+v,0)/n, sstU=pr.y.reduce((s,v)=>s+(v-my)**2,0)||1;
         const r2=1-ssU/sstU, ar2=1-(1-r2)*(n-1)/df, rmseU=Math.sqrt(ssU/df), aic=n*Math.log(best.sse/n+1e-300)+2*k, aicc=n-k-1>0?(aic+2*k*(k+1)/(n-k-1)):NaN;
         const cx=[],cy=[]; for(let i=0;i<300;i++){ const xx=sx.mn+(sx.mx-sx.mn)*i/299; cx.push(xx); cy.push(m.f(best.p,xx)); }
@@ -226,8 +227,8 @@
         const p0=[]; if(bl!=='n') p0.push(__psMin(v)); if(bl==='l') p0.push(0); sd.forEach(s=>{ p0.push(s.A,s.c,s.w); if(sh==='pv') p0.push(.5); });
         const wt=x.map(()=>1); let best; try{ best=NL.lm(f,x,v,wt,p0); }catch(e){ return setStatus('Fit failed: '+e.message); } if(!best||!isFinite(best.sse)) return setStatus('Fit failed — try specifying peak centres.');
         const n=x.length, df=Math.max(1,n-k), mse=best.sse/df, cov=NL.inv(best.A), se=cov?cov.map((r,i)=>Math.sqrt(Math.max(0,r[i]*mse))):p0.map(()=>NaN), my=v.reduce((s,q)=>s+q,0)/n, r2=1-best.sse/(v.reduce((s,q)=>s+(q-my)*(q-my),0)||1);
-        const base=xx=>bl==='l'?best.p[0]+best.p[1]*xx:bl==='c'?best.p[0]:0, P=[]; for(let j=0;j<N;j++) P.push(best.p.slice(nb+j*np(sh),nb+(j+1)*np(sh))); const ar=P.map(q=>area(sh,q)), tot=ar.reduce((s,q)=>s+Math.abs(q),0)||1;
-        P.sort((a,b)=>a[1]-b[1]); const ord=P.map(q=>q); const ar2=ord.map(q=>area(sh,q));
+        const base=xx=>bl==='l'?best.p[0]+best.p[1]*xx:bl==='c'?best.p[0]:0, P=[]; for(let j=0;j<N;j++) P.push({ p:best.p.slice(nb+j*np(sh),nb+(j+1)*np(sh)), cIdx:nb+j*np(sh)+1 });
+        P.sort((a,b)=>a.p[1]-b.p[1]); const ord=P.map(q=>q.p), ar2=ord.map(q=>area(sh,q)), tot=ar2.reduce((s,q)=>s+Math.abs(q),0)||1;
         const cx=[]; const mn=x[0], mx=x[n-1]; for(let i=0;i<400;i++) cx.push(mn+(mx-mn)*i/399);
         const tot_=cx.map(xx=>f(best.p,xx)), comps=ord.map(q=>cx.map(xx=>base(xx)+pk(sh,q,xx)));
         if($('mpW').checked){ const defs=[['Peak #',ord.map((_,i)=>i+1),'none'],['Centre',ord.map(q=>q[1]),'none'],['Height',ord.map(q=>q[0]),'none'],['FWHM',ord.map(q=>fwhm(sh,q)),'none'],['Area',ar2,'none'],['Area %',ar2.map(a=>100*Math.abs(a)/tot),'none'],['Fit X',cx,'X'],['Fit total',tot_]]; comps.forEach((c,i)=>defs.push(['Peak '+(i+1),c])); defs.push(['Residual',v.map((q,i)=>q-f(best.p,x[i])),'none']); H2.addCols(defs); }
@@ -235,8 +236,8 @@
         const ds=[{label:columns[y].longName||columns[y].name,data:x.map((q,i)=>({x:q,y:v[i]})),backgroundColor:'#1f77b4',pointRadius:3.5},{label:'Fit (R² = '+r2.toFixed(4)+')',data:cx.map((q,i)=>({x:q,y:tot_[i]})),showLine:true,pointRadius:0,borderColor:'#111',borderWidth:2.2}];
         comps.forEach((c,i)=>ds.push({label:'Peak '+(i+1),data:cx.map((q,j)=>({x:q,y:c[j]})),showLine:true,pointRadius:0,borderWidth:1,borderColor:PAL[i%6],backgroundColor:PAL[i%6]+'33',fill:{target:{value:bl==='n'?0:Math.min(base(mn),base(mx))}}}));
         chart=new Chart($('mainChart').getContext('2d'),{type:'scatter',data:{datasets:ds},options:{responsive:true,maintainAspectRatio:false,animation:false,scales:{x:{type:'linear',title:{display:true,text:xi>=0?(columns[xi].longName||columns[xi].name):'Row'}},y:{type:'linear',title:{display:true,text:columns[y].longName||columns[y].name}}}}});
-        const rows=ord.map((q,i)=>'<tr><td>'+(i+1)+'</td><td>'+(+q[1].toPrecision(6))+'</td><td>'+(+q[0].toPrecision(5))+'</td><td>'+(+fwhm(sh,q).toPrecision(5))+'</td><td>'+(+ar2[i].toPrecision(5))+'</td><td>'+(100*Math.abs(ar2[i])/tot).toFixed(1)+'%</td></tr>').join('');
-        showStub('Multi-peak fit — '+N+' × '+({g:'Gaussian',l:'Lorentzian',pv:'pseudo-Voigt'})[sh],'<div style="font:12px Consolas,monospace"><table cellpadding="4" style="border-collapse:collapse"><tr><th>#</th><th>Centre</th><th>Height</th><th>FWHM</th><th>Area</th><th>Area %</th></tr>'+rows+'</table><br>R² = '+r2.toFixed(5)+', RMSE = '+Math.sqrt(mse).toPrecision(4)+', n = '+n+', parameters = '+k+'<br>Centre SE: '+P.map((q,i)=>{ const j=nb+best.p.length*0; return ''; }).join('')+best.p.map((_,i)=>i).filter(i=>i>=nb&&(i-nb)%np(sh)===1).map(i=>(+best.p[i].toPrecision(5))+' ± '+(isFinite(se[i])?(+se[i].toPrecision(2)):'n/a')).join(' | ')+'</div>');
+        const rows=ord.map((q,i)=>{ const ci=P[i].cIdx; return '<tr><td>'+(i+1)+'</td><td>'+(+q[1].toPrecision(6))+' ± '+(isFinite(se[ci])?(+se[ci].toPrecision(2)):'n/a')+'</td><td>'+(+q[0].toPrecision(5))+'</td><td>'+(+fwhm(sh,q).toPrecision(5))+'</td><td>'+(+ar2[i].toPrecision(5))+'</td><td>'+(100*Math.abs(ar2[i])/tot).toFixed(1)+'%</td></tr>'; }).join('');
+        showStub('Multi-peak fit — '+N+' × '+({g:'Gaussian',l:'Lorentzian',pv:'pseudo-Voigt'})[sh],'<div style="font:12px Consolas,monospace"><table cellpadding="4" style="border-collapse:collapse"><tr><th>#</th><th>Centre (± SE)</th><th>Height</th><th>FWHM</th><th>Area</th><th>Area %</th></tr>'+rows+'</table><br>R² = '+r2.toFixed(5)+', RMSE = '+Math.sqrt(mse).toPrecision(4)+', n = '+n+', parameters = '+k+'<br>Centre SE: '+P.map(o=>{ const i=o.cIdx; return (+best.p[i].toPrecision(5))+' ± '+(isFinite(se[i])?(+se[i].toPrecision(2)):'n/a'); }).join(' | ')+'</div>');
         setStatus('Multi-peak fit: '+N+' peak(s), R² = '+r2.toFixed(4)+'; centres '+ord.map(q=>+q[1].toPrecision(5)).join(', ')+'.'); });
   });
   try{ if(typeof MENUS!=='undefined'&&MENUS.Plot) MENUS.Plot.push(['Multi-Peak Fit…',()=>{ const f=(window._psAnalysisList||[]).find(x=>x.label.indexOf('Multi-Peak Fit')===0); f&&f.fn(); }]); }catch(_){}

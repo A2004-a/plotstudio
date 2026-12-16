@@ -326,17 +326,61 @@
   };
 
   /* Compile custom expression string safely and extract free parameter names */
+  function powTransform(s){
+    // Convert `^` and JS-hostile `-x^2` into right-associative Math.pow(left, right) cleanly
+    let str = String(s).replace(/\^/g, '**');
+    const isIdCh = ch => /[A-Za-z0-9_.$]/.test(ch);
+    let guard = 0;
+    while(str.includes('**') && guard++ < 64){
+      const idx = str.lastIndexOf('**');
+      // Scan left operand atom (balanced (...) or number/identifier/property chain)
+      let lEnd = idx;
+      while(lEnd > 0 && /\s/.test(str[lEnd - 1])) lEnd--;
+      let lStart = lEnd;
+      if(lEnd > 0 && str[lEnd - 1] === ')'){
+        let depth = 0;
+        while(lStart > 0){
+          lStart--;
+          if(str[lStart] === ')') depth++;
+          else if(str[lStart] === '(' && --depth === 0) break;
+        }
+        while(lStart > 0 && isIdCh(str[lStart - 1])) lStart--;
+      } else {
+        while(lStart > 0 && isIdCh(str[lStart - 1])) lStart--;
+      }
+      // Scan right operand atom (optional leading +/-, balanced (...) or number/identifier)
+      let rStart = idx + 2;
+      while(rStart < str.length && /\s/.test(str[rStart])) rStart++;
+      let rEnd = rStart;
+      if(rEnd < str.length && (str[rEnd] === '+' || str[rEnd] === '-')) rEnd++;
+      while(rEnd < str.length && /\s/.test(str[rEnd])) rEnd++;
+      while(rEnd < str.length && isIdCh(str[rEnd])) rEnd++;
+      if(rEnd < str.length && str[rEnd] === '('){
+        let depth = 0;
+        while(rEnd < str.length){
+          if(str[rEnd] === '(') depth++;
+          else if(str[rEnd] === ')' && --depth === 0){ rEnd++; break; }
+          rEnd++;
+        }
+      }
+      if(lStart >= lEnd || rStart >= rEnd) break;
+      const lhs = str.slice(lStart, lEnd), rhs = str.slice(rStart, rEnd);
+      str = str.slice(0, lStart) + 'Math.pow(' + lhs + ',' + rhs + ')' + str.slice(rEnd);
+    }
+    return str;
+  }
   function compileCustomExpr(exprRaw){
     const expr = String(exprRaw || 'a*x + b').trim();
-    const norm = expr
-      .replace(/\^/g, '**')
+    const preNorm = expr
       .replace(/\bln\s*\(/g, 'Math.log(')
       .replace(/\blog10\s*\(/g, 'Math.log10(')
       .replace(/\bpi\b/gi, 'Math.PI')
-      .replace(/\b(sin|cos|tan|asin|acos|atan|exp|log|log10|sqrt|abs|pow|min|max|tanh|sinh|cosh|floor|ceil|round)\s*\(/g, 'Math.$1(');
+      .replace(/(?<!Math\.)\b(sin|cos|tan|asin|acos|atan|exp|log|log10|sqrt|abs|pow|min|max|tanh|sinh|cosh|floor|ceil|round)\s*\(/g, 'Math.$1(');
+    const norm = powTransform(preNorm);
     const reserved = new Set(['x','Math','Number','isFinite','Infinity','NaN','e','E','PI',
       'sin','cos','tan','asin','acos','atan','exp','log','log10','sqrt','abs','pow','min','max','tanh','sinh','cosh','floor','ceil','round','ln','pi']);
-    const tokens = expr.match(/\b[A-Za-z_][A-Za-z0-9_]*\b/g) || [];
+    const exprNoSci = expr.replace(/\b\d+(?:\.\d*)?(?:[eE][+\-]?\d+)\b/g, '0');
+    const tokens = exprNoSci.match(/\b[A-Za-z_][A-Za-z0-9_]*\b/g) || [];
     const params = [];
     for(let i=0;i<tokens.length;i++){
       const t = tokens[i];
@@ -564,7 +608,7 @@
 
     // Residuals (raw + weighted), Goodness-of-Fit & Diagnostics
     const predAll = new Array(N), resRaw = new Array(N), resWeighted = new Array(N);
-    let sseRaw = 0, sseW = 0, sumW = 0;
+    let sseRaw = 0, sseW = 0, sumW = 0, sumInvW = 0;
     for(let i=0;i<N;i++){
       const yh = evalAt(qFit, i);
       const r = ysAll[i] - yh;
@@ -574,8 +618,10 @@
       sseRaw += r * r;
       sseW += weights[i] * r * r;
       sumW += weights[i];
+      sumInvW += 1 / Math.max(1e-12, weights[i]);
     }
     const meanW = sumW / N;
+    const meanInvW = sumInvW / N;
     const chi2Red = dof > 0 ? sseW / dof : NaN;
     const rmse = dof > 0 ? Math.sqrt(sseRaw / dof) : NaN;
 
@@ -681,7 +727,7 @@
         const vf = bandVarianceAt(d, gx);
         const seFit = isFinite(vf) ? Math.sqrt(vf) : (isFinite(rmse) ? rmse / Math.sqrt(s.xs.length) : 0);
         const ciH = tc * seFit;
-        const piH = isFinite(chi2Red) ? tc * Math.sqrt(Math.max(0, chi2Red / Math.max(1e-12, meanW) + (isFinite(vf) ? vf : 0))) : ciH;
+        const piH = isFinite(chi2Red) ? tc * Math.sqrt(Math.max(0, chi2Red * meanInvW + (isFinite(vf) ? vf : 0))) : ciH;
         grid.push({ x: gx, y: gy, ciLo: gy - ciH, ciHi: gy + ciH, piLo: gy - piH, piHi: gy + piH });
       }
       let derived = null;
@@ -712,14 +758,21 @@
           return upper[idx];
         });
         const pSub0 = paramsForCurve(qFit, d);
-        const rSub = psLevenbergMarquardt(evalModel, pSub0, s.xs, s.ys, { weights: wSub, lower: loSub, upper: hiSub, maxIter: 200 });
+        let rSub = psLevenbergMarquardt(evalModel, pSub0, s.xs, s.ys, { weights: wSub, lower: loSub, upper: hiSub, maxIter: 250 });
+        if(typeof baseGuessFn === 'function' && (!rSub || !isFinite(rSub.sse) || rSub.sse > sseW)){
+          try{
+            const gSub = baseGuessFn(s.xs, s.ys);
+            const rSub2 = psLevenbergMarquardt(evalModel, gSub, s.xs, s.ys, { weights: wSub, lower: loSub, upper: hiSub, maxIter: 250 });
+            if(rSub2 && isFinite(rSub2.sse) && (!rSub || rSub2.sse < rSub.sse)) rSub = rSub2;
+          }catch(_){}
+        }
         if(!rSub || !isFinite(rSub.sse)){ okSep = false; break; }
         sseSep += rSub.sse;
       }
       const dfSep = N - D * k;
       const d1 = dof - dfSep;
       if(okSep && dfSep > 0 && d1 > 0 && sseSep > 0){
-        const F = ((sseW - sseSep) / d1) / (sseSep / dfSep);
+        const F = Math.max(0, ((sseW - sseSep) / d1) / (sseSep / dfSep));
         const pF = (window.PSX && PSX.stat && PSX.stat.pF) ? PSX.stat.pF(Math.max(0, F), d1, dfSep) : NaN;
         globalFTest = { F, pF, d1, d2: dfSep, sseGlobal: sseW, sseSeparate: sseSep, favorGlobal: isFinite(pF) ? pF >= 0.05 : null };
       }
@@ -940,9 +993,48 @@
       let height = qFit[off], fwhm = 0, area = 0, extra = NaN;
       if(shape === 'emg'){
         area = qFit[off];
-        const sig = qFit[off + 2], tau = qFit[off + 3];
-        fwhm = 2.35482 * Math.sqrt(sig*sig + tau*tau*0.28);
-        height = evalComp(qFit, k, xc + Math.min(tau * 0.5, sig * 0.5));
+        const sig = Math.max(1e-9, Math.abs(qFit[off + 2])), tau = Math.max(1e-9, Math.abs(qFit[off + 3]));
+        const spanL = 4 * sig, spanR = 4 * sig + 6 * tau;
+        const loScan = xc - spanL, hiScan = xc + spanR, nScan = 240;
+        let xPk = xc, yPk = -Infinity, iPk = 0;
+        const scanY = new Float64Array(nScan + 1);
+        for(let si = 0; si <= nScan; si++){
+          const xx = loScan + (hiScan - loScan) * (si / nScan);
+          const yy = evalComp(qFit, k, xx);
+          scanY[si] = yy;
+          if(yy > yPk){ yPk = yy; xPk = xx; iPk = si; }
+        }
+        // Golden-section apex refinement around iPk bracket
+        let ga = loScan + (hiScan - loScan) * (Math.max(0, iPk - 1) / nScan);
+        let gb = loScan + (hiScan - loScan) * (Math.min(nScan, iPk + 1) / nScan);
+        const phiG = 0.6180339887498949;
+        for(let gi = 0; gi < 28; gi++){
+          const g1 = gb - phiG * (gb - ga), g2 = ga + phiG * (gb - ga);
+          if(evalComp(qFit, k, g1) > evalComp(qFit, k, g2)){ gb = g2; } else { ga = g1; }
+        }
+        xPk = 0.5 * (ga + gb);
+        yPk = Math.max(yPk, evalComp(qFit, k, xPk));
+        height = yPk;
+        const halfH = 0.5 * yPk;
+        const bisectHalf = (a0, b0) => {
+          let a = a0, b = b0;
+          for(let bi = 0; bi < 32; bi++){
+            const mid = 0.5 * (a + b);
+            if((evalComp(qFit, k, mid) - halfH) * (evalComp(qFit, k, a) - halfH) <= 0) b = mid;
+            else a = mid;
+          }
+          return 0.5 * (a + b);
+        };
+        let xLeft = loScan, xRight = hiScan;
+        for(let si = iPk; si > 0; si--) if(scanY[si] >= halfH && scanY[si - 1] < halfH){
+          xLeft = bisectHalf(loScan + (hiScan - loScan) * ((si - 1) / nScan), loScan + (hiScan - loScan) * (si / nScan));
+          break;
+        }
+        for(let si = iPk; si < nScan; si++) if(scanY[si] >= halfH && scanY[si + 1] < halfH){
+          xRight = bisectHalf(loScan + (hiScan - loScan) * (si / nScan), loScan + (hiScan - loScan) * ((si + 1) / nScan));
+          break;
+        }
+        fwhm = Math.max(1e-9, xRight - xLeft);
         extra = tau;
       } else {
         const w = tieWidthParam ? qFit[nb] : qFit[off + 2];

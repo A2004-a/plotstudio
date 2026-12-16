@@ -609,7 +609,7 @@
       const or = (aa * dd) / (bb * cc);
       const seLnOr = Math.sqrt(1 / aa + 1 / bb + 1 / cc + 1 / dd);
       const risk1 = (a + b) > 0 ? a / (a + b) : 0, risk2 = (c + d) > 0 ? c / (c + d) : 0;
-      const rr = risk2 > 0 ? (risk1 / risk2) : NaN;
+      const rr = (a === 0 || b === 0 || c === 0 || d === 0) ? ((aa / (aa + bb)) / (cc / (cc + dd))) : (risk2 > 0 ? (risk1 / risk2) : NaN);
       const seLnRr = Math.sqrt(Math.max(0, 1 / aa - 1 / (aa + bb) + 1 / cc - 1 / (cc + dd)));
       const rd = risk1 - risk2;
       const mcnemarChi2 = (b + c) > 0 ? Math.pow(b - c, 2) / (b + c) : 0;
@@ -916,7 +916,7 @@
           const covs = getChecked('psBsCoxCols').filter(c => c !== ti && c !== ei);
           const t = [], ev = [], X = [], cNames = covs.map(i => cols[i].longName || cols[i].name);
           for(let r = 0; r < nr; r++){
-            const tv = parseFloat(cols[ti].values[r]), eVal = parseFloat(cols[ei].values[r]);
+            if(window._excludedRowIndices && window._excludedRowIndices.has(r)) continue; const tv = parseFloat(cols[ti].values[r]), eVal = parseFloat(cols[ei].values[r]);
             if(!Number.isFinite(tv) || !Number.isFinite(eVal)) continue;
             const xr = []; let ok = true;
             for(const ci of covs){ const v = parseFloat(cols[ci].values[r]); if(!Number.isFinite(v)){ ok = false; break; } xr.push(v); }
@@ -941,7 +941,7 @@
         } else {
           const t = [], ev = [], g = [];
           for(let r = 0; r < nr; r++){
-            const tv = parseFloat(cols[ti].values[r]), eVal = parseFloat(cols[ei].values[r]);
+            if(window._excludedRowIndices && window._excludedRowIndices.has(r)) continue; const tv = parseFloat(cols[ti].values[r]), eVal = parseFloat(cols[ei].values[r]);
             if(!Number.isFinite(tv) || !Number.isFinite(eVal)) continue;
             t.push(tv); ev.push(eVal > 0 ? 1 : 0);
             g.push(gi >= 0 && cols[gi] ? (String(cols[gi].values[r] ?? '').trim() || 'Group1') : 'Cohort');
@@ -964,19 +964,20 @@
       }catch(e){ $('psBsStatus').textContent = 'Survival notice: ' + e.message; }
     }
 
+    function encodeBinaryOutcome(vals, nr){ const ex = window._excludedRowIndices, raw = [], posWords = /^(1|true|yes|y|pos|positive|case|event|dead|deceased|fail|failed|malignant|disease)$/i, negWords = /^(0|false|no|n|neg|negative|ctrl|control|alive|censored|pass|passed|benign|healthy)$/i; const uniq = new Set(); for(let r = 0; r < nr; r++){ if(ex && ex.has && ex.has(r)){ raw.push(null); continue; } const t = String(vals[r] ?? '').trim(); raw.push(t || null); if(t) uniq.add(t); } const toks = Array.from(uniq); const numMap = new Map(); const allNum = toks.length > 0 && toks.every(t => Number.isFinite(Number(t))); if(allNum){ const nums = toks.map(Number).sort((a, b) => a - b); if(nums.length === 2){ numMap.set(String(nums[0]), 0); numMap.set(String(nums[1]), 1); } return raw.map(t => t == null ? NaN : (numMap.has(String(Number(t))) ? numMap.get(String(Number(t))) : (Number(t) > 0 ? 1 : 0))); } if(toks.length === 2){ const t0Pos = posWords.test(toks[0]) || negWords.test(toks[1]), t1Pos = posWords.test(toks[1]) || negWords.test(toks[0]); const [negTok, posTok] = (t1Pos && !t0Pos) ? [toks[0], toks[1]] : ((t0Pos && !t1Pos) ? [toks[1], toks[0]] : toks.slice().sort()); return raw.map(t => t == null ? NaN : (t === posTok ? 1 : (t === negTok ? 0 : NaN))); } return raw.map(t => t == null ? NaN : (posWords.test(t) ? 1 : (negWords.test(t) ? 0 : NaN))); }
     function runRocTab(){
       try{
         const cols = window.columns || [], nr = window.numRows || 0;
         const mode = $('psBsRcMode').value, yi = Number($('psBsRcY').value);
         if(mode === 'logit'){
           const xi = getChecked('psBsLgCols').filter(c => c !== yi);
-          const y = [], X = [], xNames = xi.map(i => cols[i].longName || cols[i].name);
+          const _yBL = encodeBinaryOutcome(cols[yi].values, nr); const y = [], X = [], xNames = xi.map(i => cols[i].longName || cols[i].name);
           for(let r = 0; r < nr; r++){
-            const yv = parseFloat(cols[yi].values[r]);
+            const yv = _yBL[r];
             if(!Number.isFinite(yv)) continue;
             const row = []; let ok = true;
             for(const ci of xi){ const v = parseFloat(cols[ci].values[r]); if(!Number.isFinite(v)){ ok = false; break; } row.push(v); }
-            if(ok){ y.push(yv > 0 ? 1 : 0); X.push(row); }
+            if(ok){ y.push(yv); X.push(row); }
           }
           const res = logisticPro(y, X, xNames);
           lastLog = res; lastRoc = null;
@@ -993,11 +994,12 @@
           $('psBsRcSvg').innerHTML = renderRocSvg(res.roc, null);
           $('psBsStatus').textContent = 'Logistic model fit: AUC = ' + res.roc.auc.toFixed(3) + ', Pseudo-R2 = ' + res.pseudoR2.toFixed(3) + '.';
         } else if(mode === 'delong2'){
+          const _yB2 = encodeBinaryOutcome(cols[yi].values, nr);
           const ai = Number($('psBsRcA').value), bi = Number($('psBsRcB').value);
           const y = [], sA = [], sB = [];
           for(let r = 0; r < nr; r++){
-            const yv = parseFloat(cols[yi].values[r]), va = parseFloat(cols[ai].values[r]), vb = parseFloat(cols[bi].values[r]);
-            if(Number.isFinite(yv) && Number.isFinite(va) && Number.isFinite(vb)){ y.push(yv > 0 ? 1 : 0); sA.push(va); sB.push(vb); }
+            const yv = _yB2[r], va = parseFloat(cols[ai].values[r]), vb = parseFloat(cols[bi].values[r]);
+            if(Number.isFinite(yv) && Number.isFinite(va) && Number.isFinite(vb)){ y.push(yv); sA.push(va); sB.push(vb); }
           }
           const cmp = rocCompareDeLong(sA, sB, y);
           lastRoc = cmp.rocA; lastLog = null;
@@ -1015,11 +1017,12 @@
           $('psBsRcSvg').innerHTML = renderRocSvg(cmp.rocA, cmp.rocB);
           $('psBsStatus').textContent = 'Paired DeLong test: diff = ' + cmp.diff.toFixed(4) + ', p = ' + fmtP(cmp.p) + '.';
         } else {
+          const _yB1 = encodeBinaryOutcome(cols[yi].values, nr);
           const ai = Number($('psBsRcA').value);
           const y = [], sA = [];
           for(let r = 0; r < nr; r++){
-            const yv = parseFloat(cols[yi].values[r]), va = parseFloat(cols[ai].values[r]);
-            if(Number.isFinite(yv) && Number.isFinite(va)){ y.push(yv > 0 ? 1 : 0); sA.push(va); }
+            const yv = _yB1[r], va = parseFloat(cols[ai].values[r]);
+            if(Number.isFinite(yv) && Number.isFinite(va)){ y.push(yv); sA.push(va); }
           }
           const roc = rocPro(sA, y);
           lastRoc = roc; lastLog = null;
@@ -1048,8 +1051,8 @@
         const src = $('psBsCtSrc').value;
         let mat, rLab, cLab;
         if(src === 'manual'){
-          const r1 = $('psBsCtR1').value.split(/[,\s]+/).map(Number).filter(Number.isFinite);
-          const r2 = $('psBsCtR2').value.split(/[,\s]+/).map(Number).filter(Number.isFinite);
+          const r1 = ($('psBsCtR1').value || '').trim().split(/[,\s]+/).filter(Boolean).map(Number).filter(Number.isFinite);
+          const r2 = ($('psBsCtR2').value || '').trim().split(/[,\s]+/).filter(Boolean).map(Number).filter(Number.isFinite);
           if(r1.length < 2 || r2.length < 2) throw new Error('Enter at least 2 counts per row.');
           mat = [r1.slice(0, 2), r2.slice(0, 2)];
           rLab = ['Row 1 (Exposed)', 'Row 2 (Control)']; cLab = ['Event (+)', 'No Event (-)'];
@@ -1110,7 +1113,7 @@
         H2.addCols([['ROC_FPR', r.points.map(pt => pt.fpr), 'X'], ['ROC_TPR', r.points.map(pt => pt.tpr)]], 'ROC curve coordinates written to worksheet.');
       } else if(activeTab === 'surv' && lastKm){
         const c = lastKm.curves[0];
-        H2.addCols([['KM_Time', c.steps.map(s => s.t), 'X'], ['KM_Survival', c.steps.map(s => s.S)]], 'Kaplan-Meier coordinates written to worksheet.');
+        const _kmC = lastKm.curves || []; if(_kmC.length === 1){ const c = _kmC[0]; H2.addCols([['KM_Time', c.steps.map(s => s.t), 'X'], ['KM_Survival', c.steps.map(s => s.S)], ['KM_CI_Lo', c.steps.map(s => s.lo)], ['KM_CI_Hi', c.steps.map(s => s.hi)]], 'Kaplan-Meier curve written to worksheet.'); } else if(_kmC.length > 1){ const maxL = Math.max(..._kmC.map(c => c.steps.length)), padC = a => { const o = a.slice(); while(o.length < maxL) o.push(''); return o; }, defs = []; _kmC.forEach((c, idx) => { const gnm = String(c.group || ('G' + (idx + 1))).replace(/[^\w-]+/g, '_'); defs.push(['KM_T_' + gnm, padC(c.steps.map(s => s.t)), idx === 0 ? 'X' : 'none']); defs.push(['KM_S_' + gnm, padC(c.steps.map(s => s.S))]); defs.push(['KM_Lo_' + gnm, padC(c.steps.map(s => s.lo))]); defs.push(['KM_Hi_' + gnm, padC(c.steps.map(s => s.hi))]); }); H2.addCols(defs, 'All ' + _kmC.length + ' Kaplan-Meier strata written to worksheet.'); }
       } else if(activeTab === 'twoway' && lastTwoWay){
         H2.addCols([
           ['Factor_A', lastTwoWay.cells.map(c => c.a), 'none'],

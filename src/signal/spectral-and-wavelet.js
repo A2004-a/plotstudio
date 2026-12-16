@@ -26,9 +26,9 @@
    +'<label><input type="checkbox" id="psB"> Show in dB (10·log10)</label> &nbsp; <label><input type="checkbox" id="psL"> Log frequency axis</label><br>'
    +'<label><input type="checkbox" id="psY"> Log power axis</label> &nbsp; <label><input type="checkbox" id="psWr"> Write result to worksheet</label>',
    ()=>{
-    const si=+psS.value,xi=+psX.value,sig=P.num(columns[si]).filter(v=>isFinite(v));let fs=+psFs.value;
-    if(sig.length<16)return setStatus('Need at least 16 numeric samples.');
-    if(xi>=0){const t=P.num(columns[xi]),dts=[];for(let i=1;i<t.length;i++){const d=t[i]-t[i-1];if(isFinite(d)&&d>0)dts.push(d)}dts.sort((a,b)=>a-b);if(!dts.length)return setStatus('X column is not increasing.');fs=1/dts[dts.length>>1]}
+    const si=+psS.value,xi=+psX.value;let sig=[],fs=+psFs.value;if(xi>=0){const pr=P.xyPairs?P.xyPairs(columns[xi],columns[si]):null;if(pr){sig=pr.y;const dts=[];for(let i=1;i<pr.x.length;i++){const d=pr.x[i]-pr.x[i-1];if(isFinite(d)&&d>0)dts.push(d)}dts.sort((a,b)=>a-b);if(!dts.length)return setStatus('X column is not increasing.');fs=1/dts[dts.length>>1]}else{sig=P.num(columns[si]).filter(isFinite)}}else{sig=P.num(columns[si]).filter(isFinite)}
+    if(!(fs>0))return setStatus('Sample rate must be positive.');if(sig.length<16)return setStatus('Need at least 16 numeric samples.');
+    if(xi<0){ /* fs parsed above */ }
     if(!(fs>0))return setStatus('Sample rate must be positive.');
     const R=welch(sig,fs,+psN.value,+psO.value,psW.value,psD.value,psC.value);if(!R)return setStatus('Signal shorter than one segment — pick a smaller segment length.');
     const db=psB.checked,lf=psL.checked,ly=psY.checked&&!db,fm=P.f;
@@ -53,7 +53,7 @@
 (function(){try{
  const P=window.PSX; if(!P||!P.fft) return;
  const nice=(a,b,n)=>{const r=b-a||1,st=Math.pow(10,Math.floor(Math.log10(r/n))),e=r/n/st,s=(e>=5?10:e>=2?5:e>=1?2:1)*st,o=[];for(let v=Math.ceil(a/s)*s;v<=b+s*1e-9;v+=s)o.push(+v.toPrecision(10));return o};
- P.heatCanvas=(title,note,Z,x0,x1,y0,y1,xl,yl,cm,zl)=>{
+ P.heatCanvas=(title,note,Z,x0,x1,y0,y1,xl,yl,cm,zl,yLog)=>{
   showPrompt(title,'<canvas id="psxHm" width="660" height="360" style="max-width:84vw;width:660px"></canvas>'+(note?'<div class="small" style="margin-top:6px">'+note+'</div>':''),()=>{});
   setTimeout(()=>{const cv=document.getElementById('psxHm');if(!cv)return;const g=cv.getContext('2d'),W=cv.width,H=cv.height,L=62,R=78,T=12,B=44,pw=W-L-R,ph=H-T-B,ink=getComputedStyle(document.body).color||'#222';
    let lo=Infinity,hi=-Infinity;for(const r of Z)for(const v of r)if(isFinite(v)){if(v<lo)lo=v;if(v>hi)hi=v}if(!(hi>lo)){lo=0;hi=1}
@@ -61,7 +61,7 @@
    for(let i=0;i<nr;i++)for(let j=0;j<nc;j++){const v=Z[i][j];if(!isFinite(v))continue;const c=P.cmap(cm||'Viridis',(v-lo)/(hi-lo));g.fillStyle='rgb('+c[0]+','+c[1]+','+c[2]+')';g.fillRect(L+j*cw,T+ph-(i+1)*rh,Math.ceil(cw)+.5,Math.ceil(rh)+.5)}
    g.strokeStyle=ink;g.fillStyle=ink;g.font='11px sans-serif';g.lineWidth=1;g.strokeRect(L,T,pw,ph);
    nice(x0,x1,6).forEach(v=>{const x=L+(v-x0)/(x1-x0)*pw;g.beginPath();g.moveTo(x,T+ph);g.lineTo(x,T+ph+4);g.stroke();g.textAlign='center';g.fillText(P.f(v,4),x,T+ph+16)});
-   nice(y0,y1,6).forEach(v=>{const y=T+ph-(v-y0)/(y1-y0)*ph;g.beginPath();g.moveTo(L-4,y);g.lineTo(L,y);g.stroke();g.textAlign='right';g.fillText(P.f(v,4),L-6,y+4)});
+   if(yLog&&y0>0&&y1>y0){const l0=Math.log(y0),l1=Math.log(y1),e0=Math.floor(Math.log10(y0)),e1=Math.ceil(Math.log10(y1)),lt=[];for(let e=e0;e<=e1;e++)for(const m of[1,2,5]){const v=m*Math.pow(10,e);if(v>=y0*.999&&v<=y1*1.001)lt.push(+v.toPrecision(8))}const ys2=lt.length>=3?lt:Array.from({length:5},(_,k)=>y0*Math.pow(y1/y0,k/4));ys2.forEach(v=>{const y=T+ph-(Math.log(v)-l0)/(l1-l0)*ph;g.beginPath();g.moveTo(L-4,y);g.lineTo(L,y);g.stroke();g.textAlign='right';g.fillText(P.f(v,4),L-6,y+4)})}else nice(y0,y1,6).forEach(v=>{const y=T+ph-(v-y0)/(y1-y0)*ph;g.beginPath();g.moveTo(L-4,y);g.lineTo(L,y);g.stroke();g.textAlign='right';g.fillText(P.f(v,4),L-6,y+4)});
    g.textAlign='center';g.fillText(xl,L+pw/2,H-6);g.save();g.translate(13,T+ph/2);g.rotate(-Math.PI/2);g.fillText(yl,0,0);g.restore();
    for(let k=0;k<ph;k++){const c=P.cmap(cm||'Viridis',1-k/ph);g.fillStyle='rgb('+c[0]+','+c[1]+','+c[2]+')';g.fillRect(W-R+16,T+k,12,1.5)}
    g.fillStyle=ink;g.strokeRect(W-R+16,T,12,ph);g.textAlign='left';nice(lo,hi,5).forEach(v=>{const y=T+ph-(v-lo)/(hi-lo)*ph;g.fillText(P.f(v,3),W-R+31,y+4)});
@@ -84,8 +84,8 @@
    +'<label>Dynamic range <select id="spD"><option value="40">40 dB</option><option value="60" selected>60 dB</option><option value="80">80 dB</option><option value="100">100 dB</option></select></label> '
    +'<label>Max frequency (Hz, 0 = Nyquist) <input id="spM" type="number" value="0" step="any" style="width:80px"></label>',
    ()=>{
-    const sig=P.num(columns[+spS.value]).filter(v=>isFinite(v));let fs=+spFs.value;const xi=+spX.value;
-    if(xi>=0){const t=P.num(columns[xi]),d=[];for(let i=1;i<t.length;i++){const q=t[i]-t[i-1];if(isFinite(q)&&q>0)d.push(q)}d.sort((a,b)=>a-b);if(!d.length)return setStatus('X column is not increasing.');fs=1/d[d.length>>1]}
+    const xi=+spX.value;let sig=[],fs=+spFs.value;if(xi>=0&&P.xyPairs){const pr=P.xyPairs(columns[xi],columns[+spS.value]);sig=pr.y;const d=[];for(let i=1;i<pr.x.length;i++){const q=pr.x[i]-pr.x[i-1];if(isFinite(q)&&q>0)d.push(q)}d.sort((a,b)=>a-b);if(!d.length)return setStatus('X column is not increasing.');fs=1/d[d.length>>1]}else{sig=P.num(columns[+spS.value]).filter(isFinite)}
+    if(!(fs>0))return setStatus('Sample rate must be positive.');/* paired */
     if(!(fs>0))return setStatus('Sample rate must be positive.');
     let N=+spN.value;while(N>sig.length)N>>=1;if(N<16)return setStatus('Need at least 16 numeric samples.');
     const R=stft(sig,fs,N,+spO.value,spW.value);if(R.cols.length<1)return setStatus('Signal shorter than one window.');
@@ -225,9 +225,9 @@
    +'<b>Denoising:</b> <label>Wavelet <select id="wvW"><option value="d4">Daubechies-4</option><option value="haar">Haar</option></select></label> <label>Levels <input id="wvV" type="number" value="4" min="1" max="8" style="width:50px"></label> <label>Threshold <select id="wvT"><option value="soft">Soft</option><option value="hard">Hard</option></select></label><br><br>'
    +'<label><input type="checkbox" id="wvR"> Write denoised signal to the worksheet</label>',
    ()=>{
-    const sig=P.num(columns[+wvS.value]).filter(v=>isFinite(v)),xi=+wvX.value;let fs=+wvF.value;
+    const xi=+wvX.value;let sig=[],fs=+wvF.value;if(xi>=0&&P.xyPairs){const pr=P.xyPairs(columns[xi],columns[+wvS.value]);sig=pr.y;const d=[];for(let i=1;i<pr.x.length;i++){const q=pr.x[i]-pr.x[i-1];if(isFinite(q)&&q>0)d.push(q)}d.sort((a,b)=>a-b);if(!d.length)return setStatus('X column is not increasing.');fs=1/d[d.length>>1]}else{sig=P.num(columns[+wvS.value]).filter(isFinite)}
     if(sig.length<32)return setStatus('Need at least 32 numeric samples.');
-    if(xi>=0){const t=P.num(columns[xi]),d=[];for(let i=1;i<t.length;i++){const q=t[i]-t[i-1];if(isFinite(q)&&q>0)d.push(q)}d.sort((a,b)=>a-b);if(!d.length)return setStatus('X column is not increasing.');fs=1/d[d.length>>1]}
+    if(!(fs>0))return setStatus('Sample rate must be positive.');/* paired */
     if(!(fs>0))return setStatus('Sample rate must be positive.');
     const nm=columns[+wvS.value].longName||columns[+wvS.value].name,fm=P.f;
     if(wvM.value==='den'){const R=denoise(sig,wvW.value,Math.max(1,Math.min(8,+wvV.value||4)),wvT.value),rm=Math.sqrt(sig.reduce((a,v,i)=>a+(v-R.y[i])**2,0)/sig.length);
@@ -239,7 +239,7 @@
     if(!(f1>f0))return setStatus('Max frequency must exceed min frequency.');
     const maxN=2048,step=Math.ceil(sig.length/maxN),xs=step>1?sig.filter((_,i)=>i%step===0):sig,fs2=fs/step,R=cwt(xs,fs2,f0,Math.min(f1,fs2/2.2),nf,wvK.value,6),db=R.Z.map(r=>r.map(v=>10*Math.log10(Math.max(v,1e-300))));
     let top=-Infinity;db.forEach(r=>r.forEach(v=>{if(v>top)top=v}));const Zc=db.map(r=>r.map(v=>Math.max(v,top-60)));
-    setTimeout(()=>{P.heatCanvas('Wavelet scalogram — '+nm,'<b>Wavelet</b> '+wvK.value+' &nbsp;|&nbsp; <b>fs</b> '+fm(fs2,5)+' Hz'+(step>1?' (signal decimated ×'+step+')':'')+' &nbsp;|&nbsp; <b>frequency</b> '+fm(R.freqs[0],4)+'–'+fm(R.freqs[nf-1],4)+' Hz (log spaced) &nbsp;|&nbsp; 60 dB range. Edge effects (cone of influence) affect the first and last few cycles at low frequency.',Zc,0,(xs.length-1)/fs2,R.freqs[0],R.freqs[nf-1],'Time (s)','Frequency (Hz)',wvC.value,'dB')},30);
+    setTimeout(()=>{P.heatCanvas('Wavelet scalogram — '+nm,'<b>Wavelet</b> '+wvK.value+' &nbsp;|&nbsp; <b>fs</b> '+fm(fs2,5)+' Hz'+(step>1?' (signal decimated ×'+step+')':'')+' &nbsp;|&nbsp; <b>frequency</b> '+fm(R.freqs[0],4)+'–'+fm(R.freqs[nf-1],4)+' Hz (log spaced) &nbsp;|&nbsp; 60 dB range. Edge effects (cone of influence) affect the first and last few cycles at low frequency.',Zc,0,(xs.length-1)/fs2,R.freqs[0],R.freqs[nf-1],'Time (s)','Frequency (Hz)',wvC.value,'dB',true)},30);
     setStatus('Scalogram: '+nf+' frequency bins × '+xs.length+' samples.')})}
  P.addAfter('aConv','aWave','🌊 Wavelet scalogram / denoise…',dialog);
  const b=document.getElementById('aWave');if(b)b.insertAdjacentHTML('beforeend',' <span class="tag">new</span>');

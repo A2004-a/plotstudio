@@ -314,7 +314,7 @@
   window.PSPlotLines=plot;
   /* ---------- dialog ---------- */
   var last={method:'arpls',lam:'5',p:'0.01',iter:'50',deg:'3',win:'40',anchors:'8',anchorText:'',interp:'pchip',clip:true,both:true};
-  function params(){ var g=function(id){return $(id).value;}; return {method:g('blM'),lam:Math.pow(10,parseFloat(g('blL'))||5),p:Math.min(.5,Math.max(1e-6,parseFloat(g('blP'))||.01)),iter:Math.max(1,Math.round(+g('blI')||50)),deg:Math.max(0,Math.min(10,Math.round(+g('blD')||3))),win:Math.max(2,Math.round(+g('blW')||40)),anchors:Math.round(+g('blA')||8),anchorText:g('blT'),interp:g('blN'),clip:$('blK').checked}; }
+  function params(){ var g=function(id){return $(id).value;}; var nf=function(id,d){var v=parseFloat(g(id));return isFinite(v)?v:d;}; return {method:g('blM'),lam:Math.pow(10,nf('blL',5)),p:Math.min(.5,Math.max(1e-6,nf('blP',.01))),iter:Math.max(1,Math.round(nf('blI',50))),deg:Math.max(0,Math.min(10,Math.round(nf('blD',3)))),win:Math.max(2,Math.round(nf('blW',40))),anchors:Math.max(2,Math.round(nf('blA',8))),anchorText:g('blT'),interp:g('blN'),clip:$('blK').checked}; }
   function sortedData(xi,yi){ var p=H2.xy(yi,xi); if(p.x.length<8) throw new Error('Need at least 8 numeric points.'); var idx=p.x.map(function(_,i){return i;}).sort(function(a,b){return p.x[a]-p.x[b];}); return {x:idx.map(function(i){return p.x[i];}),y:idx.map(function(i){return p.y[i];}),rows:idx.map(function(i){return p.rows[i];})}; }
   function open(){
     var yi0=Math.max(0,H2.cur()),xi0=H2.xcol(yi0),nc=columns.length,g=function(k){return last[k];}, inp=function(id,v,w){return '<input class="num" id="'+id+'" style="width:'+(w||55)+'px" value="'+esc(v)+'">';}, row='display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:4px 0';
@@ -334,7 +334,7 @@
     setTimeout(function(){ if(!$('blM')) return; $('blM').value=last.method; $('blN').value=last.interp;
       var pv=function(){ try{ var P=params(),d=sortedData(+$('blX').value,+$('blY1').value),t0=Date.now(),r=compute(d.x,d.y,P); plot($('blCv'),d.x,[d.y,r.z,r.c],['data','baseline','corrected']);
           $('blInfo').textContent='σ(noise)≈'+fm(r.sigma)+' · over-subtracted '+(100*r.negFrac).toFixed(1)+'% · baseline points '+(100*r.baseFrac).toFixed(0)+'% · '+r.it+' it'+(r.resampled?' · resampled to even X':'')+' · '+(Date.now()-t0)+' ms'; }catch(e){ $('blInfo').textContent='⚠ '+e.message; } };
-      if($('blOnGraph')) $('blOnGraph').onclick=function(){ var pm=$('promptModal'); if(pm) pm.classList.remove('show'); if(window._psPeakBase) window._psPeakBase.open({ tab:'base', method:$('blM')?$('blM').value:'anchor', interp:$('blN')?$('blN').value:'pchip', logLam:parseFloat($('blL')?$('blL').value:5)||5 }); };
+      if($('blOnGraph')) $('blOnGraph').onclick=function(){ var pm=$('promptModal'); if(pm) pm.classList.remove('show'); var _lv=parseFloat($('blL')?$('blL').value:5); if(window._psPeakBase) window._psPeakBase.open({ tab:'base', method:$('blM')?$('blM').value:'anchor', interp:$('blN')?$('blN').value:'pchip', logLam:isFinite(_lv)?_lv:5 }); };
       $('blPv').onclick=pv; ['blM','blX','blY1','blL','blP','blI','blD','blW','blA','blT','blN','blK'].forEach(function(id){ var el=$(id); if(el) el.onchange=pv; }); pv(); },0);
   }
   window.PSBaseline={compute:compute,whit:whit,polyFit:polyFit,open:open,pchip:pchip};
@@ -391,7 +391,8 @@
     c.fillStyle='#222'; peaks.forEach(function(p){ var bi=0,bd=Infinity; for(i=0;i<x.length;i++){ var d=Math.abs(x[i]-p.x); if(d<bd){bd=d;bi=i;} } c.fillText('P'+p.n,sx(p.x)-6,Math.max(Tp-2,sy(y[bi])-4)); }); }
   var last={baseline:'arpls',logLam:'6',snr:'6',promPct:'1',levelPct:'1',smooth:'2',valley:true,area:'cubic',ranges:'',w:true,wb:false};
   function readOpts(){ var rg=[]; $('piR').value.split(/[;\n]+/).forEach(function(t){ var m=/^\s*(-?[\d.eE+-]+)\s*(?:-|to|:|,)\s*(-?[\d.eE+-]+)\s*$/.exec(t); if(m){ var a=+m[1],b=+m[2]; if(isFinite(a)&&isFinite(b)) rg.push([Math.min(a,b),Math.max(a,b)]); } });
-    return {baseline:$('piB').value,logLam:parseFloat($('piL').value)||6,snr:parseFloat($('piS').value)||6,promPct:parseFloat($('piP').value)||0,levelPct:parseFloat($('piV').value)||1,smooth:Math.max(0,parseFloat($('piM').value)||0),valley:$('piY').checked,areaMethod:$('piA').value,ranges:rg}; }
+    var nf=function(id,d){var v=parseFloat($(id).value);return isFinite(v)?v:d;};
+    return {baseline:$('piB').value,logLam:nf('piL',6),snr:nf('piS',6),promPct:nf('piP',0),levelPct:nf('piV',1),smooth:Math.max(0,nf('piM',0)),valley:$('piY').checked,areaMethod:$('piA').value,ranges:rg}; }
   function data(xi,yi){ var p=H2.xy(yi,xi); if(p.x.length<20) throw new Error('Need at least 20 numeric points.'); var idx=p.x.map(function(_,i){return i;}).sort(function(a,b){return p.x[a]-p.x[b];}); return {x:idx.map(function(i){return p.x[i];}),y:idx.map(function(i){return p.y[i];}),rows:idx.map(function(i){return p.rows[i];})}; }
   function table(r){ var h='<table style="border-collapse:collapse;font:11px Consolas,monospace;width:100%"><tr style="background:#eef3f9"><th>#</th><th>centre</th><th>height</th><th>FWHM</th><th>area ± unc</th><th>%</th></tr>';
     r.peaks.slice(0,60).forEach(function(p){ h+='<tr style="border-top:1px solid #ddd"><td>'+p.n+'</td><td>'+fm(p.x)+'</td><td>'+fm(p.h)+'</td><td>'+fm(p.fwhm)+'</td><td>'+fm(p.area)+' ± '+fm(p.unc)+'</td><td>'+(isFinite(p.pct)?p.pct.toFixed(2):'–')+'</td></tr>'; }); return h+'</table>'; }
@@ -1112,7 +1113,7 @@
       $('psPbBMethod').onchange = () => { st.base.method = $('psPbBMethod').value; recomputeBaseline(true); refreshHud(); redraw(); };
       $('psPbBInterp').onchange = () => { st.base.interp = $('psPbBInterp').value; recomputeBaseline(false); refreshHud(); redraw(); };
       $('psPbBAnch').onchange = () => { st.base.nAnchors = Math.max(2, Math.min(24, parseInt($('psPbBAnch').value, 10) || 7)); recomputeBaseline(true); refreshHud(); redraw(); };
-      $('psPbBLam').onchange = () => { st.base.logLam = parseFloat($('psPbBLam').value) || 5; recomputeBaseline(false); refreshHud(); redraw(); };
+      $('psPbBLam').onchange = () => { const v = parseFloat($('psPbBLam').value); st.base.logLam = isFinite(v) ? v : 5; recomputeBaseline(false); refreshHud(); redraw(); };
       $('psPbBSnap').onchange = () => { st.base.snapY = !!$('psPbBSnap').checked; };
       $('psPbBCorr').onchange = () => { st.base.showCorrected = !!$('psPbBCorr').checked; redraw(); };
       $('psPbBAddBtn').onclick = () => {

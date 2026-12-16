@@ -226,7 +226,7 @@
 
   /* ---- SVG Renderers ---- */
   function svgWrap(w, h, inner){
-    return '<svg viewBox="0 0 '+w+' '+h+'" xmlns="http://www.w3.org/2000/svg"><rect x="0" y="0" width="'+w+' '+h+'" fill="#fff"/>'+inner+'</svg>'.replace('width="'+w+' '+h+'"','width="'+w+'" height="'+h+'"');
+    return '<svg viewBox="0 0 '+w+' '+h+'" width="'+w+'" height="'+h+'" xmlns="http://www.w3.org/2000/svg"><rect x="0" y="0" width="'+w+'" height="'+h+'" fill="#fff"/>'+inner+'</svg>';
   }
 
   function renderStdAddSvg(sa){
@@ -408,7 +408,7 @@
     $('psChCalRun').onclick = () => {
       try{
         const p = getPairs(Number($('psChCalX').value), Number($('psChCalY').value));
-        const unks = ($('psChCalUnk').value || '').split(/[,\s]+/).map(Number).filter(Number.isFinite);
+        const unks = ($('psChCalUnk').value || '').trim().split(/[,\s]+/).filter(Boolean).map(Number).filter(Number.isFinite);
         const cal = calibrationIchPro(p.x, p.y, unks, { weight: $('psChCalW').value });
         renderKpis('psChCalKpis', [
           ['ICH LOD (3.3 s/S)', fmt(cal.lod, 4)],

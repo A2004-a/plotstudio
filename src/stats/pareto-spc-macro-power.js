@@ -132,8 +132,8 @@
     }
     return F;
   }
-  function mk(title, y, cl, ucl, lcl, rules, yTitle, labels, variable) {
-    const z = y.map((v, i) => { const s = (ucl[i] - cl[i]) / 3; return s > 0 ? (v - cl[i]) / s : NaN });
+  function mk(title, y, cl, ucl, lcl, rules, yTitle, labels, variable, sigArr) {
+    const z = y.map((v, i) => { const s = (sigArr && sigArr[i] > 0) ? sigArr[i] : ((ucl[i] - cl[i]) / 3); return s > 0 ? (v - cl[i]) / s : NaN });
     const F = flags(z, rules);
     return { title, y, cl, ucl, lcl, flags: F, yTitle, labels: labels || y.map((_, i) => i + 1), variable: !!variable, oc: F.filter(f => f.length).length };
   }
@@ -172,10 +172,10 @@
         const cb = D / m, s = 3 * Math.sqrt(cb); out.charts.push(mk('c chart (defects per unit)', rows.map(r => r.d), rep(cb, m), rep(cb + s, m), rep(Math.max(0, cb - s), m), rules, 'Defects'));
         out.info = ['samples = ' + m, 'c̄ = ' + P.f(cb, 5)];
       } else {
-        const pb = D / N, pr = type === 'p', ucl = rows.map(r => { const s = 3 * Math.sqrt((pr ? pb * (1 - pb) : pb) / r.n); return pr ? Math.min(1, pb + s) : pb + s }), lcl = rows.map(r => { const s = 3 * Math.sqrt((pr ? pb * (1 - pb) : pb) / r.n); return Math.max(0, pb - s) });
+        const pb = D / N, pr = type === 'p', sigArr = rows.map(r => Math.sqrt((pr ? Math.max(0, pb * (1 - pb)) : Math.max(0, pb)) / r.n)), ucl = sigArr.map(sg => { const s = 3 * sg; return pr ? Math.min(1, pb + s) : pb + s }), lcl = sigArr.map(sg => Math.max(0, pb - 3 * sg));
         const cls = pr ? 'p chart (proportion defective)' : 'u chart (defects per unit)';
         const vary = rows.some(r => r.n !== rows[0].n);
-        out.charts.push(mk(cls, rows.map(r => r.d / r.n), rep(pb, m), ucl, lcl, rules, pr ? 'Proportion' : 'Defects per unit', null, vary));
+        out.charts.push(mk(cls, rows.map(r => r.d / r.n), rep(pb, m), ucl, lcl, rules, pr ? 'Proportion' : 'Defects per unit', null, vary, sigArr));
         out.info = ['samples = ' + m, (pr ? 'p̄ = ' : 'ū = ') + P.f(pb, 5), 'total n = ' + N, vary ? 'variable sample size → stepped limits' : 'constant sample size'];
       }
     } else return { error: 'Unknown chart type.' };
@@ -544,7 +544,7 @@
     const se = NAMES.map(() => NaN); if (inv) free.forEach((j, i) => { const v = inv[i][i] * s2; se[j] = v >= 0 ? Math.sqrt(v) : NaN });
     const ybar = ys.reduce((s, v) => s + v, 0) / n, sst = ys.reduce((s, v) => s + (v - ybar) ** 2, 0), r2 = sst > 0 ? 1 - best.sse / sst : NaN, adj = df > 0 && sst > 0 ? 1 - (best.sse / df) / (sst / (n - 1)) : NaN;
     const p = best.p, ec = Math.pow(10, p[2]), ci = [Math.pow(10, p[2] - tc * se[2]), Math.pow(10, p[2] + tc * se[2])];
-    const ecF = f => Math.pow(10, p[2] + Math.log10(f / (100 - f)) / p[3]);
+    const ecF = pct => Math.pow(10, p[2] + Math.log10(pct / (100 - pct)) / Math.abs(p[3] || 1e-12));
     return {
       p, se, tc, df, n, sse: best.sse, rmse: Math.sqrt(best.sse / n), r2, adj, ec50: ec, ec50ci: ci, decreasing: (p[1] - p[0]) * p[3] < 0, ec10: ecF(10), ec90: ecF(90), free, xs, ys,
       predict: d => model(p, Math.log10(d))

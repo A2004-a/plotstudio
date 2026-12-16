@@ -140,7 +140,7 @@
     };
 
     const runSimplex = (numDecisionCols) => {
-      for(let it = 0; it < 200; it++){
+      for(let it = 0; it < 500; it++){
         // Bland's rule: smallest index with strictly negative reduced cost in objective row (maximizing)
         let pivC = -1;
         for(let j = 0; j < numDecisionCols; j++){
@@ -159,7 +159,7 @@
         if(pivR < 0) return 'UNBOUNDED';
         pivot(pivR, pivC, numDecisionCols);
       }
-      return 'OPTIMAL';
+      return 'MAX_ITER';
     };
 
     // Phase I if artificial variables exist: maximize (- sum a_i) -> obj row has +1 at art cols, then subtract basic art rows
@@ -170,7 +170,7 @@
           for(let j = 0; j <= totalCols; j++) T[m][j] -= T[i][j];
         }
       }
-      runSimplex(totalCols);
+      const p1St = runSimplex(totalCols); if(p1St === 'MAX_ITER') return { status: 'MAX_ITER', sense: spec.sense || 'max', objective: NaN, x: new Array(nVars).fill(NaN), slacks: [] };
       if(Math.abs(T[m][totalCols]) > 1e-6){
         return { status: 'INFEASIBLE', objective: NaN, x: new Array(nVars).fill(NaN), slacks: [] };
       }
@@ -195,7 +195,7 @@
       }
     }
     const st = runSimplex(artOffset);
-    if(st === 'UNBOUNDED') return { status: 'UNBOUNDED', objective: spec.sense === 'min' ? -Infinity : Infinity, x: new Array(nVars).fill(NaN), slacks: [] };
+    if(st === 'UNBOUNDED') return { status: 'UNBOUNDED', objective: spec.sense === 'min' ? -Infinity : Infinity, x: new Array(nVars).fill(NaN), slacks: [] }; if(st === 'MAX_ITER') return { status: 'MAX_ITER', sense: spec.sense || 'max', objective: NaN, x: new Array(nVars).fill(NaN), slacks: [] };
 
     const x = new Array(nVars).fill(0);
     const slacks = new Array(m).fill(0);
@@ -282,7 +282,7 @@
     if(m < 2 || n < 2) throw new Error('Pareto analysis needs at least 2 objectives and 2 rows.');
     const pts = [];
     for(let r = 0; r < n; r++){
-      const vals = colsData.map(c => Number(c[r]));
+      const vals = colsData.map(c => { const s = String(c[r] ?? '').trim(); return s === '' ? NaN : Number(s); });
       if(vals.every(Number.isFinite)) pts.push({ row: r, vals, rank: 0, utopiaDist: 0 });
     }
     const dominates = (a, b) => {
@@ -323,7 +323,7 @@
 
   /* ---- SVG Renderers ---- */
   function svgWrap(w, h, inner){
-    return '<svg viewBox="0 0 '+w+' '+h+'" width="'+w+' '+h+'" xmlns="http://www.w3.org/2000/svg"><rect x="0" y="0" width="'+w+'" height="'+h+'" fill="#fff"/>'+inner+'</svg>'.replace('width="'+w+' '+h+'"','width="'+w+'" height="'+h+'"');
+    return '<svg viewBox="0 0 '+w+' '+h+'" width="'+w+'" height="'+h+'" xmlns="http://www.w3.org/2000/svg"><rect x="0" y="0" width="'+w+'" height="'+h+'" fill="#fff"/>'+inner+'</svg>';
   }
 
   function renderNmSvg(nm){
@@ -435,13 +435,13 @@
 
     $('psOsLpRun').onclick = () => {
       try{
-        const c = ($('psOsLpC').value || '').split(/[,\s]+/).map(Number).filter(Number.isFinite);
+        const c = ($('psOsLpC').value || '').trim().split(/[,\s]+/).filter(Boolean).map(Number).filter(Number.isFinite); if(!c.length) throw new Error('Enter objective coefficients c.');
         const cons = ($('psOsLpCons').value || '').split(/\n+/).map(s => s.trim()).filter(Boolean).map(line => {
           const m = line.match(/^(.*?)(<=|>=|=)(.*)$/);
           if(!m) throw new Error('Constraint must use <=, >=, or = : ' + line);
-          return { a: m[1].split(/[,\s]+/).map(Number).filter(Number.isFinite), op: m[2], b: parseFloat(m[3]) };
+          return { a: m[1].trim().split(/[,\s]+/).filter(Boolean).map(Number).filter(Number.isFinite), op: m[2], b: parseFloat(m[3]) };
         });
-        const res = solveLinearProgramPro({ sense: $('psOsLpSense').value, c, constraints: cons });
+        if(!cons.length) throw new Error('Enter at least one linear constraint.'); const res = solveLinearProgramPro({ sense: $('psOsLpSense').value, c, constraints: cons });
         renderKpis('psOsLpKpis', [
           ['LP Status', res.status, res.status === 'OPTIMAL' ? 'ps-os-ok' : 'ps-os-warn'],
           ['Optimal z*', fmt(res.objective, 5)],
@@ -459,13 +459,13 @@
 
     $('psOsNmRun').onclick = () => {
       try{
-        const x0 = ($('psOsNmX0').value || '').split(/[,\s]+/).map(Number).filter(Number.isFinite);
+        const x0 = ($('psOsNmX0').value || '').trim().split(/[,\s]+/).filter(Boolean).map(Number).filter(Number.isFinite);
         if(!x0.length) throw new Error('Enter comma-separated initial values x0.');
         let lb, ub;
         const bTxt = ($('psOsNmBnd').value || '').trim();
         if(bTxt.includes(';')){
           const [lS, uS] = bTxt.split(';');
-          lb = lS.split(/[,\s]+/).map(Number); ub = uS.split(/[,\s]+/).map(Number);
+          const splitB = (s, def) => (s.includes(',') ? s.split(',') : s.trim().split(/\s+/)).map(t => { const q = t.trim(); if(!q || /^(-?inf|none|null)$/i.test(q)) return def; const v = Number(q); return Number.isFinite(v) ? v : def; }); lb = splitB(lS, -Infinity); ub = splitB(uS, Infinity); while(lb.length < x0.length) lb.push(-Infinity); while(ub.length < x0.length) ub.push(Infinity);
         }
         const nm = nelderMeadPro($('psOsNmExpr').value, x0, { lb, ub });
         renderKpis('psOsNmKpis', [
@@ -485,8 +485,9 @@
     $('psOsPaRun').onclick = () => {
       try{
         const cols = window.columns || [], nr = window.numRows || 0;
-        const c1 = Number($('psOsPaC1').value), c2 = Number($('psOsPaC2').value);
-        const arr1 = (cols[c1].values || []).slice(0, nr).map(Number), arr2 = (cols[c2].values || []).slice(0, nr).map(Number);
+        const c1 = Number($('psOsPaC1').value), c2 = Number($('psOsPaC2').value); if(!cols[c1] || !cols[c2] || c1 === c2) throw new Error('Select two distinct numeric columns.'); if(nr < 2) throw new Error('Pareto frontier requires at least 2 rows.');
+        const toNum = v => { const s = String(v ?? '').trim(); return s === '' ? NaN : Number(s); };
+        const arr1 = (cols[c1].values || []).slice(0, nr).map(toNum), arr2 = (cols[c2].values || []).slice(0, nr).map(toNum);
         const pr = paretoFrontierPro([arr1, arr2], [$('psOsPaG1').value, $('psOsPaG2').value], [cols[c1].longName || cols[c1].name, cols[c2].longName || cols[c2].name]);
         renderKpis('psOsPaKpis', [
           ['Non-Dominated Front', pr.paretoFront.length + ' / ' + pr.n, 'ps-os-ok'],

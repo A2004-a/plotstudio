@@ -201,7 +201,7 @@
 
   /* ---- SVG Renderers ---- */
   function svgWrap(w, h, inner){
-    return '<svg viewBox="0 0 '+w+' '+h+'" width="'+w+' '+h+'" xmlns="http://www.w3.org/2000/svg"><rect x="0" y="0" width="'+w+'" height="'+h+'" fill="#fff"/>'+inner+'</svg>'.replace('width="'+w+' '+h+'"','width="'+w+'" height="'+h+'"');
+    return '<svg viewBox="0 0 '+w+' '+h+'" width="'+w+'" height="'+h+'" xmlns="http://www.w3.org/2000/svg"><rect x="0" y="0" width="'+w+'" height="'+h+'" fill="#fff"/>'+inner+'</svg>';
   }
 
   function renderTgSvg(tg){
@@ -296,7 +296,7 @@
             '<div class="ps-th-card"><div class="ps-th-grid">' +
               '<div class="ps-th-fld"><label>Temp (C) Col</label><select id="psThEnT"></select></div>' +
               '<div class="ps-th-fld"><label>Heat Flow Col</label><select id="psThEnY"></select></div>' +
-              '<div class="ps-th-fld"><label>Units / Rate(C/min) / Mass(mg)</label><input id="psThEnMeta" type="text" value="mW, 10, 5"></div>' +
+              '<div class="ps-th-fld"><label>Units (mW | mW/mg) / Rate / Mass(mg)</label><input id="psThEnMeta" type="text" value="mW, 10, 5"></div>' +
               '<div class="ps-th-fld"><label>dH 100% Cryst (J/g)</label><input id="psThEn100" type="number" min="1" value="293"></div>' +
               '<div class="ps-th-fld"><button id="psThEnRun" type="button" class="btn primary" style="height:27px">Integrate dH</button></div>' +
             '</div></div>' +
@@ -345,7 +345,7 @@
       const cols = window.columns || [], nr = window.numRows || 0;
       const x = [], y = [];
       for(let r = 0; r < nr; r++){
-        const a = parseFloat(cols[xi].values[r]), b = parseFloat(cols[yi].values[r]);
+        if(window._excludedRowIndices && window._excludedRowIndices.has(r)) continue; const a = parseFloat(cols[xi].values[r]), b = parseFloat(cols[yi].values[r]);
         if(Number.isFinite(a) && Number.isFinite(b)){ x.push(a); y.push(b); }
       }
       return { x, y };
@@ -381,7 +381,7 @@
         const p = getPairs(Number($('psThEnT').value), Number($('psThEnY').value));
         const mParts = ($('psThEnMeta').value || 'mW, 10, 5').split(',').map(s => s.trim());
         const en = dscEnthalpyPro(p.x, p.y, {
-          unitMode: /^W/i.test(mParts[0]) ? 'Wg' : 'mW',
+          unitMode: /^W|\/\s*m?g/i.test(mParts[0]) ? 'Wg' : 'mW',
           rateCmin: Number(mParts[1]) || 10,
           massMg: Number(mParts[2]) || 5,
           dh100: Number($('psThEn100').value) || 293

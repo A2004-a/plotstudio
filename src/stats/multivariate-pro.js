@@ -513,7 +513,7 @@
     const linkage = opts.linkage || 'ward';
     const rawD = pairDistMatrix(X, metric);
     // For Ward's method use Euclidean D (if sqeuclidean chosen, store sqrt internally for Lance-Williams OR work cleanly on D^2)
-    const D = Array.from({length: n}, (_, i) => Array.from(rawD[i]));
+    const euclidD = metric === 'sqeuclidean' ? pairDistMatrix(X, 'euclidean') : rawD; const wardSrc = (linkage === 'ward' && metric === 'sqeuclidean') ? euclidD : rawD; const D = Array.from({length: n}, (_, i) => Array.from(wardSrc[i]));
     const nodes = Array.from({length: n}, (_, i) => ({ id: i, leaf: true, size: 1, height: 0, left: null, right: null }));
     const active = Array.from({length: n}, (_, i) => i);
     const merges = [];
@@ -578,7 +578,7 @@
     const dVec = [], cVec = [];
     for(let i = 0; i < n; i++){
       for(let j = i + 1; j < n; j++){
-        dVec.push(rawD[i][j]); cVec.push(coph[i][j]);
+        dVec.push(wardSrc[i][j]); cVec.push(coph[i][j]);
       }
     }
     const dm = meanArr(dVec), cm = meanArr(cVec);
@@ -619,7 +619,7 @@
       return labels;
     }
 
-    return { n, root, merges, leafOrder, copheneticR, rawD, cutTree };
+    return { n, root, merges, leafOrder, copheneticR, rawD, euclidD, cutTree };
   }
 
   /* Deterministic-seed PRNG + K-Means++ with Silhouette & Elbow Sweep */
@@ -735,7 +735,7 @@
     let optK = 2, bestSil = -2;
     for(let k = 2; k <= kMax; k++){
       const km = kmeansRunSingle(X, k, 15, 2026 + k * 37);
-      const sInfo = silhouetteScores(hc.rawD, km.labels);
+      const lblK = opts.method === 'hc' ? hc.cutTree(k) : km.labels; const sInfo = silhouetteScores(hc.euclidD || hc.rawD, lblK);
       sweep.push({ k, wcss: km.wcss, meanSil: sInfo.meanSil });
       if(sInfo.meanSil > bestSil){ bestSil = sInfo.meanSil; optK = k; }
     }
@@ -743,7 +743,7 @@
     const kmFinal = kmeansRunSingle(X, chosenK, 20, 777 + chosenK * 13);
     const hcLabels = hc.cutTree(chosenK);
     const activeLabels = opts.method === 'kmeans' ? kmFinal.labels : hcLabels;
-    const silObj = silhouetteScores(hc.rawD, activeLabels);
+    const silObj = silhouetteScores(hc.euclidD || hc.rawD, activeLabels);
     return {
       n, p, standardize, X,
       hc,
@@ -1402,7 +1402,7 @@
 
         const rawPred = ($('psMvMlrPredIn').value || '').trim();
         if(rawPred){
-          const pv = rawPred.split(/[,\s]+/).map(Number).filter(Number.isFinite);
+          const pv = rawPred.trim().split(/[,\s]+/).filter(Boolean).map(Number).filter(Number.isFinite);
           if(pv.length === mod.k){
             const pr = mlrPredict(mod, pv);
             $('psMvMlrPredOut').innerHTML = '<b>Prediction:</b> Y\u0302 = ' + fmt(pr.yhat, 5) + ' &nbsp;|&nbsp; 95% CI [' + fmt(pr.ciLo, 4) + ', ' + fmt(pr.ciHi, 4) + '] &nbsp;|&nbsp; 95% PI [' + fmt(pr.piLo, 4) + ', ' + fmt(pr.piHi, 4) + ']';

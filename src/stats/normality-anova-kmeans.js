@@ -63,7 +63,7 @@
   const lc=Math.LN2+(nu/2)*Math.log(nu/2)-P.lgamma(nu/2),smax=Math.max(3,1+10/Math.sqrt(nu)),f=s=>s<=0?0:Math.exp(lc+(nu-1)*Math.log(s)-nu*s*s/2);
   return Math.min(1,simpson(s=>f(s)*rangeCdf(q*s,k),0,smax,160))}
  function qtukey(p,k,nu){let lo=0,hi=60;for(let i=0;i<40;i++){const m=(lo+hi)/2;if(ptukey(m,k,nu)<p)lo=m;else hi=m}return(lo+hi)/2}
- P.ptukey=ptukey;P.qtukey=qtukey;
+ P.ptukey=ptukey;P.qtukey=qtukey;window._psPT=ptukey;
  const mean=v=>v.reduce((a,b)=>a+b,0)/v.length;
  const lb=(a,b)=>P.lgamma(a)+P.lgamma(b)-P.lgamma(a+b);
  function betacf(a,b,x){let qab=a+b,qap=a+1,qam=a-1,c=1,d=1-qab*x/qap;if(Math.abs(d)<1e-300)d=1e-300;d=1/d;let h=d;

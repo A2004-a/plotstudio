@@ -261,7 +261,7 @@
 
   /* ---- SVG Renderers ---- */
   function svgWrap(w, h, inner){
-    return '<svg viewBox="0 0 '+w+' '+h+'" width="'+w+' '+h+'" xmlns="http://www.w3.org/2000/svg"><rect x="0" y="0" width="'+w+'" height="'+h+'" fill="#fff"/>'+inner+'</svg>'.replace('width="'+w+' '+h+'"','width="'+w+'" height="'+h+'"');
+    return '<svg viewBox="0 0 '+w+' '+h+'" width="'+w+'" height="'+h+'" xmlns="http://www.w3.org/2000/svg"><rect x="0" y="0" width="'+w+'" height="'+h+'" fill="#fff"/>'+inner+'</svg>';
   }
 
   function renderPostHistSvg(arr, hdi, mean, title){
@@ -384,9 +384,9 @@
 
     $('psByAbRun').onclick = () => {
       try{
-        const [kA, nA] = ($('psByAbA').value || '').split(/[,\s]+/).map(Number);
-        const [kB, nB] = ($('psByAbB').value || '').split(/[,\s]+/).map(Number);
-        const [a0, b0] = ($('psByAbP').value || '1,1').split(/[,\s]+/).map(Number);
+        const [kA, nA] = ($('psByAbA').value || '').trim().split(/[,\s]+/).filter(Boolean).map(Number);
+        const [kB, nB] = ($('psByAbB').value || '').trim().split(/[,\s]+/).filter(Boolean).map(Number);
+        const [a0, b0] = ($('psByAbP').value || '1,1').trim().split(/[,\s]+/).filter(Boolean).map(Number);
         const ab = bayesBetaAbPro(kA, nA, kB, nB, { priorAlpha: a0 || 1, priorBeta: b0 || 1 });
         renderKpis('psByAbKpis', [
           ['P(p_B > p_A)', (100 * ab.probBGtA).toFixed(2) + '%', 'ps-by-ok'],
