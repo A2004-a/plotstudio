@@ -62,7 +62,7 @@ function runTool(cmd, args, opts = {}) {
 
 function buildApk() {
   const pkgJson = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8'));
-  const version = pkgJson.version || '2026.1.0';
+  const version = pkgJson.version || '2026.2.0';
   const sdk = findAndroidSdk();
   const buildTools = findLatestDir(path.join(sdk, 'build-tools'));
   const platformDir = findLatestDir(path.join(sdk, 'platforms'), 'android-3') || findLatestDir(path.join(sdk, 'platforms'));

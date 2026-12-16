@@ -249,10 +249,52 @@ try {
   fs.rmSync(dmgWork, { recursive: true, force: true });
 }
 
+// 9. Verify version and build metadata consistency across manifest, mobile platforms, installer, and README
+const rootPkg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8'));
+const appVersion = rootPkg.version;
+const psBuildMeta = /<meta\s+name=["']ps-build["']\s+content=["']\d+;(\d+);[\d-]+["']/i.exec(indexHtml);
+assert(psBuildMeta, 'Missing or invalid ps-build meta tag in index.html');
+const buildCode = psBuildMeta[1];
+
+const androidManifest = fs.readFileSync(path.join(REPO_ROOT, 'platforms', 'android', 'AndroidManifest.xml'), 'utf8');
+assert(androidManifest.includes(`android:versionName="${appVersion}"`), 'AndroidManifest.xml versionName mismatch');
+assert(androidManifest.includes(`android:versionCode="${buildCode}"`), 'AndroidManifest.xml versionCode mismatch');
+
+const iosPlist = fs.readFileSync(path.join(REPO_ROOT, 'platforms', 'ios', 'PlotStudio', 'Info.plist'), 'utf8');
+assert(
+  new RegExp(`<key>CFBundleShortVersionString</key>\\s*<string>${appVersion.replace(/\./g, '\\.')}</string>`).test(iosPlist),
+  'iOS Info.plist CFBundleShortVersionString mismatch'
+);
+assert(
+  new RegExp(`<key>CFBundleVersion</key>\\s*<string>${buildCode}</string>`).test(iosPlist),
+  'iOS Info.plist CFBundleVersion mismatch'
+);
+
+const pwaJs = fs.readFileSync(path.join(REPO_ROOT, 'src', 'packaging', 'pwa-installer.js'), 'utf8');
+assert(
+  pwaJs.includes(`APP_VERSION='${appVersion}'`) && pwaJs.includes(`PS_APP_VERSION='${appVersion}'`),
+  'pwa-installer.js APP_VERSION mismatch'
+);
+
+const readmeMd = fs.readFileSync(path.join(REPO_ROOT, 'README.md'), 'utf8');
+for (const expectedAsset of [
+  `PlotStudio-Setup-${appVersion}-win64.exe`,
+  `PlotStudio-Setup-${appVersion}-win32.exe`,
+  `PlotStudio-${appVersion}-macOS.dmg`,
+  `plotstudio_${appVersion}_all.deb`,
+  `PlotStudio-Setup-${appVersion}.sh`,
+  `PlotStudio-${appVersion}-android.apk`,
+  `PlotStudio-${appVersion}-ios-unsigned.ipa`,
+]) {
+  assert(readmeMd.includes(expectedAsset), `README.md missing release asset reference: ${expectedAsset}`);
+}
+
 console.log(
   JSON.stringify(
     {
       repoVerified: true,
+      version: appVersion,
+      buildCode: Number(buildCode),
       stylesheets: cssRefs.length,
       scripts: jsRefs.length,
       uniqueStaticIds: idCounts.size,
@@ -263,6 +305,7 @@ console.log(
       mcpToolsCount: toolsReply.result.tools.length,
       mcpHandshakeCheck: 'passed',
       dmgRoundTripCheck: 'passed',
+      versionSyncVerified: true,
     },
     null,
     2

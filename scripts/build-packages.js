@@ -194,14 +194,14 @@ exec open "$H"
 
 function buildPackages() {
   const pkgJson = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8'));
-  const version = pkgJson.version || '2026.1.0';
+  const version = pkgJson.version || '2026.2.0';
   const standalonePath = path.join(REPO_ROOT, 'dist', 'PlotStudio.html');
   const built = buildStandalone(standalonePath);
   const htmlBuf = Buffer.from(built.html, 'utf8');
 
   const buildMatch = /<meta\s+name=["']ps-build["']\s+content=["']([^"']+)["']/i.exec(built.html);
-  const bParts = (buildMatch ? buildMatch[1] : '146;256;2026-11-28').split(';');
-  const buildInfo = { v: bParts[0] || '146', s: Number(bParts[1]) || 256, d: bParts[2] || '2026-11-28' };
+  const bParts = (buildMatch ? buildMatch[1] : '178;288;2026-12-16').split(';');
+  const buildInfo = { v: bParts[0] || '178', s: Number(bParts[1]) || 288, d: bParts[2] || '2026-12-16' };
   const metaBuf = Buffer.from(`${buildInfo.s}|v${buildInfo.v}|${buildInfo.d}`, 'utf8');
 
   const outDir = path.join(REPO_ROOT, 'dist', 'packages');

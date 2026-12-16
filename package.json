@@ -1,6 +1,6 @@
 {
   "name": "plotstudio",
-  "version": "2026.1.0",
+  "version": "2026.2.0",
   "description": "Browser-based scientific graphing, worksheet analysis, curve-fitting, and publication charting workbench.",
   "main": "index.html",
   "scripts": {

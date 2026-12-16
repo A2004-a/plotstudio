@@ -45,7 +45,7 @@
 
  /* ===== step 203: version-aware install + update (old build -> new build) ===== */
  const BM=document.querySelector('meta[name="ps-build"]');
- const APP_VERSION='2026.1.0'; window.PS_APP_VERSION='2026.1.0';
+ const APP_VERSION='2026.2.0'; window.PS_APP_VERSION='2026.2.0';
  const BUILD=(()=>{const p=(BM&&BM.content||'').split(';');return{v:p[0]||'0',s:+p[1]||0,d:p[2]||''};})();
  const parseBuild=h=>{const m=/<meta name="ps-build" content="(\d+);(\d+);([\d-]*)"/.exec(h||'');return m?{v:m[1],s:+m[2],d:m[3]}:null;};
  const APP=new URLSearchParams(location.search).get('psapp')||'';

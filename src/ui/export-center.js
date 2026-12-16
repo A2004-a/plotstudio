@@ -6,7 +6,7 @@ try{(window.PSX||{}).bump&&PSX.bump('v125',203,'Install & update: version-aware 
   const all=((window.PSX||{}).changelog||[]).filter(r=>r&&+r[0]>0);
   const rows=since?all.filter(r=>+r[0]>since):all.slice(0,40);
   const head=since?'Changes since build '+since:'Latest changes (newest first)';
-  const html='<p><b>'+head+'</b> · you are on '+esc(window.PS_APP_VERSION||'2026.0.1')+'</p>'+(rows.length?'<ul style="margin:6px 0 0 18px;padding:0;line-height:1.45">'+rows.map(r=>'<li><b>step '+esc(r[0])+'</b> — '+esc(r[1])+'</li>').join('')+'</ul>':'<p>No change notes were recorded for those builds.</p>');
+  const html='<p><b>'+head+'</b> · you are on '+esc(window.PS_APP_VERSION||'2026.2.0')+'</p>'+(rows.length?'<ul style="margin:6px 0 0 18px;padding:0;line-height:1.45">'+rows.map(r=>'<li><b>step '+esc(r[0])+'</b> — '+esc(r[1])+'</li>').join('')+'</ul>':'<p>No change notes were recorded for those builds.</p>');
   if(typeof showStub==='function')showStub('What’s new in PlotStudio',html);
  };
  PSX.bump('v126',204,'What’s new: after an update, a toast opens the list of changes since your previous build; also under File → What’s new');
