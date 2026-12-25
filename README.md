@@ -1,103 +1,141 @@
 <p align="center">
-  <img src="docs/assets/plotstudio-icon.png" width="80" alt="PlotStudio Logo">
+  <img src="docs/assets/plotstudio-icon.png" width="88" alt="PlotStudio logo">
 </p>
 
 <h1 align="center">PlotStudio</h1>
 
 <p align="center">
-  <strong>Offline-first scientific graphing, worksheet analysis, curve-fitting, and publication charting workbench.</strong><br>
-  Runs directly from local disk (<code>file://</code>), static web hosts, or native desktop and mobile installers.
+  <strong>Scientific graphing, statistics and curve fitting in one app.</strong><br>
+  Import your data, analyse it and export a publication-ready graph. Your data stays on your computer.
 </p>
 
 <p align="center">
-  <a href="#screenshots">Screenshots</a> ·
-  <a href="#highlights">Highlights</a> ·
-  <a href="#download--install-by-os">Downloads</a> ·
-  <a href="#quick-start">Quick Start</a> ·
-  <a href="#repository-structure">Structure</a> ·
+  <a href="https://github.com/A2004-a/plotstudio/releases/latest"><img src="https://img.shields.io/github/v/release/A2004-a/plotstudio?label=release" alt="Latest release"></a>
+  <a href="https://github.com/A2004-a/plotstudio/actions/workflows/ci.yml"><img src="https://github.com/A2004-a/plotstudio/actions/workflows/ci.yml/badge.svg" alt="Repository checks"></a>
+  <img src="https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux%20%7C%20Android%20%7C%20iOS-2563c9" alt="macOS, Windows, Linux, Android and iOS">
+</p>
+
+<p align="center">
+  <a href="#download">Download</a> ·
+  <a href="#your-first-graph">Your first graph</a> ·
+  <a href="#features">Features</a> ·
+  <a href="#privacy-and-offline-use">Privacy</a> ·
+  <a href="#build-from-source">Build from source</a> ·
   <a href="docs/ARCHITECTURE.md">Architecture</a>
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/workbench-light.png" alt="PlotStudio Light Mode Workbench" width="100%">
+  <img src="docs/screenshots/workbench-light.png" alt="PlotStudio with a worksheet, a line graph and descriptive statistics side by side" width="100%">
 </p>
 
----
+| 41 graph types | 46 built-in fit models | 675 menu commands | 45 accuracy self-checks |
+| :---: | :---: | :---: | :---: |
+| Lines and bars to volcano plots and clustered heatmaps | Plus any equation you type | All searchable with `Ctrl+K` / `⌘K` | Run them yourself from the **Advanced** menu |
+
+## Download
+
+| System | File | How to install |
+| :--- | :--- | :--- |
+| **macOS** 11 or later, Apple silicon and Intel | [Disk image `.dmg`](https://github.com/A2004-a/plotstudio/releases/latest/download/PlotStudio-2026.6.0-macOS.dmg) | Open it and drag **PlotStudio** to **Applications**. See the note below for the first launch. |
+| **Windows** | [64-bit `.exe`](https://github.com/A2004-a/plotstudio/releases/latest/download/PlotStudio-Setup-2026.6.0-win64.exe) · [32-bit `.exe`](https://github.com/A2004-a/plotstudio/releases/latest/download/PlotStudio-Setup-2026.6.0-win32.exe) | Run the setup. If Windows warns you, choose **More info → Run anyway**. |
+| **Linux** | [Debian / Ubuntu `.deb`](https://github.com/A2004-a/plotstudio/releases/latest/download/plotstudio_2026.6.0_all.deb) · [Other systems `.sh`](https://github.com/A2004-a/plotstudio/releases/latest/download/PlotStudio-Setup-2026.6.0.sh) | `sudo apt install ./plotstudio_2026.6.0_all.deb` or `bash PlotStudio-Setup-2026.6.0.sh` |
+| **Android** 7 or later | [Package `.apk`](https://github.com/A2004-a/plotstudio/releases/latest/download/PlotStudio-2026.6.0-android.apk) | Open the file and allow the installation. |
+| **iOS** 13 or later | [Unsigned `.ipa`](https://github.com/A2004-a/plotstudio/releases/latest/download/PlotStudio-2026.6.0-ios-unsigned.ipa) | Needs a sideloading tool or Xcode; it is not on the App Store. |
+| **Any browser** | [Single file `PlotStudio.html`](https://github.com/A2004-a/plotstudio/releases/latest/download/PlotStudio.html) | Download it and open it. Nothing to install. |
+
+> [!IMPORTANT]
+> The installers are not signed with a paid developer certificate, so your system may warn you the first time.
+> On macOS, try to open the app once, then go to **System Settings → Privacy & Security** and choose **Open Anyway**. On macOS 14 and earlier you can right-click the app and choose **Open** instead.
+
+Older versions are on the [releases page](https://github.com/A2004-a/plotstudio/releases).
+
+## Your first graph
+
+1. **Add data.** Click **Import** for a `.csv`, `.txt`, `.xlsx` or `.json` file, or paste cells from a spreadsheet.
+2. **Choose a graph.** Open **Gallery** to see types suggested for your data, then click **Plot**.
+3. **Analyse it.** Fit a curve from the panel on the right, or open **Analysis → Test Advisor**.
+4. **Export it.** Click **PDF** for a vector file, or **Export** for other formats.
+
+You can also type a request such as `A vs B` in the **Auto** bar under the graph.
 
 ## Screenshots
 
 <table>
   <tr>
-    <td align="center" width="50%">
-      <img src="docs/screenshots/workbench-light.png" alt="PlotStudio Light Theme Workbench"><br>
-      <sub><b>Light Workbench</b> — Side-by-side worksheet (<code>Book1</code>), sparklines, live <code>Σ Stats</code>, publication plot (<code>Graph1</code>), and Descriptive Statistics</sub>
-    </td>
-    <td align="center" width="50%">
-      <img src="docs/screenshots/workbench-dark.png" alt="PlotStudio Dark Theme &amp; Pro Suites"><br>
-      <sub><b>Dark Theme &amp; Pro Suites Dock</b> — Adaptive dark UI with 25 categorized scientific, chemistry, statistical, and engineering tools</sub>
-    </td>
+    <td width="50%"><img src="docs/screenshots/test-advisor.png" alt="Test Advisor showing a Welch t-test, a graph of both groups and a results table"><br><sub><b>Test Advisor</b> checks your data, picks the test and writes the methods text</sub></td>
+    <td width="50%"><img src="docs/screenshots/chart-gallery.png" alt="Chart gallery with suggested graph types"><br><sub><b>Chart gallery</b> suggests graphs that suit your data</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/search-hub.png" alt="Search Hub listing curve-fitting commands"><br><sub><b>Search Hub</b> finds commands, data, papers and datasets</sub></td>
+    <td width="50%"><img src="docs/screenshots/workbench-dark.png" alt="PlotStudio in dark mode"><br><sub><b>Dark mode</b>, or let it follow your system</sub></td>
   </tr>
 </table>
 
----
+## Features
 
-## Highlights
-
-| Domain | Capabilities |
+| Area | What you can do |
 | :--- | :--- |
-| **Worksheet & Formulas** | Multi-sheet MDI books, live `F(x)=` equations, unit auto-detect, inline sparklines, `Σ Stats` footer, validation, conditional formatting, pivot/reshape, CSV/TSV/XLSX/JSON import |
-| **Publication Charting** | Line, scatter, bar, stacked area, error bars, box/violin/raincloud, histogram/KDE/ECDF/ridgeline, polar, ternary, candlestick, Kriging contour, Sankey, chord, Bode, and Smith charts |
-| **Legend & Export Studio** | Custom legend text and per-series color boxes, framed/unframed styles, journal presets, Layout Composer, vector SVG/PDF export, and scaled PNG/JPEG export (`Show / Auto / Hide` legend) |
-| **Fitting & Optimization** | Bounded weighted Levenberg–Marquardt regression, NLFit Pro, multi-peak fitting, 95% confidence and prediction bands, Bayesian MCMC, and linear/Pareto optimization |
-| **Signal & Spectroscopy** | Welch PSD, STFT spectrogram, continuous wavelets, Savitzky–Golay smoothing, AsLS/arPLS baselines, peak analyzer, chromatography, DSC/TGA thermal, and 2D-COS Noda spectroscopy |
-| **Statistics & Calculus** | Descriptive stats, ANOVA + Tukey CLD, Kaplan–Meier survival, ROC/AUC, PCA/clustering, SPC control charts, DOE/RSM, ARIMA/time-series, plus PSCalc symbolic derivatives, quadrature, and RK45 ODEs |
-| **Search Hub** (`Ctrl+K` / `⌘K`) | Commands, cells, columns, graphs, notes and a calculator (all local), plus 14 key-free online engines: OpenAlex, Crossref, Europe PMC, arXiv, DOAJ, Our World in Data, World Bank, Zenodo, DataCite, Figshare, Hugging Face, GitHub, Wikipedia and PubChem. World Bank and Our World in Data series import and plot in one click; 16 web search engines open in the browser |
-| **Advanced Statistics** | Test Advisor (checks assumptions, picks the test, writes the methods text), linear mixed-effects models, ANCOVA, robust and quantile regression, PLS with cross-validation, t-SNE and DBSCAN |
-| **Smart Tools** | Volcano plots and clustered heatmaps, graph export as a Python script, Chart Gallery with suggestions for your data, Fill by Example, and a Data Health Check with one-click, undoable fixes |
-| **Workflow & Automation** | Plain-language **Auto** bar, command palette (`Ctrl+K`), sandboxed JavaScript and Python consoles, undo history timeline, and single-click **Auto / Light / Dark** theming |
+| **Worksheet** | Several sheets per project, live column formulas, sparklines, a statistics footer, validation, conditional formatting, and pivot and reshape tools. Edit, select, fill, copy and paste as in a spreadsheet |
+| **Graphs** | Line, bar, area, error bars, box, violin, raincloud, histogram, density, ridgeline, heatmap, contour, 3D, polar, wind rose, candlestick, treemap, volcano and clustered heatmap, plus ternary, Sankey, chord, Bode and Smith charts |
+| **Export** | Vector PDF and SVG, high-resolution PNG and JPEG, multi-panel page layouts, journal presets, and a Python script that redraws the graph (17 graph types) |
+| **Curve fitting** | Weighted nonlinear fits with parameter limits, multi-peak fitting, confidence and prediction bands, model comparison and Bayesian MCMC |
+| **Statistics** | t-tests, ANOVA with follow-up tests, nonparametric tests, mixed-effects models, ANCOVA, robust and quantile regression, survival, ROC, PCA, PLS, clustering, power analysis and control charts |
+| **Signals and spectra** | FFT, filters, spectrograms, wavelets, smoothing, baseline correction, peak analysis, chromatography, thermal analysis and 2D correlation spectroscopy |
+| **Calculus** | Derivatives, integration, root finding and differential equations |
+| **Data clean-up** | A Data Health Check with one-click fixes you can undo, and Fill by Example |
+| **Automation** | Plain-language **Auto** bar, batch workflows, JavaScript and Python consoles, and [control from AI coding tools](#control-it-from-ai-coding-tools) |
 
----
+### Search Hub
 
-## Download & Install by OS
+Press `Ctrl+K` (`⌘K` on a Mac). One box searches your project and every command, and does quick calculations. It can also search 14 online sources, with no account or key:
 
-| OS | Installer / Package | Format | Installation Notes |
-| :--- | :--- | :--- | :--- |
-| **Windows** | [**Win64 Setup `.exe`**](https://github.com/A2004-a/plotstudio/releases/latest/download/PlotStudio-Setup-2026.6.0-win64.exe) · [Win32 `.exe`](https://github.com/A2004-a/plotstudio/releases/latest/download/PlotStudio-Setup-2026.6.0-win32.exe) | `.exe` | Run setup to install locally with Desktop &amp; Start Menu shortcuts *(unsigned build: **More info → Run anyway** if prompted)*. |
-| **macOS** | [**macOS Disk Image `.dmg`**](https://github.com/A2004-a/plotstudio/releases/latest/download/PlotStudio-2026.6.0-macOS.dmg) | `.dmg` (Universal `.app`) | Native Cocoa `WKWebView` app (Apple Silicon + Intel). Open `.dmg`, drag **PlotStudio.app** to **Applications**, then right-click **Open** on first launch. |
-| **Linux** | [**Debian / Ubuntu `.deb`**](https://github.com/A2004-a/plotstudio/releases/latest/download/plotstudio_2026.6.0_all.deb) · [Universal `.sh`](https://github.com/A2004-a/plotstudio/releases/latest/download/PlotStudio-Setup-2026.6.0.sh) | `.deb` / `.sh` | `sudo apt install ./plotstudio_2026.6.0_all.deb` or `bash PlotStudio-Setup-2026.6.0.sh` |
-| **Android** | [**Android Package `.apk`**](https://github.com/A2004-a/plotstudio/releases/latest/download/PlotStudio-2026.6.0-android.apk) | `.apk` | Download and install on Android (offline `WebView` app with file import and export). |
-| **iOS** | [**iOS Unsigned `.ipa`**](https://github.com/A2004-a/plotstudio/releases/latest/download/PlotStudio-2026.6.0-ios-unsigned.ipa) · [Safari Web App](https://a2004-a.github.io/plotstudio/) | `.ipa` / PWA | Sideload `.ipa` via AltStore, Sideloadly, or Xcode; or use **Safari → Share → Add to Home Screen** when hosted on HTTPS. |
+- **Papers:** OpenAlex, Crossref, Europe PMC, arXiv, DOAJ
+- **Datasets:** Our World in Data, World Bank, Zenodo, DataCite, Figshare, Hugging Face, GitHub
+- **Reference:** Wikipedia, PubChem
 
-> [!NOTE]
-> All platform installers and the offline standalone HTML build (`dist/PlotStudio.html`) are published on [GitHub Releases](https://github.com/A2004-a/plotstudio/releases).
+World Bank and Our World in Data series can be imported and plotted in one click. The **Web** tab opens your search in any of 16 search engines in your browser.
 
----
+### Keyboard shortcuts
 
-## Quick Start
+| Windows / Linux | macOS | Action |
+| :--- | :--- | :--- |
+| `Ctrl+K` | `⌘K` | Search everything |
+| `Ctrl+Z` / `Ctrl+Y` | `⌘Z` / `⇧⌘Z` | Undo / redo |
+| `F2` | `F2` | Edit the selected cell |
+| `Shift` + arrows | `Shift` + arrows | Extend the selection |
+| `Ctrl+D` | `⌘D` | Fill down |
 
-Run directly from disk (`index.html`), serve over HTTP, or build native installers locally with Node.js >= 18:
+The full list is under **Help → Keyboard shortcuts**.
+
+## Privacy and offline use
+
+- Graphs, analysis and export run on your own device. PlotStudio has no account and does not upload your data.
+- The installed apps and the downloaded HTML file work offline. Online search needs a connection, and so does the Python console, which downloads its engine when you start it.
+- Online searches send your search words to the source you are using.
+- **If you host PlotStudio on a website**, that copy loads Google Analytics. Installed and local copies do not. To switch it off, remove the `gtag` block in [`src/core/boot-shims.js`](src/core/boot-shims.js).
+
+## Build from source
+
+You need [Node.js](https://nodejs.org) 18 or later. There are no packages to install.
 
 ```bash
-# 1. Verify modular integrity, JS syntax, DOM IDs, and standalone build
-npm test
-
-# 2. Serve locally over HTTP at http://127.0.0.1:4173/
+git clone https://github.com/A2004-a/plotstudio.git
+cd plotstudio
 npm start
-
-# 3. Build single-file portable HTML (dist/PlotStudio.html)
-npm run build
-
-# 4. Build native packages (.exe, .deb, .sh, macOS .dmg) and Android .apk
-npm run build:packages
-npm run build:mac       # macOS .dmg only
-npm run build:android
 ```
 
-Launch from VS Code with [.vscode/launch.json](.vscode/launch.json) (`F5`), or double-click `index.html` in Chrome, Edge, Safari, or Firefox.
+Then open <http://127.0.0.1:4173/>. You can also open `index.html` directly in a browser.
 
----
+| Command | Result |
+| :--- | :--- |
+| `npm test` | Checks file structure, syntax, versions and packages |
+| `npm run build` | Builds the single file `dist/PlotStudio.html` |
+| `npm run build:mac` | Builds the macOS `.dmg` in `exports/` |
+| `npm run build:packages` | Builds the Windows, Linux and macOS packages |
+| `npm run build:android` | Builds the Android `.apk` |
 
-## Repository Structure
+<details>
+<summary><b>Repository structure</b></summary>
 
 | Path | Description |
 | :--- | :--- |
@@ -122,26 +160,20 @@ Launch from VS Code with [.vscode/launch.json](.vscode/launch.json) (`F5`), or d
 | `.mcp.json`, `opencode.json`, `.codex/`, `.agents/` | Ready-to-use MCP client configurations for Claude Code, OpenCode, Codex CLI, and Antigravity |
 | `.github/` | Issue/PR templates and CI, Pages, and Release GitHub Actions workflows |
 
----
+</details>
 
-## MCP Server Support
+## Control it from AI coding tools
 
-Control PlotStudio end-to-end from **Claude Code**, **OpenCode**, **Codex CLI**, or **Google Antigravity** over stdio JSON-RPC (17 tools, 6 resources, 3 guided workflows):
+PlotStudio includes an MCP server, so **Claude Code**, **OpenCode**, **Codex CLI** and **Google Antigravity** can import data, make graphs and run analyses for you. It needs Chrome or Microsoft Edge.
 
 ```bash
-# Start MCP stdio server directly
-npm run mcp
-
-# Print or install user-global client configs (claude | opencode | codex | antigravity | all)
-npm run mcp:setup -- --install all
+npm run mcp                          # start the server
+npm run mcp:setup -- --install all   # add it to all supported tools
 ```
 
-See [MCP Server Documentation](docs/MCP.md) for setup details and the full tool reference.
+See the [MCP guide](docs/MCP.md) for setup and the full tool list.
 
----
+## Help and contributing
 
-## Documentation & Contributing
-
-- [Architecture & Module Load Order](docs/ARCHITECTURE.md)
-- [MCP Server Guide (Claude Code, OpenCode, Codex, Antigravity)](docs/MCP.md)
-- [Contributing Guidelines](CONTRIBUTING.md)
+- **Found a bug or have an idea?** [Open an issue](https://github.com/A2004-a/plotstudio/issues) with the steps you took and what you expected.
+- **Want to change the code?** Read the [contributing guide](CONTRIBUTING.md) and the [architecture notes](docs/ARCHITECTURE.md), then run `npm test` before opening a pull request.
