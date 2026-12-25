@@ -1801,15 +1801,15 @@
 
   function installHooks(){
     const doFit = $('doFitBtn');
-    if(doFit && !$('psNlfitProBtn')){
-      const b = document.createElement('button');
+    if(doFit){
+      const have = $('psNlfitProBtn'), b = have || document.createElement('button'); /* the page may already hold the button */
       b.type = 'button';
       b.id = 'psNlfitProBtn';
       b.className = 'btn';
       b.title = 'Open PlotStudio NLFit Pro (Global Multi-Curve Fit, Orthogonal Weighting, Bounds & Diagnostics)';
       b.textContent = 'NLFit Pro...';
       b.onclick = () => open({ tab: 'model' });
-      doFit.after(b);
+      if(!have) doFit.after(b);
     }
     const fitDrop = $('mAnFitSub_drop');
     if(fitDrop && !$('mAnNlfitPro')){

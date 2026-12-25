@@ -213,7 +213,9 @@ function render(){
   list.innerHTML=html;
 }
 function go(i){
-  var x=res[i];if(!x)return;close();
+  var x=res[i];if(!x)return;close();goTo(x);
+}
+function goTo(x){
   if(x.where==='graph'){loadGraph(x.gi);switchView('graph');return}
   if(x.note){var n=document.getElementById('folderNotes');n&&n.focus();return}
   if(x.si!==activeSheetIdx)loadSheet(x.si);
@@ -221,7 +223,7 @@ function go(i){
   setTimeout(function(){
     var wrap=document.getElementById('sheetWrap');
     if(x.ri>=0){var el=document.getElementById('cell_'+x.ri+'_'+x.ci);
-      if(!el&&wrap){wrap.scrollTop=Math.max(0,x.ri*sheetRowHeight-120);setTimeout(function(){var e2=document.getElementById('cell_'+x.ri+'_'+x.ci);e2&&(e2.scrollIntoView({block:'center'}),e2.focus(),e2.select&&e2.select())},120)}
+      if(!el&&wrap){wrap.scrollTop=Math.max(0,x.ri*sheetRowHeight-120);var cth=document.querySelector('#sheet th.colhead[data-ci="'+x.ci+'"]');if(cth)wrap.scrollLeft=Math.max(0,cth.offsetLeft-160);setTimeout(function(){var e2=document.getElementById('cell_'+x.ri+'_'+x.ci);e2&&(e2.scrollIntoView({block:'center'}),e2.focus(),e2.select&&e2.select())},120)}
       else if(el){el.scrollIntoView({block:'center'});el.focus();el.select&&el.select()}
     }
     setStatus('Jumped to '+x.where);
@@ -241,7 +243,7 @@ ov.addEventListener('mousedown',function(e){if(e.target===ov)close()});
 document.addEventListener('keydown',function(e){if((e.ctrlKey||e.metaKey)&&e.shiftKey&&(e.key==='F'||e.key==='f')){e.preventDefault();open()}});
 var ed=document.querySelector('#menubar .m-item[data-menu="edit"] .m-drop');
 if(ed){var b=document.createElement('button');b.id='mSearchProject';b.setAttribute('role','menuitem');b.textContent='🔎 Search Project…  Ctrl+Shift+F';b.addEventListener('click',open);ed.insertBefore(b,ed.firstChild)}
-window.PSX=window.PSX||{};PSX.projectSearch={open:open,close:close,run:search};
+window.PSX=window.PSX||{};PSX.projectSearch={open:open,close:close,run:search,goTo:goTo};
 
 }catch(e){console.error("upgrade step 4 failed",e)}})();
 ;
@@ -259,7 +261,7 @@ var pan=document.createElement('div');pan.id='psuPanel';pan.setAttribute('role',
 pan.innerHTML='<h4><span>Undo history</span><button id="psuClose" aria-label="Close" type="button">✕</button></h4><div id="psuList" role="list"></div>';
 document.body.appendChild(pan);
 var listEl=pan.querySelector('#psuList');
-function parse(x){try{return typeof x==='string'?JSON.parse(x):x}catch(e){return null}}
+function parse(x){try{return window.psExpandState?psExpandState(x):JSON.parse(x)}catch(e){return null}}
 function diff(a,b){ /* what changed going from state a → state b */
   if(!a||!b)return 'Change';var parts=[];
   var sa=a.sheets||[],sb=b.sheets||[];
@@ -329,10 +331,14 @@ function fmtVal(n, isDate){
   if(isDate && typeof window.psFormatDateTime==='function') return window.psFormatDateTime(n*1000, null);
   return Math.abs(n)>=1e4||(n!==0&&Math.abs(n)<1e-3) ? n.toExponential(2) : String(Number(n.toPrecision(4)));
 }
-function extractData(col){
+function extractData(col, forPaint){
   var raw=(col&&col.values)||[], ex=window._excludedRowIndices;
-  var pts=[], masked=0, isDateCol=false, dateCnt=0;
-  for(var r=0;r<raw.length;r++){
+  var pts=[], masked=0, isDateCol=false, dateCnt=0, smp=null;
+  if(forPaint && raw.length>4000){ /* a 100px sparkline needs a bounded sample, not every row; the inspector still reads all rows */
+    var step=raw.length/2000 ; smp=[]; for(var q=0;q<2000;q++) smp.push(Math.floor(q*step));
+  }
+  for(var k=0,K=smp?smp.length:raw.length;k<K;k++){
+    var r=smp?smp[k]:k;
     if(ex && ex.has(r)){ masked++; continue; }
     var parsed=typeof window.psParseCellForSpark==='function' ? window.psParseCellForSpark(raw[r]) : null;
     if(!parsed && typeof raw[r]!=='undefined' && String(raw[r]).trim()!==''){
@@ -604,7 +610,7 @@ function paint(force){
       var ct=th.querySelector('.coltype'); if(ct) th.insertBefore(cv,ct); else th.appendChild(cv);
     }
     wireCanvasEvents(cv, ci);
-    var stats=extractData(c);
+    var stats=extractData(c, true);
     var hash=0; for(var q=0;q<stats.vals.length;q++) hash=(hash*31+Math.round(stats.vals[q]*1e3))|0;
     var key=stats.n+':'+stats.masked+':'+exSig+':'+hash+':'+c.values.length+':'+mode;
     if(!force && cv.__k===key && cv.__dark===darkAttr) return;
@@ -614,7 +620,7 @@ function paint(force){
 }
 var tm=0; function sched(){ clearTimeout(tm); tm=setTimeout(function(){ paint(false); }, 60); }
 var tbl=document.getElementById('sheet');
-if(tbl){ new MutationObserver(function(){ if(on) sched(); }).observe(tbl,{childList:true,subtree:true}); }
+if(tbl){ new MutationObserver(function(rs){ if(on && rs.some(function(r){ return r.target===tbl || (tbl.tHead && tbl.tHead.contains(r.target)); })) sched(); }).observe(tbl,{childList:true,subtree:true}); }
 if(window.PS_REACTIVE && typeof PS_REACTIVE.onDirty==='function'){
   PS_REACTIVE.onDirty(['sheet','cols','mask','fx'], function(){ if(on) sched(); });
 }
@@ -779,7 +785,7 @@ var css=document.createElement('style');css.textContent=
 '#pslOv{position:fixed;inset:0;z-index:99991;background:rgba(10,16,24,.5);display:none;align-items:center;justify-content:center}#pslOv.show{display:flex}'+
 '.psl-box{width:min(760px,96vw);max-height:92vh;overflow:auto;background:#fff;color:#1c2733;border:1px solid #9fb0c4;border-radius:8px;padding:14px;font:13px system-ui,sans-serif;box-shadow:0 14px 40px rgba(0,0,0,.35)}'+
 'body[data-theme=dark] .psl-box{background:#242a32;color:#e1e7ee;border-color:#46556a}.psl-box h3{margin:0 0 8px;font-size:15px}.psl-grid{display:flex;flex-wrap:wrap;gap:6px 14px;margin:6px 0}'+
-'.psl-box label{white-space:nowrap}.psl-box select,.psl-box input[type=number]{margin-left:4px}#pslPrev{max-width:100%;border:1px solid #9fb0c4;background:#fff;margin-top:8px}.psl-row{display:flex;gap:8px;justify-content:flex-end;margin-top:8px;align-items:center}';
+'.psl-box label{white-space:nowrap}.psl-box select,.psl-box input[type=number]{margin-left:4px}#pslPrev[width="10"]{display:none}#pslPrev{max-width:100%;border:1px solid #9fb0c4;background:#fff;margin-top:8px}.psl-row{display:flex;gap:8px;justify-content:flex-end;margin-top:8px;align-items:center}';
 document.head.appendChild(css);
 var ov=document.createElement('div');ov.id='pslOv';ov.setAttribute('role','dialog');ov.setAttribute('aria-modal','true');ov.setAttribute('aria-label','Layout page');
 ov.innerHTML='<div class="psl-box"><h3>Layout page — combine graphs into one figure</h3><div>Graphs to include:</div><div class="psl-grid" id="pslList"></div>'+

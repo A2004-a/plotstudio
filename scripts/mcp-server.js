@@ -77,7 +77,7 @@ class PlotStudioMcpServer {
           },
           serverInfo: {
             name: 'plotstudio',
-            version: pkg.version || '2026.2.0',
+            version: pkg.version || '2026.6.0',
           },
           instructions:
             'Full headless/headed control over PlotStudio (17 tools): session lifecycle, live UI & Pro modal automation (inspect_modal / interact_modal), screenshots, multi-sheet workbooks, data reshape/pivot/join/file-import, F(x) formulas & DAG scripts, charts & specialty plots, Axis Master, NLFit Pro (single/global/multipeak/compare_aicc), signal filtering/PSD/STFT/CWT/DWT/2D-COS, thermal/chem/chrom/DOE/domain-fit/ODE suites, stats/multivar/biostat/SPC/timeseries/Bayesian/optimization/surface/calculus, layout composer & themes, SVG/layout_svg/PNG/XLSX/project exports, and live runtime inspection.',

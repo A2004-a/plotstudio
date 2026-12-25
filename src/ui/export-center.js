@@ -6,7 +6,7 @@ try{(window.PSX||{}).bump&&PSX.bump('v125',203,'Install & update: version-aware 
   const all=((window.PSX||{}).changelog||[]).filter(r=>r&&+r[0]>0);
   const rows=since?all.filter(r=>+r[0]>since):all.slice(0,40);
   const head=since?'Changes since build '+since:'Latest changes (newest first)';
-  const html='<p><b>'+head+'</b> · you are on '+esc(window.PS_APP_VERSION||'2026.2.0')+'</p>'+(rows.length?'<ul style="margin:6px 0 0 18px;padding:0;line-height:1.45">'+rows.map(r=>'<li><b>step '+esc(r[0])+'</b> — '+esc(r[1])+'</li>').join('')+'</ul>':'<p>No change notes were recorded for those builds.</p>');
+  const html='<p><b>'+head+'</b> · you are on '+esc(window.PS_APP_VERSION||'2026.6.0')+'</p>'+(rows.length?'<ul style="margin:6px 0 0 18px;padding:0;line-height:1.45">'+rows.map(r=>'<li><b>step '+esc(r[0])+'</b> — '+esc(r[1])+'</li>').join('')+'</ul>':'<p>No change notes were recorded for those builds.</p>');
   if(typeof showStub==='function')showStub('What’s new in PlotStudio',html);
  };
  PSX.bump('v126',204,'What’s new: after an update, a toast opens the list of changes since your previous build; also under File → What’s new');
@@ -87,13 +87,15 @@ try{(window.PSX||{}).bump&&PSX.bump('v125',203,'Install & update: version-aware 
   const out=new Uint8Array(len);let o=0;parts.forEach(p=>{out.set(p,o);o+=p.length});
   return out;
  }
- function exportPdf(){
+ async function exportPdf(){
   try{
    const ti=$('chartTitle'),title=((ti&&ti.value)||'').trim();
    const name=((title||'graph').replace(/[\\/:*?"<>|]+/g,'_').trim()||'graph')+'.pdf';
    const d=new Date(),ds=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
    if(window.PSExport && typeof window.PSExport.hasGraph==='function'){
     if(!window.PSExport.hasGraph()){say('Plot a graph first, then export it as PDF.');return;}
+    const vec=window.psGraphPdf?await psGraphPdf({footer:'PlotStudio - exported '+ds}):null;
+    if(vec){ psSave(vec,name); say('Exported graph as a vector PDF ('+name+') — sharp at any zoom'); return; }
     const c2=window.PSExport.renderToCanvas({preset:'0',scale:'3',bg:'#ffffff',title:false},true);
     const b64=c2.toDataURL('image/jpeg',0.95).split(',')[1];
     const bin=atob(b64),jpeg=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)jpeg[i]=bin.charCodeAt(i);
@@ -313,7 +315,7 @@ async function make(fmt,o){
   const c=render(o,fmt==='jpeg'),b=await new Promise(r=>c.toBlob(r,'image/'+fmt,+o.q));
   if(!b||b.type!=='image/'+fmt)throw new Error(fmt.toUpperCase()+' is not supported in this browser — try PNG.');
   return[b,base+'.'+(fmt==='jpeg'?'jpg':fmt)];}
- if(fmt==='pdf'){const c=render(o,true),s=atob(c.toDataURL('image/jpeg',.95).split(',')[1]),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return[new Blob([pdf(u,c.width,c.height)],{type:'application/pdf'}),base+'.pdf']}
+ if(fmt==='pdf'){const v=window.psGraphPdf?await psGraphPdf(o):null;if(v)return[v,base+'.pdf'];const c=render(o,true),s=atob(c.toDataURL('image/jpeg',.95).split(',')[1]),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return[new Blob([pdf(u,c.width,c.height)],{type:'application/pdf'}),base+'.pdf']}
  if(fmt==='svg'){if(window.PSExport&&window.PSExport.hasGraph()){const b=window.PSExport.toSvgBlob(o);if(b)return[b,base+'.svg']}let b=await cap('mExportSvg');
   if(!b){const c=render(o,false);b=new Blob(['<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="'+c.width+'" height="'+c.height+'" viewBox="0 0 '+c.width+' '+c.height+'"><image width="'+c.width+'" height="'+c.height+'" xlink:href="'+c.toDataURL('image/png')+'"/></svg>'],{type:'image/svg+xml'})}
   return[b,base+'.svg']}
@@ -330,7 +332,7 @@ async function make(fmt,o){
 }
 
 /* ---------- Export Center UI ---------- */
-const TL=[['png','🖼','PNG','lossless'],['jpeg','📷','JPEG','small'],['webp','🌐','WebP','modern'],['svg','✒️','SVG','vector'],['pdf','📕','PDF','A4 page'],['csv','📊','CSV','data'],['tsv','📋','TSV','tab data'],['json','🧾','JSON','data'],['xlsx','📗','Spreadsheet','.xlsx'],['zip','🗜','ZIP bundle','everything']];
+const TL=[['png','🖼','PNG','lossless'],['jpeg','📷','JPEG','small'],['webp','🌐','WebP','modern'],['svg','✒️','SVG','vector'],['pdf','📕','PDF','vector, A4'],['csv','📊','CSV','data'],['tsv','📋','TSV','tab data'],['json','🧾','JSON','data'],['xlsx','📗','Spreadsheet','.xlsx'],['zip','🗜','ZIP bundle','everything']];
 const GR=['png','jpeg','webp','svg','pdf'];
 let S={fmt:'png',preset:'0',scale:'2',bg:'#ffffff',title:false,legend:'auto',q:'0.92'};
 try{Object.assign(S,JSON.parse(localStorage.getItem('ps-export')||'{}'))}catch(e){}

@@ -18,7 +18,7 @@
   K.lab = (id, def) => { const e = $(id); return (e && e.value && e.value.trim()) || def };
   /* frame: gridlines, ticks, axis titles. o:{xr,yr,xl,yl,title,mg,xcats:[labels],noGrid} -> {X,Y,mg,pw,ph} */
   K.frame = (g, o) => {
-    const ctx = g.ctx, mg = Object.assign({ left: 64, right: 22, top: o.title ? 34 : 18, bottom: 52 }, o.mg || {}), pw = g.W - mg.left - mg.right, ph = g.H - mg.top - mg.bottom; if (pw < 40 || ph < 40) return null;
+    const ctx = g.ctx, mg = Object.assign({ left: 64, right: 22, top: o.title ? (K.legendRow(g) ? 52 : 34) : 18, bottom: 52 }, o.mg || {}), pw = g.W - mg.left - mg.right, ph = g.H - mg.top - mg.bottom; if (pw < 40 || ph < 40) return null;
     const [x0, x1] = o.xr, [y0, y1] = o.yr, X = v => mg.left + (v - x0) / (x1 - x0 || 1) * pw, Y = v => mg.top + ph - (v - y0) / (y1 - y0 || 1) * ph, gv = ($('showGrid') || {}).value || 'none';
     ctx.font = '11px sans-serif'; ctx.lineWidth = 1; ctx.strokeStyle = (K.inkSet().grid || 'rgba(128,128,128,0.25)'); ctx.fillStyle = g.ink;
     const xt = o.xcats ? o.xcats.map((l, i) => i) : K.ticks(x0, x1, Math.floor(pw / 70)), yt = o.ycats ? o.ycats.map((l, i) => i) : K.ticks(y0, y1, Math.floor(ph / 40));
@@ -33,7 +33,14 @@
     if (o.title) { ctx.fillStyle = g.ink; ctx.font = 'bold 13px sans-serif'; ctx.fillText(o.title, mg.left + pw / 2, 20) }
     return { X, Y, mg, pw, ph }
   };
-  K.legend = (g, fr, items) => { const ctx = g.ctx; if (!($('showLegend') || { checked: true }).checked || !items.length) return; ctx.save(); ctx.font = '11px sans-serif'; const w = Math.min(g.W - 16, Math.max(...items.map(i => ctx.measureText(i.l).width)) + 36), h = items.length * 17 + 10, mgL = (fr && fr.mg && Number.isFinite(fr.mg.left)) ? fr.mg.left : 12, mgT = (fr && fr.mg && Number.isFinite(fr.mg.top)) ? fr.mg.top : 14, pw = (fr && Number.isFinite(fr.pw)) ? fr.pw : (g.W - 24), x = Math.max(6, Math.min(g.W - w - 6, mgL + pw - w - 8)), y = Math.max(6, mgT + 8), iset = K.inkSet(), dk = iset.dark; ctx.fillStyle = iset.cardBg; ctx.strokeStyle = dk ? 'rgba(148,163,184,.45)' : 'rgba(100,116,139,.4)'; ctx.lineWidth = 1; ctx.beginPath(); if (typeof ctx.roundRect === 'function') ctx.roundRect(x + .5, y + .5, w, h, 4); else ctx.rect(x + .5, y + .5, w, h); ctx.fill(); ctx.stroke(); items.forEach((it, i) => { const yy = y + 13 + i * 17; ctx.fillStyle = it.c; ctx.fillRect(x + 7, yy - 1.5, 16, 3); ctx.fillStyle = g.ink; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(it.l, x + 29, yy) }); ctx.restore() };
+  /* these charts fill the whole frame, so their legend sits in a row between title and plot instead of over the data */
+  K.legendRow = g => ['ecdf', 'kde', 'lollipop', 'dumbbell'].includes(g.c && g.c._psk) && ($('showLegend') || { checked: true }).checked;
+  K.legend = (g, fr, items) => { const ctx = g.ctx; if (!($('showLegend') || { checked: true }).checked || !items.length) return; ctx.save(); ctx.font = '11px sans-serif';
+    if (K.legendRow(g) && fr && fr.X) {
+      const ws = items.map(i => ctx.measureText(i.l).width + 36), tot = ws.reduce((a, b) => a + b, 0);
+      if (tot <= fr.pw + 20) { let x = fr.mg.left + (fr.pw - tot) / 2 + 6; const y = fr.mg.top - 13; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; items.forEach((it, i) => { ctx.fillStyle = it.c; ctx.fillRect(x, y - 1.5, 16, 3); ctx.fillStyle = g.ink; ctx.fillText(it.l, x + 21, y); x += ws[i]; }); ctx.restore(); return; }
+    }
+    const w = Math.min(g.W - 16, Math.max(...items.map(i => ctx.measureText(i.l).width)) + 36), h = items.length * 17 + 10, mgL = (fr && fr.mg && Number.isFinite(fr.mg.left)) ? fr.mg.left : 12, mgT = (fr && fr.mg && Number.isFinite(fr.mg.top)) ? fr.mg.top : 14, pw = (fr && Number.isFinite(fr.pw)) ? fr.pw : (g.W - 24), x = Math.max(6, Math.min(g.W - w - 6, mgL + pw - w - 8)), y = Math.max(6, mgT + 8), iset = K.inkSet(), dk = iset.dark; ctx.fillStyle = iset.cardBg; ctx.strokeStyle = dk ? 'rgba(148,163,184,.45)' : 'rgba(100,116,139,.4)'; ctx.lineWidth = 1; ctx.beginPath(); if (typeof ctx.roundRect === 'function') ctx.roundRect(x + .5, y + .5, w, h, 4); else ctx.rect(x + .5, y + .5, w, h); ctx.fill(); ctx.stroke(); items.forEach((it, i) => { const yy = y + 13 + i * 17; ctx.fillStyle = it.c; ctx.fillRect(x + 7, yy - 1.5, 16, 3); ctx.fillStyle = g.ink; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(it.l, x + 29, yy) }); ctx.restore() };
   K.redrawDock = mc => {
     if (!mc || !mc._isSvgDock || !mc._psSvgDock) return;
     const dk = K.inkSet().dark, key = dk ? 'dark' : 'light', dock = mc._psSvgDock;
@@ -258,7 +265,7 @@
         const am = (b * w) * Math.PI / 180; g.c._hits.push({ x: pf.cx + r * .8 * Math.sin(am), y: pf.cy - r * .8 * Math.cos(am), r: 12, html: '<b>Direction ' + (b * w).toFixed(0) + '°</b><br>class ' + K.fmt(smin + c * step) + '–' + K.fmt(smin + (c + 1) * step) + ': ' + cnt[b][c] + ' obs<br>sector total ' + tot[b] + ' (' + K.fmt(tot[b] / vals.length * 100) + '%)' })
       }
     }
-    K.legend(g, { mg: { left: 10 }, pw: g.W - 20 }, Array.from({ length: cl }, (_, c) => ({ l: K.fmt(smin + c * step) + '–' + K.fmt(smin + (c + 1) * step), c: K.pal(c) }))); setStatus('Wind rose: ' + vals.length + ' obs, ' + nb + ' sectors, ' + cl + ' magnitude classes; dominant sector ' + (tot.indexOf(_tmx) * w).toFixed(0) + '°');
+    K.legend(g, { mg: { left: 10 }, pw: g.W - 20 }, Array.from({ length: cl }, (_, c) => ({ l: K.fmt(+(smin + c * step).toPrecision(4)) + '–' + K.fmt(+(smin + (c + 1) * step).toPrecision(4)), c: K.pal(c) }))); setStatus('Wind rose: ' + vals.length + ' obs, ' + nb + ' sectors, ' + cl + ' magnitude classes; dominant sector ' + (tot.indexOf(_tmx) * w).toFixed(0) + '°');
   }, { sect: 16, cls: 4, gap: 2 }, [{ k: 'sect', l: 'Direction sectors (4–36)', t: 'num' }, { k: 'cls', l: 'Magnitude classes (2–8)', t: 'num' }, { k: 'gap', l: 'Gap between sectors (degrees)', t: 'num' }]);
 })();
 ;

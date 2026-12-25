@@ -1565,7 +1565,7 @@
           ['LDA_LD1', lastLda.ldScores.map(s => s[0]), 'X'],
           ['LDA_Pred', lastLda.predTrain.map(g => lastLda.groupNames[g]), 'none']
         ], 'LDA canonical scores written to worksheet.');
-      }
+      } else window.setStatus && setStatus('Press the calculate button on this tab first; then its columns can be written.');
     };
 
     $('psMvReportBtn').onclick = () => {

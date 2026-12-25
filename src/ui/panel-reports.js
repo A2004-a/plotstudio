@@ -161,7 +161,7 @@
   const back=document.createElement('div');back.id='ps72Back';
   back.innerHTML='<div id="ps72Box" role="dialog" aria-modal="true" aria-label="About PlotStudio"><h3><span>About PlotStudio</span><button type="button" aria-label="Close">✕</button></h3><div id="ps72Body">'+
    '<p><b>PlotStudio — Scientific Graphing Workbench</b><br>Publication graphing and data analysis in one HTML file, works offline.</p>'+
-   '<p>Version <span class="ver">'+esc(window.PS_APP_VERSION||'2026.2.0')+'</span></p>'+
+   '<p>Version <span class="ver">'+esc(window.PS_APP_VERSION||'2026.6.0')+'</span></p>'+
    '<p class="small">Now: '+c.chartTypes+' graph types · '+c.fits+' fit models · '+c.sheets+' worksheet(s) · '+c.cols+' columns × '+c.rows+' rows loaded.</p>'+
    
    '<h4>Tips</h4><ul><li>Use the menus or the Search box to reach any command.</li><li>The <b>⌘ Commands</b> button searches every command; <b>Shortcuts &amp; Help</b> lists all keys.</li></ul></div></div>';

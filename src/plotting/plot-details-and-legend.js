@@ -426,7 +426,7 @@
           if(o.barPct !== undefined && o.barPct >= 0.1 && o.barPct <= 1) d.barPercentage = o.barPct;
           if(o.barBorderW !== undefined) d.borderWidth = o.barBorderW;
           if(o.barPattern && o.barPattern !== 'solid'){
-            const pat = makeHatchPattern(c.ctx, baseCol, o.barPattern, o.fillAlpha !== undefined ? o.fillAlpha : 0.9);
+            const pat = makeHatchPattern(c.ctx, toHex(o.color || (typeof d.borderColor === 'string' && d.borderColor) || (typeof d.backgroundColor === 'string' && d.backgroundColor) || '#2c6e9e'), o.barPattern, o.fillAlpha !== undefined ? o.fillAlpha : 0.9);
             if(pat) d.backgroundColor = pat;
           }
         }
@@ -573,9 +573,10 @@
       const g = (window.graphs && window.activeGraphIdx !== undefined) ? graphs[activeGraphIdx] : null;
       const dss = (c.data && c.data.datasets) || [];
       let rawItems = [];
-      try{ rawItems = gen(c) || []; }catch(_){ return null; }
-
       const isPieLike = ['pie','doughnut','polarArea'].includes(c.config && c.config.type);
+      /* pies list their slices, not the column name */
+      const pieGen = isPieLike && (((((Chart.overrides || {})[c.config.type] || {}).plugins || {}).legend || {}).labels || {}).generateLabels;
+      try{ rawItems = (pieGen || gen)(c) || []; }catch(_){ return null; }
       const resolved = [];
       rawItems.forEach(it=>{
         const ds = dss[it.datasetIndex] || {};
@@ -606,7 +607,7 @@
           boxH: Number(S.boxH) || 0,
           isOpen: det.symbolFill === 'open',
           hasLine: (det.dash !== 'none' && ds.showLine !== false && !isPieLike && ds.type!=='bar' && c.config.type!=='bar') || isLineDash,
-          hasPoint: (det.marker !== 'none' && ds.pointRadius !== 0) || c.config.type==='scatter',
+          hasPoint: (det.marker !== 'none' && ds.pointRadius !== 0) || (c.config.type==='scatter' && ds.pointRadius === undefined),
           pointStyle: (typeof ds.pointStyle==='string' ? ds.pointStyle : '') || 'circle',
           rot: det.marker === 'triangleDown' ? 180 : 0,
           lineDash: Array.isArray(ds.borderDash) ? ds.borderDash : [],
@@ -626,7 +627,7 @@
       const hasAnyItemBox = !!S.itemBox || resolved.some(r => r.shape === 'pill');
       const rowH = Math.max(fs + 6, (S.boxH || 10) + 6) + (hasAnyItemBox ? 4 : 0);
 
-      const pos = S.position || (window.PSX && PSX.legendPos && PSX.legendPos !== 'auto' && PSX.legendPos !== 'none' ? PSX.legendPos : 'top');
+      const pos = S.position || (window.PSX && PSX.legendPos && PSX.legendPos !== 'auto' && PSX.legendPos !== 'none' ? PSX.legendPos : (isPieLike && rawItems.length > 6 ? 'right' : 'top'));
       if(!S.position && window.PSX && PSX.legendPos === 'none') return null;
       const isDragged = !!(g && g.legendXY);
       const isInside = pos.indexOf('in-') === 0;

@@ -227,6 +227,11 @@
     });
   }
 
+  /* called after a scroll swaps the visible rows */
+  window.psPaintCellFormats = ()=>{
+    if(cellRules.size > 0) applySheetFormatting();
+    if(window.PS80 && PS80.repaint && (window.columns||[]).some(c=>c && ((c.cf && c.cf.length) || c.dv))) PS80.repaint();
+  };
   function wrapRenderSheetOnce(){
     if(typeof window.renderSheet === 'function' && !window.renderSheet.__psFmtWrapped){
       const orig = window.renderSheet;

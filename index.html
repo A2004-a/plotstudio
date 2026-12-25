@@ -8,7 +8,7 @@
 <meta name="google-site-verification" content="8aU_rh0HIQoz-2gogfrvfhEWLj5wh_clzTCpCUlMk-0" />
 <meta name="google-site-verification" content="-L_FM7-7PpeRdK8YoUKQQSmsGjJnPjtSF41jMHYMpL4" />
 <title>PlotStudio — Scientific Graphing Workbench</title>
-<meta name="ps-build" content="178;288;2026-12-16">
+<meta name="ps-build" content="180;292;2026-12-26">
 
 <!-- Early Boot Shims & Bundled Libraries -->
 <script src="src/core/boot-shims.js"></script>
@@ -29,6 +29,7 @@
 <link rel="stylesheet" href="styles/scientific-suites.css">
 <link rel="stylesheet" href="styles/domain-suites.css">
 <link rel="stylesheet" href="styles/ui-polish.css">
+<link rel="stylesheet" href="styles/modern.css">
 </head>
 <body data-theme="light">
 
@@ -845,7 +846,10 @@
 <!-- Application Modules (strict execution order) -->
 <!-- Core Workbench Runtime -->
 <script id="ps-step184-core" src="src/core/math-helpers.js"></script>
+<script src="src/core/hidpi-canvas.js"></script>
 <script src="src/core/app-core.js"></script>
+<script src="src/plotting/graph-quality.js"></script>
+<script src="src/plotting/vector-pdf.js"></script>
 
 <!-- MDI Windows, Menus & Palette -->
 <script src="src/ui/mdi-windows.js"></script>
@@ -904,6 +908,7 @@
 <script src="src/data/format-importers.js"></script>
 <script src="src/plotting/plotkit-distributions.js"></script>
 <script src="src/plotting/plotkit-specialty-charts.js"></script>
+<script src="src/plotting/omics-charts.js"></script>
 <script src="src/ui/chrome-views-and-search.js"></script>
 <script src="src/workbench/auto-nl-bar.js"></script>
 
@@ -923,6 +928,7 @@
 <script src="src/stats/statistics-pro.js"></script>
 <script src="src/stats/multivariate-pro.js"></script>
 <script src="src/stats/biostat-pro.js"></script>
+<script src="src/stats/advanced-models.js"></script>
 <script src="src/plotting/surface-kriging-pro.js"></script>
 <script src="src/workbench/batch-workflow-pro.js"></script>
 <script src="src/plotting/canvas-gadgets-pro.js"></script>
@@ -947,5 +953,9 @@
 <script src="src/signal/spectroscopy-2dcos.js"></script>
 <script src="src/ui/ui-polish-sync.js"></script>
 <script src="src/ui/pro-suites-dock.js"></script>
+<script src="src/ui/search-hub.js"></script>
+<script src="src/ui/modern-shell.js"></script>
+<script src="src/ui/smart-tools.js"></script>
+<script src="src/ui/advanced-tools.js"></script>
 </body>
 </html>

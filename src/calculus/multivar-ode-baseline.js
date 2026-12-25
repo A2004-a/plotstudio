@@ -357,6 +357,7 @@
     var n=x.length,i,j,base={method:o.baseline==='local'?'arpls':o.baseline,lam:Math.pow(10,o.logLam),p:.01,iter:50,deg:3,win:40,anchors:8,anchorText:'',interp:'pchip',clip:false}, res,z;
     if(o.baseline==='none'){ z=new Array(n).fill(0); res={z:z,c:y.slice(),sigma:0}; } else { res=B.compute(x,y,base); z=res.z; }
     var c=y.map(function(v,k){return v-z[k];}), sig=res.sigma; if(o.baseline==='none'){ var m0=median(c); sig=1.4826*median(c.map(function(v){return Math.abs(v-m0);}))||1e-300; }
+    if(o.diffNoise){ /* noise from neighbouring points: broad peaks sampled by few points do not count as noise */ var d2=[]; for(i=1;i<n-1;i++) d2.push(Math.abs(y[i-1]-2*y[i]+y[i+1])); sig=1.4826*median(d2)/Math.sqrt(6)||1e-300; }
     var s=o.smooth>0?B.whit(c,new Array(n).fill(1),o.smooth):c.slice(), peaks=[], cand=[];
     var smax=-Infinity; for(i=0;i<n;i++) smax=Math.max(smax,s[i]);
     var thrH=Math.max(o.snr*sig,0), thrP=Math.max(o.snr*sig,o.promPct/100*smax);
@@ -407,12 +408,12 @@
       '<label>Manual X ranges instead of auto-detect (e.g. 10-14; 22.5-27) '+inp('piR',g('ranges'),230)+'</label>'+
       '<div style="'+row+'"><label><input type="checkbox" id="piW"'+(g('w')?' checked':'')+'> write peak table to worksheet</label><label><input type="checkbox" id="piWB"'+(g('wb')?' checked':'')+'> write baseline-corrected column</label></div>',
       function(){ try{ var o=readOpts(),xi=+$('piX').value,yi=+$('piY0').value; last={baseline:o.baseline,logLam:$('piL').value,snr:$('piS').value,promPct:$('piP').value,levelPct:$('piV').value,smooth:$('piM').value,valley:o.valley,area:o.areaMethod,ranges:$('piR').value,w:$('piW').checked,wb:$('piWB').checked};
-          var d=data(xi,yi),r=analyze(d.x,d.y,o); if(!r.peaks.length) throw new Error('No peaks found — lower "min height" or "min prominence", or check the baseline.');
+          var d=data(xi,yi),r=analyze(d.x,d.y,o),eased=false; if(!r.peaks.length&&!o.ranges.length){ [{diffNoise:true},{diffNoise:true,snr:Math.min(3,o.snr)},{diffNoise:true,snr:Math.min(3,o.snr),smooth:0,baseline:'none'}].some(function(q){ var t=analyze(d.x,d.y,Object.assign({},o,q)); if(t.peaks.length){ r=t; eased=true; } return eased; }); } if(!r.peaks.length) throw new Error('No peaks found — lower "min height" or "min prominence", or check the baseline.');
           if($('piW').checked){ var pk=r.peaks,col=function(f){return pk.map(f);}; H2.addCols([['Peak #',col(function(p){return p.n;})],['Peak centre',col(function(p){return p.x;})],['Peak height',col(function(p){return p.h;})],['FWHM',col(function(p){return p.fwhm;})],['Peak area',col(function(p){return p.area;})],['Area ± uncertainty',col(function(p){return p.unc;})],['Area %',col(function(p){return p.pct;})],['Left limit',col(function(p){return p.a;})],['Right limit',col(function(p){return p.b;})],['Centroid',col(function(p){return p.cen;})],['Asymmetry (10%)',col(function(p){return p.as10;})],['S/N',col(function(p){return p.sn;})]]); }
           if($('piWB').checked){ var oc=new Array(numRows).fill(''); d.rows.forEach(function(rw,k){ oc[rw]=r.c[k]; }); H2.addCols([['PeakCorr('+columns[yi].name+')',oc]]); }
           setTimeout(function(){ showPrompt('Peak integration results — '+r.peaks.length+' peak(s)','<canvas id="piCv" width="340" height="210" style="width:100%;max-width:340px;border:1px solid #bbb"></canvas><div style="font-size:11px;color:#555;margin:3px 0">Orange = integrated area; red = baseline. Noise σ ≈ '+fm(r.sigma)+'. Total area '+fm(r.total)+'.</div>'+table(r)+'<div style="font-size:11px;color:#555;margin-top:4px">Uncertainty = √(method spread² + noise²). Asymmetry = right/left distance at 10 % height. For overlapped peaks FWHM uses the free side only.</div>',function(){});
             setTimeout(function(){ var cv=$('piCv'); if(cv&&cv.getContext) plot(cv,d.x,d.y,r.z,r.peaks); },20); },0);
-          setStatus(r.peaks.length+' peak(s); total area '+fm(r.total)); }
+          setStatus(r.peaks.length+' peak(s); total area '+fm(r.total)+(eased?'. Your settings found none, so the noise limit or baseline was relaxed; check the plot.':'')); }
         catch(e){ setStatus('Peak integration: '+e.message); } });
     setTimeout(function(){ if(!$('piB')) return; $('piB').value=last.baseline; $('piA').value=last.area; },0);
   }

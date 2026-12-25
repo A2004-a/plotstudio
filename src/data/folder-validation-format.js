@@ -414,7 +414,8 @@
     const th=e.target&&e.target.closest&&e.target.closest('#sheet th.colhead'); if(!th) return;
     e.preventDefault(); PS.curCol=+th.dataset.ci; closeMenu();
     const m=document.createElement('div'); m.id='ps80Menu'; m.setAttribute('role','menu');
-    PS.headerItems.forEach(([l,fn])=>{ const d=document.createElement('div'); d.textContent=l; d.tabIndex=0; d.setAttribute('role','menuitem'); const go=()=>{ closeMenu(); try{ fn(); }catch(err){ setStatus('Error: '+err.message); } }; d.onclick=go; d.onkeydown=ev=>{ if(ev.key==='Enter') go(); }; m.appendChild(d); });
+    const one=!PS.targetCols||PS.targetCols().length<2, twice=/^(Set as (X \(independent\)|Y \(dependent\)|Label \/ text)|Sort worksheet [↑↓] by this column)$/; /* the menu above already offers these for a single column */
+    PS.headerItems.filter(q=>!(one&&twice.test(q[0]))).forEach(([l,fn])=>{ const d=document.createElement('div'); d.textContent=l; d.tabIndex=0; d.setAttribute('role','menuitem'); const go=()=>{ closeMenu(); try{ fn(); }catch(err){ setStatus('Error: '+err.message); } }; d.onclick=go; d.onkeydown=ev=>{ if(ev.key==='Enter') go(); }; m.appendChild(d); });
     document.body.appendChild(m);
     m.style.left=Math.min(e.clientX,innerWidth-m.offsetWidth-4)+'px'; m.style.top=Math.min(e.clientY,innerHeight-m.offsetHeight-4)+'px';
   });

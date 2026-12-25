@@ -5,7 +5,7 @@
     const $ = id => document.getElementById(id);
     const activeCol = () => {
       const f = (typeof selFocus !== 'undefined' && selFocus) || (typeof selAnchor !== 'undefined' && selAnchor);
-      const ci = f ? f.ci : 0;
+      const ci = f ? f.ci : (window.psDefaultCol ? psDefaultCol() : 0);
       return (typeof columns !== 'undefined' && columns[ci]) ? ci : -1;
     };
     const isLocked = () => {
@@ -198,6 +198,9 @@
   const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const PRE = [['0', 'Native', 0, 0], ['sq', 'Square 1080', 1080, 1080], ['sl', 'Slide 16:9', 1920, 1080], ['soc', 'Social 1200x675', 1200, 675], ['a4l', 'A4L', 3508, 2480], ['a4p', 'A4P', 2480, 3508], ['jr', 'Journal', 2100, 1575]];
 
+  /* preset -> layout width in CSS px: text keeps a readable size relative to the figure, resolution comes from scaling */
+  const LAYOUT_W = { sq: 640, sl: 960, soc: 760, a4l: 1000, a4p: 760, jr: 640 };
+
   const CUSTOM_FLAGS = ['_isContour', '_isHeat', '_isViolin', '_isWater', '_isPanels', '_isPareto', '_psk', '_isSvgDock'];
   function graphKind() {
     const w3 = $('canvas3dWrap');
@@ -262,6 +265,8 @@
           sc.options.ticks.color = '#334155';
         }
       }
+      const pl = sc.options.pointLabels;
+      if (pl && typeof pl.color === 'string' && !isDarkColor(pl.color)) { const p0 = pl.color; restore.push(() => { pl.color = p0; }); pl.color = '#334155'; }
       if (sc.options.title) {
         const tc0 = sc.options.title.color;
         if (typeof tc0 === 'string' && !isDarkColor(tc0)) {
@@ -277,6 +282,8 @@
         }
       }
     });
+    /* slice borders take the page colour */
+    ch.data.datasets.forEach(d => { if (d._psPct !== undefined && typeof d.borderColor === 'string') { const b0 = d.borderColor; restore.push(() => { d.borderColor = b0; }); d.borderColor = '#ffffff'; } });
     return () => { restore.forEach(fn => fn()); };
   }
 
@@ -346,10 +353,10 @@
             ch.stop();
             ch.update('none');
             if (p[2] && card && wrap) {
-              const rw = Math.min(1600, W), rh = Math.max(160, Math.round((H - top) * rw / W));
+              const rw = Math.min(LAYOUT_W[p[0]] || 900, W), rh = Math.max(160, Math.round((H - top) * rw / W));
               card.style.cssText = (keepCard || '') + ';max-width:none!important;width:' + rw + 'px!important;height:' + (rh + 40) + 'px!important';
               wrap.style.cssText = (keepWrap || '') + ';width:' + rw + 'px!important;height:' + rh + 'px!important;flex:none!important';
-              ch.options.devicePixelRatio = Math.max(1, Math.min(4, W / rw));
+              ch.options.devicePixelRatio = Math.max(1, Math.min(8, W / rw));
               ch.resize(rw, rh);
               ch.update('none');
             } else {
@@ -372,23 +379,25 @@
           }
         } else if (kind === '3d') {
           const m3 = window.mini3d, c3 = m3.canvas, ow = c3.width, oh = c3.height;
-          const rw = Math.min(1600, W), rh = Math.max(160, Math.round((H - top) * rw / W));
+          const rw = p[2] ? Math.min(LAYOUT_W[p[0]] || 900, W) : cw, rh = Math.max(160, Math.round((H - top) * rw / W));
           try {
+            window._psRenderScale = Math.max(1, Math.min(8, W / rw));
             c3.width = rw; c3.height = rh; m3.render();
             const k = Math.min(W / c3.width, (H - top) / c3.height), dw = c3.width * k, dh = c3.height * k;
             x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high';
             x.drawImage(c3, (W - dw) / 2, top + (H - top - dh) / 2, dw, dh);
           } finally {
             window._psExportBgOverride = prevExpBg;
-            c3.width = ow; c3.height = oh; try { m3.resize(); m3.render(); } catch (_) { }
+            window._psRenderScale = 0; c3.width = ow; c3.height = oh; try { m3.resize(); m3.render(); } catch (_) { }
           }
         } else {
           const mc = $('mainChart'), wrap = mc.parentElement, card = $('chartCard');
           const keepCard = card ? card.getAttribute('style') : null, keepWrap = wrap ? wrap.getAttribute('style') : null;
           const asp = H / W;
-          const rw = p[2] ? Math.min(1400, W) : Math.min(1400, Math.max(cw, Math.round(cw * Math.min(2, +o.scale || 1))));
+          const rw = p[2] ? Math.min(LAYOUT_W[p[0]] || 900, W) : cw;
           const rh = Math.max(200, Math.round(rw * asp * (top ? (H - top) / H : 1)));
           try {
+            window._psRenderScale = Math.max(1, Math.min(8, W / rw));
             if (card) card.style.cssText = (keepCard || '') + ';max-width:none!important;width:' + rw + 'px!important;height:' + (rh + 40) + 'px!important';
             wrap.style.cssText = (keepWrap || '') + ';position:relative;width:' + rw + 'px!important;height:' + rh + 'px!important;flex:none!important';
             redrawActiveCustom(mc);
@@ -399,6 +408,7 @@
             window._psExportBgOverride = prevExpBg;
             if (card) { if (keepCard === null) card.removeAttribute('style'); else card.setAttribute('style', keepCard); }
             if (wrap) { if (keepWrap === null) wrap.removeAttribute('style'); else wrap.setAttribute('style', keepWrap); }
+            window._psRenderScale = 0;
             try { redrawActiveCustom(mc); } catch (_) { }
           }
         }
@@ -452,7 +462,7 @@
     const s = String(f || '12px sans-serif');
     const italic = /\bitalic\b|\boblique\b/i.test(s);
     const bold = /\bbold\b|\b[6-9]00\b/i.test(s);
-    const m = /(\d+(?:\.\d+)?)\s*(px|pt|em|rem)?\s+(.+)$/i.exec(s);
+    const m = /(\d+(?:\.\d+)?)\s*(px|pt|em|rem)(?:\/\S+)?\s+(.+)$/i.exec(s); /* unit required: "600 11px" is weight then size */
     const size = m ? (m[2] === 'pt' ? +m[1] * 1.3333 : +m[1]) : 12;
     const fam = (m ? m[3] : 'sans-serif').replace(/"/g, "'");
     return { size, weight: bold ? '700' : '400', style: italic ? 'italic' : 'normal', family: fam };
@@ -732,12 +742,13 @@
     }
     clip() {
       if (!this._path.length) return;
-      const id = 'psclip_' + (++this._id), d = this._path.join(' ');
-      this.defs.push({ _toSvg: () => `<clipPath id="${id}"><path d="${d}"${matAttr(this.state.mat)}/></clipPath>` });
+      const id = 'psclip_' + (++this._id), d = this._path.join(' '), ma = matAttr(this.state.mat);
+      this.defs.push({ _toSvg: () => `<clipPath id="${id}"><path d="${d}"${ma}/></clipPath>` });
       this._emit(`<g clip-path="url(#${id})">`);
       this.state.clipDepth++;
     }
     fill(rule) {
+      if (rule && rule._path) { const keep = this._path; this._path = rule._path; try { this.fill(arguments[1]); } finally { this._path = keep; } return; }
       if (!this._path.length) return;
       const cp = parseColorOpacity(this.state.fillStyle, this.state.globalAlpha);
       if (cp.op <= 0) return;
@@ -745,7 +756,8 @@
       const fr = (rule === 'evenodd') ? ' fill-rule="evenodd"' : '';
       this._emit(`<path d="${d}" fill="${esc(cp.color)}"${cp.op < 1 ? ' fill-opacity="' + cp.op.toFixed(3) + '"' : ''}${fr}${matAttr(this.state.mat)}/>`);
     }
-    stroke() {
+    stroke(p) {
+      if (p && p._path) { const keep = this._path; this._path = p._path; try { this.stroke(); } finally { this._path = keep; } return; }
       if (!this._path.length) return;
       const cp = parseColorOpacity(this.state.strokeStyle, this.state.globalAlpha);
       if (cp.op <= 0) return;
@@ -833,7 +845,7 @@
     .forEach(prop => {
       Object.defineProperty(SvgCtx2D.prototype, prop, {
         get() { return this.state[prop]; },
-        set(v) { this.state[prop] = v; },
+        set(v) { this.state[prop] = prop === 'font' && window.psFont ? psFont(v) : v; },
         enumerable: true, configurable: true
       });
     });
@@ -865,7 +877,8 @@
           try { if (ttCfg) ttCfg.enabled = false; if (ch.setActiveElements) ch.setActiveElements([]); if (ch.tooltip) { if (ch.tooltip.setActiveElements) ch.tooltip.setActiveElements([], { x: 0, y: 0 }); ch.tooltip.opacity = 0; } } catch (_) { }
           ch.stop();
           ch.update('none');
-          const sctx = new SvgCtx2D(cv, cv.width, cv.height, cv.clientWidth || ch.width || cv.width, cv.clientHeight || ch.height || cv.height);
+          const sctx = new SvgCtx2D(cv, ch.width, ch.height, ch.width, ch.height) /* the chart draws in CSS px, not device px */;
+          const origCtl = [], lines = [], NativePath2D = window.Path2D, SvgPath = function () { const p = new SvgCtx2D(cv, 1, 1, 1, 1); p._path = []; return p; };
           const origCtx = ch.ctx, origScaleCtxs = new Map(), origBoxCtxs = new Map();
           const prevSkip = window._psSkipBg, prevSel = window._psSkipSelectionHandles;
           try {
@@ -873,8 +886,14 @@
             ch.ctx = sctx;
             Object.keys(ch.scales || {}).forEach(k => { const sc = ch.scales[k]; if (sc) { origScaleCtxs.set(sc, sc.ctx); sc.ctx = sctx; } });
             (ch.boxes || []).forEach(b => { if (b && !origScaleCtxs.has(b) && b.ctx !== sctx) { origBoxCtxs.set(b, b.ctx); b.ctx = sctx; } });
+            /* Dataset controllers hold their own context and lines are cached as Path2D: point both at the recorder */
+            ch.data.datasets.forEach((_, i) => { const m = ch.getDatasetMeta(i); if (m.controller) { origCtl.push([m.controller, m.controller._ctx]); m.controller._ctx = sctx; } if (m.dataset) { delete m.dataset._path; lines.push(m.dataset); } });
+            window.Path2D = SvgPath;
             ch.draw();
           } finally {
+            window.Path2D = NativePath2D;
+            lines.forEach(l => { delete l._path; });
+            origCtl.forEach(([c, x]) => { c._ctx = x; });
             restoreChartInk();
             try { if (ttCfg) { if (prevTtEn === undefined) delete ttCfg.enabled; else ttCfg.enabled = prevTtEn; } if (ch.tooltip && prevTtOp !== undefined) ch.tooltip.opacity = prevTtOp; if (ch.setActiveElements) ch.setActiveElements(prevAct); if (ch.tooltip && ch.tooltip.setActiveElements) ch.tooltip.setActiveElements(prevTtAct, { x: 0, y: 0 }); } catch (_) { }
             window._psExportLegendOverride = prevLegOv;
@@ -992,9 +1011,10 @@
 
   function capturePanelCanvas(w, h, o) {
     if (!hasGraph()) return null;
-    const tmp = document.createElement('canvas'); tmp.width = w; tmp.height = h;
+    const sc = Math.max(1, Math.min(6, +(o && o.scale) || 3)); /* 3x: panels stay sharp in print */
+    const tmp = document.createElement('canvas'); tmp.width = w * sc; tmp.height = h * sc;
     const kind = graphKind(), bg = resolveBg((o && o.bg) || '#ffffff', true);
-    const ctx = tmp.getContext('2d'); ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
+    const ctx = tmp.getContext('2d'); ctx.scale(sc, sc); window._psRenderScale = sc; ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
     const prevSel = window._psSkipSelectionHandles, prevExpBg = window._psExportBgOverride;
     window._psSkipSelectionHandles = true;
     window._psExportBgOverride = bg;
@@ -1007,7 +1027,7 @@
           try {
             if (card) card.style.cssText = (kc || '') + ';max-width:none!important;width:' + w + 'px!important;height:' + (h + 40) + 'px!important';
             wrap.style.cssText = (kw || '') + ';position:relative;width:' + w + 'px!important;height:' + h + 'px!important;max-width:none!important;max-height:none!important;flex:none!important';
-            ch.options.devicePixelRatio = 1;
+            ch.options.devicePixelRatio = sc;
             ch.resize(w, h); ch.update('none');
             ctx.drawImage(ch.canvas, 0, 0, w, h);
           } finally {
@@ -1019,7 +1039,7 @@
         } else if (kind === '3d') {
           const m3 = window.mini3d, c3 = m3.canvas, ow = c3.width, oh = c3.height;
           try { c3.width = w; c3.height = h; m3.render(); ctx.drawImage(c3, 0, 0, w, h); }
-          finally { c3.width = ow; c3.height = oh; try { m3.resize(); m3.render(); } catch (_) { } }
+          finally { window._psRenderScale = 0; c3.width = ow; c3.height = oh; try { m3.resize(); m3.render(); } catch (_) { } }
         } else {
           const mc = $('mainChart'), wrap = mc.parentElement, card = $('chartCard');
           const kw = wrap ? wrap.getAttribute('style') : null, kc = card ? card.getAttribute('style') : null;
@@ -1029,6 +1049,7 @@
             redrawActiveCustom(mc);
             ctx.drawImage(mc, 0, 0, w, h);
           } finally {
+            window._psRenderScale = 0;
             if (card) { if (kc === null) card.removeAttribute('style'); else card.setAttribute('style', kc); }
             if (wrap) { if (kw === null) wrap.removeAttribute('style'); else wrap.setAttribute('style', kw); }
             try { redrawActiveCustom(mc); } catch (_) { }
@@ -1036,7 +1057,7 @@
         }
       });
       return tmp;
-    } finally { window._psSkipSelectionHandles = prevSel; window._psExportBgOverride = prevExpBg; }
+    } finally { window._psRenderScale = 0; window._psSkipSelectionHandles = prevSel; window._psExportBgOverride = prevExpBg; }
   }
 
   function capturePanelDataUrl(w, h, o) {

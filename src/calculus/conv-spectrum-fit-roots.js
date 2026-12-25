@@ -223,7 +223,7 @@
     for(i=0;i<n;i++) A.push(new Array(n).fill(0));
     for(k=0;k<m;k++){ var J=M.jac(x[k],p); for(i=0;i<n;i++) for(j=0;j<n;j++) A[i][j]+=w[k]*J[i]*J[j]; sw+=w[k]; swy+=w[k]*y[k]; res.push(y[k]-M.val(x[k],p)); }
     yb=swy/sw; for(k=0;k<m;k++){ sst+=w[k]*Math.pow(y[k]-yb,2); sse+=w[k]*res[k]*res[k]; }
-    var chi2=sse,s2=o.absSigma?1:chi2/dof,Ai=inv(A),cov=Ai?Ai.map(function(r){return r.map(function(v){return v*s2;});}):null,se=cov?cov.map(function(r,i){return Math.sqrt(Math.max(0,r[i]));}):p.map(function(){return NaN;});
+    var chi2=sse,s2=o.absSigma?1:chi2/dof,Ai=inv(A),cov=Ai?Ai.map(function(r){return r.map(function(v){return v*s2;});}):null,se=cov?cov.map(function(r,i){return r[i]>0?Math.sqrt(r[i]):NaN;}):p.map(function(){return NaN;});
     var tq=tinv(1-(1-(o.level||0.95))/2,Math.max(1,dof)),rows=p.map(function(v,i){ var t=v/se[i]; return {name:M.names[i],v:v,se:se[i],lo:v-tq*se[i],hi:v+tq*se[i],t:t,p:isFinite(t)?2*(1-tcdf(Math.abs(t),Math.max(1,dof))):NaN}; });
     var corr=cov?cov.map(function(r,i){return r.map(function(v,j){return v/(se[i]*se[j]);});}):null,dw=0,ss=0; for(k=0;k<m;k++){ ss+=res[k]*res[k]; if(k) dw+=Math.pow(res[k]-res[k-1],2); }
     var fitv=x.map(function(xx){return M.val(xx,p);}),band=null;
@@ -252,7 +252,7 @@
           if($('fpWr').checked){ var cols=[['Fit',F.fit],['Residual',F.res]],mk=function(v){ var o=new Array(numRows).fill(''); rows.forEach(function(r,k){ o[r]=v[k]; }); return o; };
             cols=[['Fit('+columns[yi].name+')',mk(F.fit)],['Residual',mk(F.res)]]; if(F.band){ cols.push(['Conf lo',mk(F.fit.map(function(v,k){return v-F.tq*F.band[k];}))],['Conf hi',mk(F.fit.map(function(v,k){return v+F.tq*F.band[k];}))]); } H2.addCols(cols); }
           var tr=F.rows.map(function(r){ return '<tr><td>'+esc(r.name)+'</td><td>'+fm(r.v)+'</td><td>'+fm(r.se)+'</td><td>'+fm(r.lo)+'</td><td>'+fm(r.hi)+'</td><td>'+fm(r.p)+'</td></tr>'; }).join('');
-          var ct=F.corr&&F.rows.length<=5?'<div style="margin-top:6px">correlation: '+F.corr.map(function(r){return '['+r.map(function(v){return v.toFixed(3);}).join(', ')+']';}).join(' ')+'</div>':'';
+          var lost=F.rows.some(function(r){return !isFinite(r.se);}); var ct=lost?'<div style="margin-top:6px;color:#b36b00"><b>These data cannot pin down every parameter of this formula</b>, so some errors are blank. Try fewer parameters or better start values.</div>':F.corr&&F.rows.length<=5?'<div style="margin-top:6px">correlation: '+F.corr.map(function(r){return '['+r.map(function(v){return v.toFixed(3);}).join(', ')+']';}).join(' ')+'</div>':'';
           var order=x.map(function(_,i){return i;}).sort(function(a,b){return x[a]-x[b];});
           setTimeout(function(){ showPrompt('Fit Pro result','<canvas id="fpCv" width="340" height="200" style="width:100%;max-width:340px;border:1px solid #bbb"></canvas>'+
             '<table style="border-collapse:collapse;font:12px Consolas,monospace;margin-top:6px" border="1" cellpadding="3"><tr><th>param</th><th>value</th><th>± SE</th><th>'+Math.round(lvl*100)+'% low</th><th>high</th><th>p</th></tr>'+tr+'</table>'+

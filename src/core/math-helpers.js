@@ -1,3 +1,5 @@
+/* Where the browser offers no clipboard (plain http pages, older web views), copy the classic way so every Copy button still works. */
+(function(){ try{ if(navigator.clipboard) return; Object.defineProperty(navigator, 'clipboard', {configurable: true, value: {writeText: t => { const a = document.createElement('textarea'), f = document.activeElement; a.value = t; a.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(a); a.select(); let ok = false; try{ ok = document.execCommand('copy'); }catch(_){} a.remove(); if(f && f.focus) f.focus(); return ok ? Promise.resolve() : Promise.reject(new Error('Copying is blocked here.')); }, write: () => Promise.reject(new Error('Copying images is not available here.'))}}); }catch(_){} })();
 /* step 184: spread-safe min/max — Math.max(...bigArray) throws "Maximum call stack size exceeded" above ~120 000 values */
 function __psMax(a){let m=-Infinity;for(let i=0;i<a.length;i++){const v=+a[i];if(v!==v)return NaN;if(v>m)m=v}return m}
 function __psMin(a){let m=Infinity;for(let i=0;i<a.length;i++){const v=+a[i];if(v!==v)return NaN;if(v<m)m=v}return m}
@@ -146,4 +148,31 @@ function __psSafeCompile(exprStr, argNames){
     return root(Array.prototype.slice.call(arguments));
   };
 }
+/* Columns that hold groups, raters or conditions: numeric columns, leaving out the X column when enough others remain. */
+function psGroupCols(minN, need){
+  const all = columns.map((c, i) => i).filter(i => columns[i].values.slice(0, numRows).filter(v => String(v ?? '').trim() !== '' && isFinite(+v)).length >= (minN || 2));
+  const noX = all.filter(i => columns[i].type !== 'X');
+  return noX.length >= (need || 2) ? noX : all;
+}
+/* Exact two-sided p-values for rank tests without ties. Null distributions by dynamic programming. */
+const psExact = {
+  mwu(U, n1, n2){ /* number of ways to reach each U: coefficients of the Gaussian binomial */
+    if(!(n1 > 0 && n2 > 0) || n1 > 50 || n2 > 50 || U % 1) return null;
+    const M = n1 * n2, c = new Float64Array(M + 1); c[0] = 1;
+    for(let i = 1; i <= n1; i++){
+      for(let k = M; k >= n2 + i; k--) c[k] -= c[k - n2 - i];
+      for(let k = i; k <= M; k++) c[k] += c[k - i];
+    }
+    const u = Math.min(U, M - U); let a = 0, t = 0; for(let k = 0; k <= M; k++){ t += c[k]; if(k <= u) a += c[k]; }
+    return Math.min(1, 2 * a / t);
+  },
+  wsr(W, n){
+    if(!(n > 0) || n > 60 || W % 1) return null;
+    const M = n * (n + 1) / 2, c = new Float64Array(M + 1); c[0] = 1;
+    for(let i = 1; i <= n; i++) for(let k = M; k >= i; k--) c[k] += c[k - i];
+    const w = Math.min(W, M - W); let a = 0; for(let k = 0; k <= w; k++) a += c[k];
+    return Math.min(1, 2 * a / Math.pow(2, n));
+  }
+};
+window.psGroupCols=psGroupCols;window.psExact=psExact;
 window.__psMax=__psMax;window.__psMin=__psMin;window.__psSafeCompile=__psSafeCompile;

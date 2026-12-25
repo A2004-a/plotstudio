@@ -26,14 +26,14 @@
  K.reg('parallel','Parallel Coordinates (multivariate rows)',function(){
   const g=K.begin('parallel'),S=K.S.parallel,{xi,yis}=K.sel();if(!g.ctx)return;let axes=(S.incx&&xi>=0&&columns[xi]?[xi]:[]).concat(yis).filter((v,i,a)=>a.indexOf(v)===i);
   const nums=axes.map(K.num);axes=axes.filter((c,i)=>nums[i].filter(isFinite).length>1);const cols=axes.map(K.num);if(axes.length<2)return K.empty(g,'Parallel coordinates needs ≥2 numeric columns (tick Y columns; X is included by default).');
-  const mm=cols.map(a=>{const e=K.ext(a,0);return e||[0,1]}),n=axes.length,labels=axes.map(K.name),fr=K.frame(g,{xr:[-.35,n-.65],yr:[0,1],xcats:labels,title:'Parallel coordinates',mg:{left:30,bottom:46},noGrid:true,yl:''});if(!fr)return;
+  const mm=cols.map(a=>{const e=K.ext(a,0);return e||[0,1]}),n=axes.length,labels=axes.map(K.name),fr=K.frame(g,{xr:[-.35,n-.65],yr:[0,1],xcats:labels,title:'Parallel coordinates',mg:{left:30,top:48,bottom:58},noGrid:true,yl:''});if(!fr)return;
   const ctx=g.ctx,cat=S.cat>=0&&columns[S.cat]?columns[S.cat].values.map(v=>String(v??'').trim()):null,keys=cat?[...new Set(cat.filter(Boolean))]:[],rows=[];
   for(let r=0;r<numRows;r++){const ys=cols.map((a,i)=>(a[r]-mm[i][0])/(mm[i][1]-mm[i][0]||1));if(ys.every(isFinite))rows.push({r,ys})}
   if(!rows.length)return K.empty(g,'No row has numeric values in every axis column.');
   const ci=S.cat>=0?0:0;ctx.lineWidth=+S.lw||1.2;ctx.globalAlpha=Math.max(.12,Math.min(.9,S.alpha));
   rows.forEach(q=>{const col=cat?K.pal(keys.indexOf(cat[q.r])):K.ramp('viridis',q.ys[0]);ctx.strokeStyle=col;ctx.beginPath();q.ys.forEach((y,i)=>i?ctx.lineTo(fr.X(i),fr.Y(y)):ctx.moveTo(fr.X(i),fr.Y(y)));ctx.stroke()});
   ctx.globalAlpha=1;ctx.lineWidth=1;ctx.strokeStyle=g.ink;ctx.fillStyle=g.ink;ctx.font='10px sans-serif';
-  axes.forEach((c,i)=>{const x=fr.X(i);ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(x,fr.Y(0));ctx.lineTo(x,fr.Y(1));ctx.stroke();ctx.lineWidth=1;ctx.textAlign='center';ctx.textBaseline='bottom';ctx.fillText(K.fmt(mm[i][1]),x,fr.Y(1)-3);ctx.textBaseline='top';ctx.fillText(K.fmt(mm[i][0]),x,fr.Y(0)+14);
+  axes.forEach((c,i)=>{const x=fr.X(i);ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(x,fr.Y(0));ctx.lineTo(x,fr.Y(1));ctx.stroke();ctx.lineWidth=1;ctx.textAlign='center';ctx.textBaseline='bottom';ctx.fillText(K.fmt(mm[i][1]),x,fr.Y(1)-3);ctx.textBaseline='top';ctx.fillText(K.fmt(mm[i][0]),x,fr.Y(0)+24);
    rows.forEach(q=>{if(rows.length<=150)g.c._hits.push({x,y:fr.Y(q.ys[i]),r:5,html:'<b>Row '+(q.r+1)+'</b><br>'+labels[i]+' = '+K.fmt(cols[i][q.r])})})});
   if(cat)K.legend(g,fr,keys.slice(0,10).map((k,i)=>({l:k,c:K.pal(i)})));setStatus('Parallel coordinates: '+rows.length+' rows × '+n+' axes'+(cat?', coloured by '+K.name(S.cat):', coloured by first axis'));
  },{incx:true,cat:-1,alpha:.55,lw:1.4},[{k:'incx',l:'Include the X column as the first axis',t:'chk'},{k:'cat',l:'Colour-by column index (0 = A, 1 = B …; −1 = colour by first axis)',t:'num'},{k:'alpha',l:'Line opacity (0.12–0.9)',t:'num'},{k:'lw',l:'Line width',t:'num'}]);
@@ -54,8 +54,8 @@
   const total=items.reduce((s,i)=>s+i.v,0),mg=14,top=34,tiles=squarify(items,mg,top,g.W-2*mg,g.H-top-mg),ctx=g.ctx,mx=items[0].v,mn=items[items.length-1].v;
   ctx.fillStyle=g.ink;ctx.font='bold 13px sans-serif';ctx.textAlign='center';ctx.fillText('Treemap of '+K.name(yis[0])+' by '+K.name(xi),g.W/2,20);
   tiles.forEach((t,i)=>{const col=S.byval?K.ramp(S.ramp,(t.v-mn)/(mx-mn||1)):K.pal(i);ctx.fillStyle=col;ctx.fillRect(t.x,t.y,t.w,t.h);ctx.strokeStyle=g.paper||(K.inkSet?K.inkSet().paper:'#fff');ctx.lineWidth=2;ctx.strokeRect(t.x,t.y,t.w,t.h);
-   if(t.w>46&&t.h>26){const light=S.byval&&(t.v-mn)/(mx-mn||1)>.6&&S.ramp!=='heat'&&S.ramp!=='blues';ctx.fillStyle=light?'#111':'#fff';ctx.font='bold 12px sans-serif';ctx.textAlign='left';ctx.textBaseline='top';ctx.fillText(t.l.slice(0,Math.floor(t.w/7)),t.x+6,t.y+6);if(t.h>44){ctx.font='11px sans-serif';ctx.fillText(K.fmt(t.v)+(S.pct?'  ('+K.fmt(t.v/total*100)+'%)':''),t.x+6,t.y+22)}}
-   g.c._hits.push({x0:t.x,x1:t.x+t.w,y0:t.y,y1:t.y+t.h,html:'<b>'+t.l+'</b><br>'+K.fmt(t.v)+' ('+K.fmt(t.v/total*100)+'% of total)'})});
+   if(t.w>46&&t.h>26){const light=S.byval&&(t.v-mn)/(mx-mn||1)>.6&&S.ramp!=='heat'&&S.ramp!=='blues';ctx.fillStyle=light?'#111':'#fff';ctx.font='bold 12px sans-serif';ctx.textAlign='left';ctx.textBaseline='top';ctx.fillText(t.l.slice(0,Math.floor(t.w/7)),t.x+6,t.y+6);if(t.h>44){ctx.font='11px sans-serif';(s=>{if(ctx.measureText(s).width>t.w-10)s=K.fmt(t.v);if(ctx.measureText(s).width<=t.w-10)ctx.fillText(s,t.x+6,t.y+22)})(K.fmt(+t.v.toPrecision(5))+(S.pct?'  ('+(t.v/total*100).toFixed(1)+'%)':''))}}
+   g.c._hits.push({x0:t.x,x1:t.x+t.w,y0:t.y,y1:t.y+t.h,html:'<b>'+t.l+'</b><br>'+K.fmt(t.v)+' ('+(t.v/total*100).toFixed(1)+'% of total)'})});
   ctx.lineWidth=1;setStatus('Treemap: '+items.length+' tiles, total '+K.fmt(total)+(bad?' ('+bad+' non-positive values ignored)':''));
  },{max:40,byval:false,ramp:'viridis',pct:true},[{k:'max',l:'Maximum tiles (largest first)',t:'num'},{k:'byval',l:'Colour by value instead of by category',t:'chk'},{k:'ramp',l:'Colour ramp (when colouring by value)',t:'sel',o:['viridis','magma','heat','blues']},{k:'pct',l:'Show % of total in tiles',t:'chk'}]);
 })();

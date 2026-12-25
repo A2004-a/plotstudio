@@ -158,7 +158,7 @@
       const mn = arr.reduce((a, b) => a + b, 0) / arr.length;
       const sd = Math.sqrt(arr.reduce((s, v) => s + (v - mn) * (v - mn), 0) / (arr.length - 1));
       const sr = arr.slice().sort((a, b) => a - b);
-      const med = sr[sr.length >> 1];
+      const h = sr.length >> 1, med = sr.length % 2 ? sr[h] : (sr[h - 1] + sr[h]) / 2;
       return { mean: mn, median: med, sd, hdi95: hdi95(arr, 0.95), ess: computeEss(arr) };
     };
 

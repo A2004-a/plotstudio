@@ -277,6 +277,12 @@
       for(let i = 1; i < useN; i++) if(sy[i] > sy[pIdx]) pIdx = i;
       if(Number.isFinite(freqHz[pIdx]) && freqHz[pIdx] > 0){
         fMax = freqHz[pIdx];
+        /* the peak lies between measured frequencies: refine with a parabola in log f */
+        if(pIdx > 0 && pIdx < useN - 1 && freqHz[pIdx-1] > 0 && freqHz[pIdx+1] > 0){
+          const a = Math.log(freqHz[pIdx-1]), b = Math.log(freqHz[pIdx]), c = Math.log(freqHz[pIdx+1]), ya = sy[pIdx-1], yb = sy[pIdx], yc = sy[pIdx+1];
+          const den = (b-a)*(yb-yc) - (b-c)*(yb-ya), v = b - 0.5*((b-a)*(b-a)*(yb-yc) - (b-c)*(b-c)*(yb-ya))/den;
+          if(isFinite(v) && v > Math.min(a, c) && v < Math.max(a, c)) fMax = Math.exp(v);
+        }
         cdl = 1 / (2 * Math.PI * fMax * Math.max(1e-12, rct));
       }
     }

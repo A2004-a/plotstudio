@@ -1,6 +1,6 @@
 {
   "name": "plotstudio",
-  "version": "2026.2.0",
+  "version": "2026.6.0",
   "description": "Browser-based scientific graphing, worksheet analysis, curve-fitting, and publication charting workbench.",
   "main": "index.html",
   "scripts": {
@@ -12,6 +12,7 @@
     "verify": "node tests/verify-repo.js",
     "build": "node scripts/build-standalone.js",
     "build:packages": "node scripts/build-packages.js",
+    "build:mac": "node scripts/build-mac.js",
     "build:android": "node scripts/build-android.js"
   },
   "engines": {

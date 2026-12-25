@@ -171,7 +171,18 @@
   const view=v=>()=>{ switchView(v); if(v==='graph'&&!chart) plotGraph(); };
   const tab=n=>()=>{ const b=[...document.querySelectorAll('#oVL button,#oVR button')].find(x=>x.textContent.startsWith(n)); if(b) b.click(); };
 
-  const cc=()=>{ const f=selFocus||selAnchor; const i=f?f.ci:0; return columns[i]?i:-1; };
+  let _pair=null; /* columns chosen in the two-column dialog */
+  const cc=()=>{ if(_pair) return _pair[0]; const f=selFocus||selAnchor; const i=f?f.ci:psDefaultCol(); return columns[i]?i:-1; };
+  const nxt=ci=>_pair?_pair[1]:(columns[ci+1]?ci+1:ci-1);
+  const pick2=(title,fn,note)=>()=>{
+    const all=columns.map((c,i)=>i).filter(i=>goodNums(columns[i]).length>=2); if(all.length<2) return setStatus('Need two columns with 2 or more numbers each.');
+    const ys=all.filter(i=>columns[i].type!=='X'), pool=ys.length>=2?ys:all, cur=cc(), a=pool.includes(cur)?cur:pool[0], b=pool.find(i=>i>a)??pool.find(i=>i!==a);
+    const sel=(id,lab,v)=>'<label>'+lab+'<br><select id="'+id+'" style="width:100%">'+all.map(i=>'<option value="'+i+'"'+(i===v?' selected':'')+'>'+psEsc(columns[i].name+(columns[i].longName&&columns[i].longName!==columns[i].name?' · '+columns[i].longName:''))+'</option>').join('')+'</select></label>';
+    showPrompt(title,sel('p2A','First column',a)+'<div style="height:8px"></div>'+sel('p2B','Second column',b)+(note?'<div class="small" style="margin-top:8px">'+note+'</div>':''),()=>{
+      const x=+document.getElementById('p2A').value,y=+document.getElementById('p2B').value; if(x===y) return setStatus('Choose two different columns.');
+      _pair=[x,y]; try{ fn(); }finally{ _pair=null; } }); };
+  const xNote=ix=>columns.some((c,i)=>c.type==='X'&&goodNums(c).length>1&&!ix.includes(i))?' The X column is left out.':'';
+  const picked=()=>selFocus||selAnchor ? true : (setStatus('Click a cell in the column first.'), false);
   const rowsChanged=(msg)=>{ renderSheet(); scheduleAutosave(); setStatus(msg); };
   const emptyRow=i=>columns.every(c=>String(c.values[i]??'').trim()==='');
   const reorder=(keep)=>{ columns.forEach(c=>{ c.values=keep.map(i=>c.values[i]??''); }); numRows=keep.length; };
@@ -202,7 +213,7 @@
   function copyGraph(){ switchView('graph'); if(!(window.PSExport?window.PSExport.hasGraph():chart)) plotGraph(); if(window.PSExport) return window.PSExport.copyPage(); const cv=document.getElementById('mainChart');
     if(!cv||!navigator.clipboard||!window.ClipboardItem) return setStatus('Image copy not supported here — use Export PNG.');
     cv.toBlob(b=>{ if(!b) return setStatus('Nothing to copy.'); navigator.clipboard.write([new ClipboardItem({'image/png':b})]).then(()=>setStatus('Graph copied to clipboard as PNG.'),()=>setStatus('Clipboard blocked — use Export PNG.')); }); }
-  function fullscreen(){ const d=document; if(d.fullscreenElement) d.exitFullscreen(); else if(d.documentElement.requestFullscreen) d.documentElement.requestFullscreen().catch(()=>setStatus('Fullscreen blocked by the browser.')); else setStatus('Fullscreen not supported.'); }
+  function fullscreen(){ const d=document, mac=window.webkit&&webkit.messageHandlers&&webkit.messageHandlers.psWindow; if(mac){ mac.postMessage('fullscreen'); return setStatus('Full screen: use the same command to leave.'); } if(d.fullscreenElement) d.exitFullscreen(); else if(d.documentElement.requestFullscreen) d.documentElement.requestFullscreen().catch(()=>setStatus('Fullscreen blocked by the browser.')); else setStatus('Fullscreen not supported.'); }
   const MENUS={
     Edit:[['Undo  Ctrl+Z',click('tbUndo')],['Redo  Ctrl+Y',click('tbRedo')],'-',['Cut',run('cut')],['Copy',run('copy')],['Paste',run('paste')],['Delete',run('del')],'-',['Find…',run('find')]],
     View:[['Worksheet',view('sheet')],['Graph',view('graph')],'-',['Box Zoom (marquee)',run('boxzoom')],['Zoom In',run('zoomin')],['Zoom Out',run('zoomout')],['Zoom Back',run('zoomback')],['Print Preview',run('preview')],'-',['Project Explorer',tab('Project Explorer')],['Apps panel',tab('Apps')],['Object Manager',tab('Object Manager')],['Messages Log',tab('Messages Log')],'-',['Grid lines',run('grid')],['Legend',run('legend')]],
@@ -271,10 +282,10 @@
     showPrompt('Rename Column','<label>Long name<br><input class="num" style="width:100%" id="pRenCol" value="'+String(c.longName||c.name).replace(/"/g,'&quot;')+'"></label>',()=>{
       const t=document.getElementById('pRenCol').value.trim(); if(!t) return setStatus('Name cannot be empty.');
       snapshotState(); c.longName=t; rowsChanged('Renamed column '+c.name+' to "'+t+'".'); }); }
-  function dupCol(){ const ci=cc(); if(ci<0) return setStatus('Select a column first.'); const c=columns[ci], idx=columns.length;
+  function dupCol(){ if(!picked()) return; const ci=cc(); if(ci<0) return setStatus('Select a column first.'); const c=columns[ci], idx=columns.length;
     snapshotState(); columns.push({name:colLetter(idx%26)+(idx>=26?Math.floor(idx/26):''),longName:(c.longName||c.name)+' (copy)',type:'Y',values:c.values.slice()});
     rowsChanged('Duplicated column '+c.name+'.'); }
-  function delCol(){ const ci=cc(); if(ci<0) return setStatus('Select a column first.'); if(columns.length<2) return setStatus('Keep at least one column.');
+  function delCol(){ if(!picked()) return; const ci=cc(); if(ci<0) return setStatus('Select a column first.'); if(columns.length<2) return setStatus('Keep at least one column.');
     const nm=columns[ci].name; snapshotState(); columns.splice(ci,1); selAnchor=selFocus=null; rowsChanged('Deleted column '+nm+'.'); }
   function findReplace(){
     showPrompt('Find & Replace (whole worksheet)','<label>Find<br><input class="num" style="width:100%" id="pFrF"></label><br><br><label>Replace with<br><input class="num" style="width:100%" id="pFrR"></label>',()=>{
@@ -300,7 +311,7 @@
       const t=(m-mu)/(sd/Math.sqrt(n)), df=n-1;
       report('One-Sample t-test — '+cname(columns[ci]),['Quantity','Value'],[['N',n],['Mean',f4(m)],['SD',f4(sd)],['μ₀',f4(mu)],['t',f4(t)],['df',df],['p (two-tailed)',pTxt(tP(t,df))]],
         tP(t,df)<0.05?'Significant at α = 0.05.':'Not significant at α = 0.05.'); }); }
-  function welch(){ const ci=cc(); if(ci<0) return setStatus('Select the first column.'); const j=columns[ci+1]?ci+1:ci-1;
+  function welch(){ const ci=cc(); if(ci<0) return setStatus('Select the first column.'); const j=nxt(ci);
     if(!columns[j]) return setStatus('Need two columns to compare.'); const A=goodNums(columns[ci]), B=goodNums(columns[j]);
     if(A.length<2||B.length<2) return setStatus('Each column needs at least 2 numbers.');
     const va=stdev(A)**2/A.length, vb=stdev(B)**2/B.length; if(!(va+vb)) return setStatus('No variance — t-test undefined.');
@@ -328,21 +339,21 @@
   const pctCol=()=>calcCol('%Δ',n=>n.map((v,i)=>(i&&!isNaN(v)&&!isNaN(n[i-1])&&n[i-1]!==0)?(v-n[i-1])/Math.abs(n[i-1])*100:''),'Percent change from previous row');
   const zCol=()=>calcCol('Z',n=>{ const a=n.filter(v=>!isNaN(v)); if(a.length<2||!stdev(a)){ setStatus('Need spread in the data for z-scores.'); return null; } const m=mean(a),sd=stdev(a); return n.map(v=>isNaN(v)?'':(v-m)/sd); },'Z-scores');
   const diffCol=()=>calcCol('Δ',n=>n.map((v,i)=>(i&&!isNaN(v)&&!isNaN(n[i-1]))?v-n[i-1]:''),'First difference');
-  MENUS.Statistics.push('-',['One-Sample t-test…',oneT],['Welch t-test (selected vs next column)',welch],['Correlation Significance (p-value)',corrSig],['95% Confidence Interval of Mean',ciMean],['Skewness & Kurtosis',shape]);
+  MENUS.Statistics.push('-',['One-Sample t-test…',oneT],['Welch t-test (two columns)…',pick2('Welch t-test',welch)],['Correlation Significance (p-value)',corrSig],['95% Confidence Interval of Mean',ciMean],['Skewness & Kurtosis',shape]);
   MENUS.Column.push('-',['New Column: Rank',rankCol],['New Column: ln(x)',logCol],['New Column: % Change',pctCol],['New Column: Z-score',zCol],['New Column: Difference',diffCol]);
 
   /* ---- round 5: ANOVA, normality, quartiles, outliers, paired/Spearman, smoothing, frequency table ---- */
   const rkArr=a=>{ const idx=a.map((v,i)=>[v,i]).filter(q=>!isNaN(q[0])).sort((x,y)=>x[0]-y[0]), out=a.map(()=>NaN); let i=0;
     while(i<idx.length){ let j=i; while(j+1<idx.length&&idx[j+1][0]===idx[i][0]) j++; for(let k=i;k<=j;k++) out[idx[k][1]]=(i+j)/2+1; i=j+1; } return out; };
   const quant=(sorted,p)=>{ const h=(sorted.length-1)*p, lo=Math.floor(h), hi=Math.ceil(h); return sorted[lo]+(sorted[hi]-sorted[lo])*(h-lo); };
-  function anovaAll(){ const g=columns.map(c=>({n:cname(c),a:goodNums(c)})).filter(q=>q.a.length>=2);
+  function anovaAll(){ const ix=psGroupCols(2), g=ix.map(i=>({n:cname(columns[i]),a:goodNums(columns[i])}));
     if(g.length<2) return setStatus('ANOVA needs at least 2 columns with 2+ numbers each.');
     const N=g.reduce((s,q)=>s+q.a.length,0), k=g.length, gm=g.reduce((s,q)=>s+q.a.reduce((x,y)=>x+y,0),0)/N;
     const ssb=g.reduce((s,q)=>s+q.a.length*(mean(q.a)-gm)**2,0), ssw=g.reduce((s,q)=>s+q.a.reduce((x,v)=>x+(v-mean(q.a))**2,0),0);
     if(!ssw||N<=k) return setStatus('No within-group variance — ANOVA undefined.');
     const msb=ssb/(k-1), msw=ssw/(N-k), F=msb/msw, p=fDistPValue(F,k-1,N-k);
     report('One-Way ANOVA (each numeric column = one group)',['Source','SS','df','MS','F','p'],[['Between',f4(ssb),k-1,f4(msb),f4(F),pTxt(p)],['Within',f4(ssw),N-k,f4(msw),'',''],['Total',f4(ssb+ssw),N-1,'','','']],
-      g.map(q=>q.n+' (n='+q.a.length+', mean '+f4(mean(q.a))+')').join('<br>')); }
+      g.map(q=>q.n+' (n='+q.a.length+', mean '+f4(mean(q.a))+')').join('<br>')+'<br>'+xNote(ix)); }
   function normality(){ const ci=cc(); if(ci<0) return setStatus('Select a column first.'); const a=goodNums(columns[ci]); if(a.length<8) return setStatus('Normality test needs at least 8 numbers.');
     const n=a.length,m=mean(a); let m2=0,m3=0,m4=0; a.forEach(v=>{ const d=v-m; m2+=d*d; m3+=d**3; m4+=d**4; }); m2/=n; m3/=n; m4/=n; if(!m2) return setStatus('All values equal.');
     const S=m3/m2**1.5, K=m4/(m2*m2)-3, JB=n/6*(S*S+K*K/4), p=Math.exp(-JB/2);
@@ -356,7 +367,7 @@
     c.values.forEach((v,r)=>{ const x=parseFloat(v); if(!isNaN(x)&&(x<lo||x>hi)) rows.push([r+1,f4(x),x<lo?'low':'high']); });
     if(!rows.length) return setStatus('No IQR outliers in column '+c.name+' (fences '+f4(lo)+' to '+f4(hi)+').');
     report('IQR Outliers — '+cname(c),['Row','Value','Side'],rows.slice(0,40),'Fences: '+f4(lo)+' to '+f4(hi)+' (1.5 × IQR). '+rows.length+' flagged; nothing was changed.'); }
-  function pairedT(){ const ci=cc(); if(ci<0) return setStatus('Select the first column.'); const j=columns[ci+1]?ci+1:ci-1; if(!columns[j]) return setStatus('Need two columns.');
+  function pairedT(){ const ci=cc(); if(ci<0) return setStatus('Select the first column.'); const j=nxt(ci); if(!columns[j]) return setStatus('Need two columns.');
     const x=nv(columns[ci]), y=nv(columns[j]), d=[]; for(let i=0;i<numRows;i++) if(!isNaN(x[i])&&!isNaN(y[i])) d.push(x[i]-y[i]);
     if(d.length<2) return setStatus('Need at least 2 complete pairs.'); const sd=stdev(d); if(!sd) return setStatus('Differences are all equal — t undefined.');
     const n=d.length,t=mean(d)/(sd/Math.sqrt(n)),p=tP(t,n-1);
@@ -381,7 +392,7 @@
       const mn=__psMin([...a]),mx=__psMax([...a]); if(mn===mx) return setStatus('All values equal.'); const w=(mx-mn)/k, cnt=new Array(k).fill(0);
       a.forEach(v=>{ cnt[Math.min(k-1,Math.floor((v-mn)/w))]++; }); let cum=0;
       report('Frequency Table — '+cname(columns[ci]),['Bin range','Count','%','Cumulative %'],cnt.map((c,i)=>{ cum+=c; return [f4(mn+i*w)+' – '+f4(mn+(i+1)*w),c,f4(c/a.length*100),f4(cum/a.length*100)]; }),'Bin width '+f4(w)+'; last bin includes the maximum.'); }); }
-  MENUS.Statistics.push('-',['One-Way ANOVA (all numeric columns)',anovaAll],['Normality Test (Jarque–Bera)',normality],['Paired t-test (selected vs next)',pairedT],['Spearman Rank Correlation',spearman],['Quartiles & Percentiles',quartiles],['IQR Outlier Report',iqrOut],['Frequency Table…',freqTable]);
+  MENUS.Statistics.push('-',['One-Way ANOVA (all numeric columns)',anovaAll],['Normality Test (Jarque–Bera)',normality],['Paired t-test (two columns)…',pick2('Paired t-test',pairedT,'Each row is one pair.')],['Spearman Rank Correlation',spearman],['Quartiles & Percentiles',quartiles],['IQR Outlier Report',iqrOut],['Frequency Table…',freqTable]);
   MENUS.Column.push('-',['New Column: Moving Average…',movAvg],['New Column: Exp. Smoothing…',expSmooth],['New Column: % of Total',pctTotal]);
 
   /* ---- round 6: F-test, chi-square, Mann-Whitney, regression details/predict/residuals, rounding, text cleanup, extended summary ---- */
@@ -396,24 +407,24 @@
     const p=pearson(px,py); if(!p||p.n<3||!p.sxx){ setStatus('Not enough numeric (x,y) pairs for regression.'); return null; }
     return {ci,xi,X,Y,px,py,p,n:p.n,m:p.sxy/p.sxx,b:p.my-p.sxy/p.sxx*p.mx}; }
   const sse=R=>R.px.reduce((t,x,i)=>t+(R.py[i]-(R.m*x+R.b))**2,0);
-  function fTest(){ const ci=cc(); if(ci<0) return setStatus('Select the first column.'); const j=columns[ci+1]?ci+1:ci-1; if(!columns[j]) return setStatus('Need two columns.');
+  function fTest(){ const ci=cc(); if(ci<0) return setStatus('Select the first column.'); const j=nxt(ci); if(!columns[j]) return setStatus('Need two columns.');
     const A=goodNums(columns[ci]),B=goodNums(columns[j]); if(A.length<2||B.length<2) return setStatus('Each column needs at least 2 numbers.');
     const v1=stdev(A)**2,v2=stdev(B)**2; if(!v1||!v2) return setStatus('A column has zero variance — F undefined.'); const F=v1/v2, pu=fDistPValue(F,A.length-1,B.length-1), p=Math.min(1,2*Math.min(pu,1-pu));
     report('F-test for Equal Variances',['Quantity','Value'],[['Var 1 ('+cname(columns[ci])+')',f4(v1)],['Var 2 ('+cname(columns[j])+')',f4(v2)],['F',f4(F)],['df',(A.length-1)+', '+(B.length-1)],['p (two-tailed)',pTxt(p)]],p<0.05?'Variances differ at α = 0.05.':'No significant difference in variances at α = 0.05.'); }
   function chiGOF(){ const ci=cc(); if(ci<0) return setStatus('Select a column of observed counts.'); const o=goodNums(columns[ci]); if(o.length<2||o.some(v=>v<0)) return setStatus('Need 2+ non-negative counts.');
     const tot=o.reduce((a,b)=>a+b,0); if(!tot) return setStatus('Counts sum to zero.'); const e=tot/o.length, chi=o.reduce((t,v)=>t+(v-e)**2/e,0), df=o.length-1, p=chiP(chi,df);
     report('Chi-square Goodness of Fit (equal expected)',['Quantity','Value'],[['Categories',o.length],['Expected each',f4(e)],['χ²',f4(chi)],['df',df],['p-value',pTxt(p)]],(e<5?'Warning: expected counts below 5 — result is approximate. ':'')+'Each cell of the column is one category count.'); }
-  function chiInd(){ const cs=columns.filter(c=>goodNums(c).length>=2); if(cs.length<2) return setStatus('Need at least 2 columns of counts.'); const rows=[];
+  function chiInd(){ const cs=psGroupCols(2).map(i=>columns[i]); if(cs.length<2) return setStatus('Need at least 2 columns of counts.'); const rows=[];
     for(let i=0;i<numRows;i++){ const r=cs.map(c=>parseFloat(c.values[i])); if(r.every(v=>!isNaN(v)&&v>=0)) rows.push(r); } if(rows.length<2) return setStatus('Need at least 2 complete rows of counts.');
     const rt=rows.map(r=>r.reduce((a,b)=>a+b,0)), ct=cs.map((_,j)=>rows.reduce((t,r)=>t+r[j],0)), N=rt.reduce((a,b)=>a+b,0); if(!N||rt.some(v=>!v)||ct.some(v=>!v)) return setStatus('A row or column totals zero.');
     let chi=0,low=0; rows.forEach((r,i)=>r.forEach((v,j)=>{ const e=rt[i]*ct[j]/N; if(e<5) low++; chi+=(v-e)**2/e; })); const df=(rows.length-1)*(cs.length-1), p=chiP(chi,df);
-    report('Chi-square Test of Independence',['Quantity','Value'],[['Table',rows.length+' rows × '+cs.length+' columns'],['N',f4(N)],['χ²',f4(chi)],['df',df],['p-value',pTxt(p)]],(low?low+' cell(s) have expected count < 5 — interpret with care. ':'')+'Rows = categories, columns = groups.'); }
-  function mannW(){ const ci=cc(); if(ci<0) return setStatus('Select the first column.'); const j=columns[ci+1]?ci+1:ci-1; if(!columns[j]) return setStatus('Need two columns.');
+    report('Chi-square Test of Independence',['Quantity','Value'],[['Table',rows.length+' rows × '+cs.length+' columns'],['N',f4(N)],['χ²',f4(chi)],['df',df],['p-value',pTxt(p)]],(low?low+' cell(s) have expected count < 5 — interpret with care. ':'')+(rows.some(r=>r.some(v=>v%1))?'<b>These are not whole-number counts, so this test does not apply to them.</b> ':'')+'Rows = categories, columns = groups.'); }
+  function mannW(){ const ci=cc(); if(ci<0) return setStatus('Select the first column.'); const j=nxt(ci); if(!columns[j]) return setStatus('Need two columns.');
     const A=goodNums(columns[ci]),B=goodNums(columns[j]); if(A.length<2||B.length<2) return setStatus('Each column needs at least 2 numbers.'); const all=A.concat(B), rk=rkArr(all), n1=A.length,n2=B.length,N=n1+n2;
     const R1=rk.slice(0,n1).reduce((a,b)=>a+b,0), U1=R1-n1*(n1+1)/2, U2=n1*n2-U1, mu=n1*n2/2, cnt={}; all.forEach(v=>{ cnt[v]=(cnt[v]||0)+1; });
     const tie=Object.values(cnt).reduce((t,c)=>t+c**3-c,0), sg=Math.sqrt(n1*n2/12*((N+1)-tie/(N*(N-1)))); if(!sg) return setStatus('All values tied — test undefined.');
-    const d=U1-mu, z=(d-0.5*Math.sign(d))/sg, p=zP2(z);
-    report('Mann–Whitney U Test',['Quantity','Value'],[['Group 1',cname(columns[ci])+' (n='+n1+')'],['Group 2',cname(columns[j])+' (n='+n2+')'],['U₁ / U₂',f4(U1)+' / '+f4(U2)],['z (continuity-corrected)',f4(z)],['p (two-tailed, normal approx.)',pTxt(p)]],'Non-parametric alternative to the t-test.'); }
+    const d=U1-mu, z=(d-0.5*Math.sign(d))/sg, ex=tie?null:psExact.mwu(U1,n1,n2), p=ex===null?zP2(z):ex;
+    report('Mann–Whitney U Test',['Quantity','Value'],[['Group 1',cname(columns[ci])+' (n='+n1+')'],['Group 2',cname(columns[j])+' (n='+n2+')'],['U₁ / U₂',f4(U1)+' / '+f4(U2)],['z (continuity-corrected)',f4(z)],[ex===null?'p (two-tailed, normal approx.)':'p (two-tailed, exact)',pTxt(p)]],'Non-parametric alternative to the t-test.'); }
   function regDetails(){ const R=regData(); if(!R) return; const df=R.n-2, SSE=sse(R), s=Math.sqrt(SSE/df), se=s/Math.sqrt(R.p.sxx), r2=R.p.syy?1-SSE/R.p.syy:NaN, adj=1-(1-r2)*(R.n-1)/df;
     const t=se?R.m/se:Infinity, pv=se?tP(t,df):0, h=tCrit(df,0.05)*se;
     report('Regression Details',['Quantity','Value'],[['Model','y = '+f4(R.m)+'·x + '+f4(R.b)],['N',R.n],['Slope ± SE',f4(R.m)+' ± '+f4(se)],['Slope 95% CI',f4(R.m-h)+' to '+f4(R.m+h)],['Slope p-value',pTxt(pv)],['R²',f4(r2)],['Adjusted R²',f4(adj)],['RMSE',f4(Math.sqrt(SSE/R.n))],['Std. error of estimate',f4(s)]],'Y = '+cname(columns[R.ci])+', X = '+cname(columns[R.xi])); }
@@ -436,7 +447,7 @@
     const n=a.length,m=mean(a),sd=stdev(a),pos=a.every(v=>v>0), cnt={}; a.forEach(v=>{ cnt[v]=(cnt[v]||0)+1; }); const mc=__psMax([...Object.values(cnt)]), modes=Object.keys(cnt).filter(k=>cnt[k]===mc);
     report('Extended Summary — '+cname(columns[ci]),['Quantity','Value'],[['N',n],['Sum',f4(a.reduce((x,y)=>x+y,0))],['Mean',f4(m)],['Std. error',f4(sd/Math.sqrt(n))],['Variance',f4(sd*sd)],['CV %',m?f4(sd/Math.abs(m)*100):'—'],['Range',f4(__psMax([...a])-__psMin([...a]))],
       ['Geometric mean',pos?f4(Math.exp(a.reduce((t,v)=>t+Math.log(v),0)/n)):'— (needs all > 0)'],['Harmonic mean',pos?f4(n/a.reduce((t,v)=>t+1/v,0)):'— (needs all > 0)'],['Mode',mc>1?modes.slice(0,5).join(', ')+' (×'+mc+')':'none (all values unique)']]); }
-  MENUS.Statistics.push('-',['F-test (equal variances)',fTest],['Mann–Whitney U Test',mannW],['Chi-square Goodness of Fit',chiGOF],['Chi-square Independence',chiInd],['Regression Details (SE, CI, p)',regDetails],['Predict Y from X…',predictY],['Extended Summary',extSummary]);
+  MENUS.Statistics.push('-',['F-test (equal variances)…',pick2('F-test for equal variances',fTest)],['Mann–Whitney U Test…',pick2('Mann–Whitney U test',mannW)],['Chi-square Goodness of Fit',chiGOF],['Chi-square Independence',chiInd],['Regression Details (SE, CI, p)',regDetails],['Predict Y from X…',predictY],['Extended Summary',extSummary]);
   MENUS.Column.push('-',['New Column: Regression Residuals',residCol]);
 
   /* ---- round 7: charts in dialogs (histogram+normal, Q-Q, residuals, scatter+fit), polynomial & model comparison, Kruskal-Wallis, effect size, bootstrap ---- */
@@ -491,12 +502,12 @@
     if(Y.every(v=>v>0)&&X.every(v=>v>0)){ const f=lin(X.map(Math.log),Y.map(Math.log)); if(f) res.push(['Power','y = '+f4(Math.exp(f.b))+'·x^'+f4(f.m),r2of(Y,X.map(x=>Math.exp(f.b)*x**f.m))]); }
     if(X.every(v=>v>0)){ const f=lin(X.map(Math.log),Y); if(f) res.push(['Logarithmic','y = '+f4(f.b)+' + '+f4(f.m)+'·ln(x)',r2of(Y,X.map(x=>f.b+f.m*Math.log(x)))]); }
     res.sort((a,b)=>(isNaN(b[2])?-9:b[2])-(isNaN(a[2])?-9:a[2]));
-    report('Compare Fit Models',['Model','Equation','R²'],res.map(r=>[r[0],r[1],f4(r[2])]),'Exponential/Power need Y > 0 (and X > 0 for Power/Log), so they are skipped otherwise. R² is measured on the original Y values; a model with more terms always scores at least as high, so do not pick on R² alone.'); }
-  function kruskal(){ const g=columns.map(c=>goodNums(c)).filter(a=>a.length>=2); if(g.length<2) return setStatus('Need at least 2 columns with 2+ numbers.'); const all=[].concat(...g), N=all.length, rk=rkArr(all); let pos=0,sum=0;
+    report('Compare Fit Models',['Model','Equation','R²'],res.map(r=>[r[0],r[1].replace(/\+ -/g,'− '),f4(r[2])]),'Exponential/Power need Y > 0 (and X > 0 for Power/Log), so they are skipped otherwise. R² is measured on the original Y values; a model with more terms always scores at least as high, so do not pick on R² alone.'); }
+  function kruskal(){ const ix=psGroupCols(2), g=ix.map(i=>goodNums(columns[i])); if(g.length<2) return setStatus('Need at least 2 columns with 2+ numbers.'); const all=[].concat(...g), N=all.length, rk=rkArr(all); let pos=0,sum=0;
     g.forEach(a=>{ const r=rk.slice(pos,pos+a.length).reduce((x,y)=>x+y,0); sum+=r*r/a.length; pos+=a.length; }); let H=12/(N*(N+1))*sum-3*(N+1); const cnt={}; all.forEach(v=>{ cnt[v]=(cnt[v]||0)+1; });
     const C=1-Object.values(cnt).reduce((t,c)=>t+c**3-c,0)/(N**3-N); if(!(C>0)) return setStatus('All values tied — test undefined.'); H/=C; const df=g.length-1,p=chiP(H,df);
-    report('Kruskal–Wallis Test (each numeric column = one group)',['Quantity','Value'],[['Groups',g.length],['N',N],['H (tie-corrected)',f4(H)],['df',df],['p-value',pTxt(p)]],'Non-parametric alternative to one-way ANOVA.'); }
-  function cohenD(){ const ci=cc(); if(ci<0) return setStatus('Select the first column.'); const j=columns[ci+1]?ci+1:ci-1; if(!columns[j]) return setStatus('Need two columns.'); const A=goodNums(columns[ci]),B=goodNums(columns[j]);
+    report('Kruskal–Wallis Test (each numeric column = one group)',['Quantity','Value'],[['Groups',g.length],['N',N],['H (tie-corrected)',f4(H)],['df',df],['p-value',pTxt(p)]],'Groups: '+ix.map(i=>cname(columns[i])).join(', ')+'.'+xNote(ix)+' Non-parametric alternative to one-way ANOVA.'); }
+  function cohenD(){ const ci=cc(); if(ci<0) return setStatus('Select the first column.'); const j=nxt(ci); if(!columns[j]) return setStatus('Need two columns.'); const A=goodNums(columns[ci]),B=goodNums(columns[j]);
     if(A.length<2||B.length<2) return setStatus('Each column needs at least 2 numbers.'); const n1=A.length,n2=B.length,sp=Math.sqrt(((n1-1)*stdev(A)**2+(n2-1)*stdev(B)**2)/(n1+n2-2)); if(!sp) return setStatus('No variance — effect size undefined.');
     const d=(mean(A)-mean(B))/sp, g=d*(1-3/(4*(n1+n2)-9)), ad=Math.abs(d), lab=ad<0.2?'negligible':ad<0.5?'small':ad<0.8?'medium':'large';
     report('Effect Size — Cohen\'s d',['Quantity','Value'],[['Group 1',cname(columns[ci])+' (n='+n1+')'],['Group 2',cname(columns[j])+' (n='+n2+')'],['Pooled SD',f4(sp)],['Cohen\'s d',f4(d)],['Hedges\' g',f4(g)],['Size (Cohen\'s rule of thumb)',lab]]); }
@@ -505,11 +516,11 @@
     const lo=Math.floor(0.025*B),hi=Math.ceil(0.975*B)-1;
     report('Bootstrap 95% CI — '+cname(columns[ci]),['Statistic','Estimate','Lower 95%','Upper 95%'],[['Mean',f4(mean(a)),f4(ms[lo]),f4(ms[hi])],['Median',f4(median(a)),f4(md[lo]),f4(md[hi])]],B+' resamples (percentile method). Results vary slightly each run.'); }
   MENUS.Plot.push('-',['Histogram + Normal Curve',histNormal],['Normal Q–Q Plot',qqPlot],['Scatter + Linear Fit',scatterFit],['Residuals vs Fitted',residPlot]);
-  MENUS.Statistics.push('-',['Polynomial Regression…',polyReg],['Compare Fit Models',compareFits],['Kruskal–Wallis Test',kruskal],["Effect Size (Cohen's d)",cohenD],['Bootstrap 95% CI…',bootstrap]);
+  MENUS.Statistics.push('-',['Polynomial Regression…',polyReg],['Compare Fit Models',compareFits],['Kruskal–Wallis Test',kruskal],["Effect Size (Cohen's d)…",pick2("Effect size (Cohen's d)",cohenD)],['Bootstrap 95% CI…',bootstrap]);
   MENUS.Column.push('-',['New Column: Polynomial Fit…',polyCol]);
 
   /* ---- round 8: two-way ANOVA, logistic regression, Wilcoxon, Levene, Grubbs, correlation CI, rolling SD, lag, box plot ---- */
-  function twoWay(){ const cs=columns.filter(c=>goodNums(c).length>=2); if(cs.length<2) return setStatus('Need at least 2 numeric columns (factor B levels).'); const M=[];
+  function twoWay(){ const ix=psGroupCols(2), cs=ix.map(i=>columns[i]); if(cs.length<2) return setStatus('Need at least 2 numeric columns (factor B levels).'); const M=[];
     for(let i=0;i<numRows;i++){ const r=cs.map(c=>parseFloat(c.values[i])); if(r.every(v=>!isNaN(v))) M.push(r); } if(M.length<2) return setStatus('Need at least 2 complete rows (factor A levels).');
     const a=M.length,b=cs.length,N=a*b,gm=M.flat().reduce((x,y)=>x+y,0)/N, rm=M.map(r=>mean(r)), cm=cs.map((_,j)=>mean(M.map(r=>r[j])));
     const ssA=b*rm.reduce((t,v)=>t+(v-gm)**2,0), ssB=a*cm.reduce((t,v)=>t+(v-gm)**2,0), sst=M.flat().reduce((t,v)=>t+(v-gm)**2,0), sse=sst-ssA-ssB, dfA=a-1,dfB=b-1,dfE=dfA*dfB;
@@ -527,12 +538,12 @@
     const B1=b1/sx, B0=b0-b1*k, se1=Math.sqrt(v11)/sx, se0=Math.sqrt(v00+k*k*v11-2*k*v01); let ll=0,acc=0; for(let i=0;i<n;i++){ const p=sg(b0+b1*z[i]); ll+=y[i]?Math.log(p):Math.log(1-p); if((p>=0.5)===(y[i]===1)) acc++; }
     const pb=n1/n, ll0=n1*Math.log(pb)+(n-n1)*Math.log(1-pb), z1=B1/se1, z0=B0/se0;
     report('Logistic Regression',['Quantity','Value'],[['Model','P(y=1) = 1 / (1 + e^−('+f4(B0)+' + '+f4(B1)+'·x))'],['Intercept ± SE',f4(B0)+' ± '+f4(se0)+'  (p '+pTxt(zP2(z0))+')'],['Slope ± SE',f4(B1)+' ± '+f4(se1)+'  (p '+pTxt(zP2(z1))+')'],['Odds ratio per +1 x',f4(Math.exp(B1))],['Odds ratio 95% CI',f4(Math.exp(B1-1.96*se1))+' to '+f4(Math.exp(B1+1.96*se1))],['McFadden pseudo-R²',f4(1-ll/ll0)],['Accuracy at 0.5 cutoff',f4(acc/n*100)+' %'],['N (y=1 / y=0)',n+' ('+n1+' / '+(n-n1)+')'],['x giving P = 0.5',f4(-B0/B1)]],'Y = '+cname(columns[ci])+', X = '+cname(columns[xi])+'. Wald p-values.'); }
-  function wilcoxon(){ const ci=cc(); if(ci<0) return setStatus('Select the first column.'); const j=columns[ci+1]?ci+1:ci-1; if(!columns[j]) return setStatus('Need two columns.'); const x=nv(columns[ci]),y=nv(columns[j]),d=[];
+  function wilcoxon(){ const ci=cc(); if(ci<0) return setStatus('Select the first column.'); const j=nxt(ci); if(!columns[j]) return setStatus('Need two columns.'); const x=nv(columns[ci]),y=nv(columns[j]),d=[];
     for(let i=0;i<numRows;i++) if(!isNaN(x[i])&&!isNaN(y[i])&&x[i]!==y[i]) d.push(x[i]-y[i]); const n=d.length; if(n<6) return setStatus('Need at least 6 non-zero paired differences.');
     const rk=rkArr(d.map(Math.abs)), Wp=d.reduce((t,v,i)=>t+(v>0?rk[i]:0),0), mu=n*(n+1)/4, cnt={}; d.forEach(v=>{ const k=Math.abs(v); cnt[k]=(cnt[k]||0)+1; });
-    const tie=Object.values(cnt).reduce((t,c)=>t+c**3-c,0), sg=Math.sqrt(n*(n+1)*(2*n+1)/24-tie/48); if(!sg) return setStatus('Test undefined.'); const dd=Wp-mu, zz=(dd-0.5*Math.sign(dd))/sg;
-    report('Wilcoxon Signed-Rank Test',['Quantity','Value'],[['Pair',cname(columns[ci])+' − '+cname(columns[j])],['Non-zero pairs',n],['W⁺ (sum of positive ranks)',f4(Wp)],['z (continuity-corrected)',f4(zz)],['p (two-tailed, normal approx.)',pTxt(zP2(zz))]],'Non-parametric alternative to the paired t-test.'); }
-  function levene(){ const g=columns.map(c=>({n:cname(c),a:goodNums(c)})).filter(q=>q.a.length>=2); if(g.length<2) return setStatus('Need at least 2 columns with 2+ numbers each.');
+    const tie=Object.values(cnt).reduce((t,c)=>t+c**3-c,0), sg=Math.sqrt(n*(n+1)*(2*n+1)/24-tie/48); if(!sg) return setStatus('Test undefined.'); const dd=Wp-mu, zz=(dd-0.5*Math.sign(dd))/sg, ex=tie?null:psExact.wsr(Wp,n);
+    report('Wilcoxon Signed-Rank Test',['Quantity','Value'],[['Pair',cname(columns[ci])+' − '+cname(columns[j])],['Non-zero pairs',n],['W⁺ (sum of positive ranks)',f4(Wp)],['z (continuity-corrected)',f4(zz)],[ex===null?'p (two-tailed, normal approx.)':'p (two-tailed, exact)',pTxt(ex===null?zP2(zz):ex)]],'Non-parametric alternative to the paired t-test.'); }
+  function levene(){ const g=psGroupCols(2).map(i=>({n:cname(columns[i]),a:goodNums(columns[i])})); if(g.length<2) return setStatus('Need at least 2 columns with 2+ numbers each.');
     const dv=g.map(q=>{ const md=median(q.a); return q.a.map(v=>Math.abs(v-md)); }), N=dv.reduce((t,a)=>t+a.length,0), k=g.length, gm=dv.flat().reduce((x,y)=>x+y,0)/N;
     const ssb=dv.reduce((t,a)=>t+a.length*(mean(a)-gm)**2,0), ssw=dv.reduce((t,a)=>t+a.reduce((x,v)=>x+(v-mean(a))**2,0),0); if(!ssw||N<=k) return setStatus('Test undefined (no spread in deviations).'); const F=(ssb/(k-1))/(ssw/(N-k)), p=fDistPValue(F,k-1,N-k);
     report('Brown–Forsythe / Levene Test (equal variances)',['Quantity','Value'],[['Groups',k],['N',N],['F',f4(F)],['df',(k-1)+', '+(N-k)],['p-value',pTxt(p)]].concat(g.map(q=>['SD of '+q.n,f4(stdev(q.a))])),p<0.05?'Variances differ at α = 0.05.':'No evidence that variances differ at α = 0.05.'); }
@@ -553,7 +564,7 @@
         {type:'bar',label:'Min–Max',data:st.map(v=>[v.mn,v.mx]),backgroundColor:'#555',barPercentage:.03,categoryPercentage:.8,order:2,grouped:false}]},
        options:{scales:{y:axT('Value')}}}); }
   MENUS.Plot.push(['Box Plot (all columns)',boxPlot]);
-  MENUS.Statistics.push('-',['Two-Way ANOVA (rows × columns)',twoWay],['Logistic Regression (0/1 Y)',logistic],['Wilcoxon Signed-Rank (selected vs next)',wilcoxon],['Levene / Brown–Forsythe Test',levene],['Grubbs Outlier Test',grubbs],['Correlation 95% CI (Fisher z)',corrCI]);
+  MENUS.Statistics.push('-',['Two-Way ANOVA (rows × columns)',twoWay],['Logistic Regression (0/1 Y)',logistic],['Wilcoxon Signed-Rank (two columns)…',pick2('Wilcoxon signed-rank test',wilcoxon,'Each row is one pair.')],['Levene / Brown–Forsythe Test',levene],['Grubbs Outlier Test',grubbs],['Correlation 95% CI (Fisher z)',corrCI]);
   MENUS.Column.push('-',['New Column: Rolling SD…',rollSD],['New Column: Lag…',lagCol]);
 
   /* ---- round 9: multiple regression, VIF, covariance, Anderson-Darling, sign test, Fisher exact, bins, row mean, selection stats, report history ---- */
@@ -597,7 +608,7 @@
   function binCol(){ const ci=cc(); if(ci<0) return setStatus('Select a column first.'); showPrompt('Bin Column','<label>Number of equal-width bins (2–50)<br><input class="num" style="width:100%" id="pBnK" value="5"></label>',()=>{
       const k=parseInt(document.getElementById('pBnK').value); if(!(k>=2&&k<=50)) return setStatus('Enter 2 to 50.');
       calcCol('Bin'+k,n=>{ const a=n.filter(v=>!isNaN(v)), mn=__psMin([...a]), mx=__psMax([...a]); if(mn===mx){ setStatus('All values equal.'); return null; } return n.map(v=>isNaN(v)?'':Math.min(k,Math.floor((v-mn)/((mx-mn)/k))+1)); },'Bin index 1–'+k+' (equal width)'); }); }
-  function rowMean(){ const cs=columns.filter(c=>goodNums(c).length>=1); if(cs.length<2) return setStatus('Need at least 2 numeric columns.'); snapshotState(); const idx=columns.length, vals=[];
+  function rowMean(){ const cs=psGroupCols(1).map(i=>columns[i]); if(cs.length<2) return setStatus('Need at least 2 numeric columns.'); snapshotState(); const idx=columns.length, vals=[];
     for(let i=0;i<numRows;i++){ const r=cs.map(c=>parseFloat(c.values[i])).filter(v=>!isNaN(v)); vals.push(r.length?String(+mean(r).toPrecision(10)):''); }
     columns.push({name:colLetter(idx%26)+(idx>=26?Math.floor(idx/26):''),longName:'RowMean',type:'Y',values:vals}); rowsChanged('Added row-wise mean across '+cs.length+' numeric columns — new column '+columns[idx].name+'.'); }
   function history(){ if(!reportLog.length) return setStatus('No results yet — run a Statistics command first.');

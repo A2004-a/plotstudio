@@ -123,6 +123,24 @@
     return btn;
   }
   function hr(){ return document.createElement('hr'); }
+
+  /* Rebuilding a menu used to discard every button it did not know by name (38 analysis tools among them).
+     Remember what was there, then file whatever lost its place under a matching submenu. */
+  const kept = [];
+  function keepButtons(drop){ drop.querySelectorAll('button').forEach(b=>{ if(!b.classList.contains('ps-subtrig')) kept.push([drop, b]); }); }
+  function refile(drop, groups, moreId){
+    const seen = new Set(), text = b=>b.textContent.replace(/\s+new$/i, '').trim();
+    const lost = kept.filter(([d, b])=>d === drop && !b.isConnected && text(b)).map(x=>x[1]).filter(b=>!seen.has(b.id || text(b)) && seen.add(b.id || text(b)));
+    lost.forEach(b=>b.querySelectorAll('.tag').forEach(t=>{ if(/new/i.test(t.textContent)) t.remove(); }));
+    if(!lost.length) return [];
+    const last = {re:/./, id:moreId, label:'⋯ More tools…'};
+    groups.concat(last).forEach(g=>{
+      const mine = lost.filter(b=>!b.isConnected && g.re.test(text(b))); if(!mine.length) return;
+      if(g.into && $(g.into + '_drop')){ $(g.into + '_drop').appendChild(hr()); mine.forEach(b=>$(g.into + '_drop').appendChild(b)); }
+      else { const s = makeSubmenu(g.id, g.label, mine); const before = g.before && $(g.before); if(before && before.parentElement === drop) before.before(s); else drop.appendChild(s); }
+    });
+    return lost;
+  }
   function mkActionBtn(id, text, onclick){
     let b = $(id);
     if(!b){
@@ -221,8 +239,9 @@
       $('mSaveTemplate'), $('mApplyTemplate')
     ]);
 
-    drop.innerHTML = '';
+    keepButtons(drop); drop.innerHTML = '';
     [np, ns, hr(), impSub, hr(), sv, ld, vh, hr(), expSub, tplSub].forEach(n=>{ if(n) drop.appendChild(n); });
+    refile(drop, [{re:/Templates Gallery/, into:'mFileTplSub'}], 'mFileMoreSub');
   }
 
   /* ---- 3. Optimize Worksheet Menu (25 rows -> 11 crisp rows + Columns/Rows & Wrangling submenus) ---- */
@@ -270,8 +289,9 @@
     ]);
     const statsR = $('mSheetStatsRow');
 
-    drop.innerHTML = '';
+    keepButtons(drop); drop.innerHTML = '';
     [ac, ar, crSub, hr(), fx, af, mtxSub, hr(), wrSub, statsR].forEach(n=>{ if(n) drop.appendChild(n); });
+    refile(drop, [{re:/Matrix/, into:'mWsMatrixSub'}, {re:/./, into:'mWsWrangleSub'}], 'mWsMoreSub');
   }
 
   /* ---- 4. Optimize Graph Menu (categorized Plot types + Axis Master & Layout quick links) ---- */
@@ -296,7 +316,7 @@
     const sub3 = makeSubmenu('mGrRadSub', '🥧 Pie, Polar & Radar…', grp3);
     const sub4 = makeSubmenu('mGr3dSub', '🌐 3D, Heatmap & Contour…', grp4.length ? grp4 : [mkActionBtn('mGrHeatFallback','Heatmap',()=>{ const sel=$('chartTypeSelect'); if(sel){ sel.value='heatmap'; } if(typeof switchView==='function') switchView('graph'); if(typeof plotGraph==='function') plotGraph(); })]);
 
-    drop.innerHTML = '';
+    keepButtons(drop); drop.innerHTML = '';
     drop.appendChild(mkActionBtn('mGrPlotNow', '▶ Plot / Refresh Graph', ()=>{ if(typeof switchView==='function') switchView('graph'); if(typeof plotGraph==='function') plotGraph(); }));
     drop.appendChild(mkActionBtn('mGrAxisPro', '📐 Axis Master Pro (Scales/Breaks)…', ()=>{ if(window.PS_AXIS_PRO) window.PS_AXIS_PRO.open('y'); }));
     drop.appendChild(mkActionBtn('mGrPlotDet', '🎛 Unified Plot Details…', ()=>{ const b=$('psPlotDetailsQuickBtn'); if(b) b.click(); }));
@@ -346,8 +366,19 @@
     ]);
 
     const stBtn = $('aStats'), imgBtn = $('aImage');
-    drop.innerHTML = '';
-    [stBtn, hr(), fitSub, sigSub, statSub, hr(), imgBtn].forEach(n=>{ if(n) drop.appendChild(n); });
+    keepButtons(drop); drop.innerHTML = '';
+    const imgRule = hr(); imgRule.id = 'mAnImgRule';
+    [stBtn, hr(), fitSub, sigSub, statSub, imgRule, imgBtn].forEach(n=>{ if(n) drop.appendChild(n); });
+    refile(drop, [
+      {re:/Cross-Validate|Multi-Peak|Dose|Calibration/, into:'mAnFitSub'},
+      {re:/Smoothing|Interpolate|Spectral|Spectrogram|Autocorr|Convolution|Wavelet/, into:'mAnSigSub'},
+      {re:/Regression|Ridge/, id:'mAnRegSub', label:'📈 Regression Models…', before:'mAnImgRule'},
+      {re:/Principal|k-means|Clustering|ROC/, id:'mAnMultiSub', label:'🧭 Multivariate, Clustering & ROC…', before:'mAnImgRule'},
+      {re:/Forecast|Trend|Changepoint/, id:'mAnFcSub', label:'🔮 Time Series & Forecast…', before:'mAnImgRule'},
+      {re:/Agreement|Reliability/, id:'mAnAgrSub', label:'🤝 Agreement & Reliability…', before:'mAnImgRule'},
+      {re:/Monte Carlo|ODE/, id:'mAnSimSub', label:'🎲 Simulation & ODE…', before:'mAnImgRule'},
+      {re:/./, into:'mAnStatSub'}
+    ], 'mAnMoreSub');
   }
 
   /* ---- 6. Optimize Automation Menu ---- */
@@ -508,7 +539,9 @@
       lastCandCount = cands.length;
       cands.forEach(el=>el.classList.remove('ps-menu-ovf'));
       closeOvfPop();
-      if(ovfMoreBtn) ovfMoreBtn.style.display = 'none';
+      const second = window.psMenuIsSecondary ? cands.filter(window.psMenuIsSecondary) : [];
+      second.forEach(el=>el.classList.add('ps-menu-ovf'));
+      if(ovfMoreBtn) ovfMoreBtn.style.display = second.length ? '' : 'none';
       if(srch){ srch.style.display = ''; if(srch.parentNode === mb && mb.lastElementChild !== srch) mb.appendChild(srch); }
       return;
     }
@@ -585,7 +618,7 @@
     if(e.key === 'Escape'){ closeEverything(); closeOvfPop(); }
   });
 
-  window.PS_MENU_OPT = { applyAll, layoutMenubar, placeFixedDrop, closeEverything };
+  window.PS_MENU_OPT = { makeSubmenu, applyAll, layoutMenubar, placeFixedDrop, closeEverything };
   if(window.PSX && PSX.bump){
     PSX.bump('v149', 259, 'Menu & Menubar Overlap Optimization: viewport-clamped fixed menus across File, Edit, Worksheet, Graph, Analysis, Automation, and Apps with cascading submenus, desktop touch-height guard, unified overflow More button, dark-mode popup consistency, and z-index stacking hierarchy.');
   }

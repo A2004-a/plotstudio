@@ -188,7 +188,7 @@ function welch(x,fs,nper,ovl,wt,dt,scal){const n=x.length;let N=1;while(N*2<=Mat
      H.re.forEach((v,i)=>{const p=Math.atan2(H.im[i],v);if(i&&p-prev<-Math.PI)off+=2*Math.PI;else if(i&&p-prev>Math.PI)off-=2*Math.PI;prev=p;ph.push(p+off)});
      const fs=+cvF.value>0?+cvF.value:1,inst=ph.map((p,i)=>i?(p-ph[i-1])*fs/(2*Math.PI):0);inst[0]=inst[1]||0;
      if(cvW.checked){P.addCol('Envelope',env);P.addCol('Phase (rad)',ph);P.addCol('Inst. frequency',inst)}
-     const mi=inst.slice(2,-2).sort((a,b)=>a-b),med=mi.length?mi[mi.length>>1]:0;
+     const mi=inst.slice(2,-2).sort((a,b)=>a-b),med=mi.length?(mi[(mi.length-1)>>1]+mi[mi.length>>1])/2:0;
      setTimeout(()=>P.chart('Hilbert envelope — '+nm,'Median instantaneous frequency ≈ '+fm(med,5)+' (units of fs). Envelope = |analytic signal|; phase is unwrapped. Edge samples are less reliable.',{type:'scatter',data:{datasets:[
       {label:'Signal',data:xy(A),showLine:true,borderColor:'#3b6fb6',pointRadius:0,borderWidth:1,fill:false},
       {label:'Envelope',data:xy(env),showLine:true,borderColor:'#d62828',pointRadius:0,borderWidth:1.8,fill:false},
@@ -229,7 +229,7 @@ function welch(x,fs,nper,ovl,wt,dt,scal){const n=x.length;let N=1;while(N*2<=Mat
  function id4(a,d){const h=a.length,n=2*h,o=new Array(n).fill(0);for(let i=0;i<h;i++)for(let k=0;k<4;k++){const j=(2*i+k)%n;o[j]+=H4[k]*a[i]+G4[k]*d[i]}return o}
  function denoise(x,kind,levels,mode){let n=x.length,block=1<<levels,N=Math.ceil(n/block)*block;const pad=new Array(N);for(let i=0;i<N;i++){let idx=i<n?i:(2*n-2-i);if(idx<0)idx=-idx;pad[i]=x[Math.max(0,Math.min(n-1,idx))]}const F=kind==='haar'?haar:d4,I=kind==='haar'?ihaar:id4,det=[];let a=pad;
   for(let l=0;l<levels;l++){const r=F(a);det.push(r[1]);a=r[0]}
-  const d1=det[0].map(Math.abs).sort((p,q)=>p-q),sig=d1[d1.length>>1]/0.6745,thr=sig*Math.sqrt(2*Math.log(N));
+  const d1=det[0].map(Math.abs).sort((p,q)=>p-q),sig=(d1[(d1.length-1)>>1]+d1[d1.length>>1])/2/0.6745,thr=sig*Math.sqrt(2*Math.log(N));
   det.forEach((d,l)=>{for(let i=0;i<d.length;i++){const v=d[i],av=Math.abs(v);d[i]=mode==='hard'?(av>thr?v:0):(av>thr?Math.sign(v)*(av-thr):0)}});
   for(let l=levels-1;l>=0;l--)a=I(a,det[l]);return{y:a.slice(0,n),thr,sig}}
  P.cwt=cwt;P.waveDenoise=denoise;

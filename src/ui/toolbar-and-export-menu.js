@@ -19,7 +19,7 @@
 ;
 /* ===== step 144: Ctrl+D fill down, Ctrl+R fill right, Ctrl+Shift+D fill series (numbers & Text1, Text2…); also added to the cell right-click menu ===== */
 (function(){
- const sel=()=>{const tds=[...document.querySelectorAll('#sheet td.cell-selected, #sheet td.cell-range')]; if(!tds.length)return null;
+ const sel=()=>{const q=window.selRangeBounds&&selRangeBounds(); if(q)return {c0:q.ciMin,c1:q.ciMax,r0:q.riMin,r1:Math.min(q.riMax,numRows-1)}; const tds=[...document.querySelectorAll('#sheet td.cell-selected, #sheet td.cell-range')]; if(!tds.length)return null;
    let c0=1e9,c1=-1,r0=1e9,r1=-1; tds.forEach(td=>{const i=td.querySelector('input'); if(!i)return; const c=+i.dataset.ci,r=+i.dataset.ri; c0=Math.min(c0,c);c1=Math.max(c1,c);r0=Math.min(r0,r);r1=Math.max(r1,r);});
    return c1<0?null:{c0,c1,r0,r1};};
  const done=m=>{renderSheet(); try{scheduleAutosave();}catch(e){} try{setStatus(m);}catch(e){}};
@@ -33,7 +33,9 @@
  function series(){const b=sel(); if(!b||b.r1<=b.r0){try{setStatus('Select a column range with a start value (and optionally a second value for the step).');}catch(e){} return;}
    snapshotState(); let n=0;
    for(let c=b.c0;c<=b.c1;c++){const v=columns[c].values, a=v[b.r0], a2=v[b.r0+1];
-     const x0=parseFloat(a), x1=parseFloat(a2);
+     const num=t=>String(t??'').trim()===''?NaN:Number(t), x0=num(a), x1=num(a2);
+     const D=t=>/^\d{4}-\d\d-\d\d$/.test(t)?Date.parse(t+'T00:00:00Z'):NaN, d0=D(a), d1=D(a2);
+     if(isFinite(d0)){ const st=isFinite(d1)&&b.r1-b.r0>=2?d1-d0:864e5; for(let r=b.r0+1;r<=b.r1;r++)v[r]=new Date(d0+st*(r-b.r0)).toISOString().slice(0,10); n++; continue; }
      if(a!==''&&!isNaN(x0)&&/^[\s+\-]?[\d.]/.test(String(a))){
        const hasStep=b.r1-b.r0>=2&&a2!==''&&!isNaN(x1)&&/^[\s+\-]?[\d.]/.test(String(a2)); const st=hasStep?x1-x0:1;
        const dec=Math.max((String(a).split('.')[1]||'').length,hasStep?(String(a2).split('.')[1]||'').length:0);

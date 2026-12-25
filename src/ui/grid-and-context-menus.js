@@ -157,10 +157,10 @@
  let last='';
  function update(){
   try{
-   const tds=document.querySelectorAll('#sheet td.cell-selected, #sheet td.cell-range');
+   const sb=selRangeBounds(), tds=[]; if(sb&&(sb.ciMax-sb.ciMin+1)*(sb.riMax-sb.riMin+1)<=2e6)for(let c=sb.ciMin;c<=sb.ciMax;c++)for(let r=sb.riMin;r<=sb.riMax;r++)tds.push((columns[c]&&columns[c].values[r])??'');
    if(!tds.length){out.textContent='';last='';return;}
    let n=0,sum=0,mn=Infinity,mx=-Infinity,cnt=0;
-   tds.forEach(td=>{const inp=td.querySelector('input'); if(!inp)return; const raw=inp.value; if(raw==='')return; cnt++;
+   tds.forEach(raw=>{if(raw==='')return; cnt++;
      const x=parseFloat(String(raw).replace(/,/g,'')); if(isNaN(x)||!isFinite(x)||!/^[\s+\-]?[\d.]/.test(String(raw)))return;
      n++;sum+=x;if(x<mn)mn=x;if(x>mx)mx=x;});
    if(!n){out.textContent=cnt?('Count: '+cnt+' (text)'):'';last=out.textContent;return;}
@@ -181,6 +181,8 @@
  const letter=i=>{let s='',n=i;do{s=String.fromCharCode(65+n%26)+s;n=Math.floor(n/26)-1;}while(n>=0);return s;};
  const done=()=>{renderSheet();try{scheduleAutosave();}catch(e){}};
  function bounds(inp){
+  /* the whole selection, including rows scrolled out of view */
+  const sb=selRangeBounds(), ic=+inp.dataset.ci, ir=+inp.dataset.ri; if(sb&&ic>=sb.ciMin&&ic<=sb.ciMax&&ir>=sb.riMin&&ir<=sb.riMax)return {c0:sb.ciMin,c1:sb.ciMax,r0:sb.riMin,r1:Math.min(sb.riMax,numRows-1)};
   const tds=[...document.querySelectorAll('#sheet td.cell-selected, #sheet td.cell-range')];
   const t=inp&&inp.closest('td');
   if(t&&tds.includes(t)){let a=1e9,A=-1,r=1e9,R=-1;
@@ -225,7 +227,7 @@
   const b=bounds(inp), nr=b.r1-b.r0+1, nc=b.c1-b.c0+1;
   ctxMenu(e.clientX,e.clientY,[
    ['Copy',()=>{navigator.clipboard.writeText(rangeText(b)).then(()=>note('Copied '+nr+'×'+nc+' cell(s)')).catch(()=>document.execCommand('copy'));},'Ctrl+C'],
-   ['Cut',()=>{navigator.clipboard.writeText(rangeText(b)).then(()=>clearR(b));},'Ctrl+X'],
+   ['Cut',()=>{navigator.clipboard.writeText(rangeText(b)).then(()=>clearR(b)).catch(()=>note('Cut was blocked here; press Ctrl+X (Cmd+X on a Mac) instead. Nothing was removed.'));},'Ctrl+X'],
    ['Paste',()=>paste(inp,b),'Ctrl+V'],
    ['Clear contents',()=>clearR(b),'Del'],
    '-',

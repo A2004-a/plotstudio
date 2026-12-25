@@ -220,8 +220,8 @@
     const w = 1.959964 * Math.sqrt((n * (n - 1) * (2 * n + 5)) / 18);
     const M1 = Math.max(0, Math.round((N - w) / 2));
     const M2 = Math.min(N - 1, N - M1 - 1);
-    const slopeLo = slopes[Math.min(N - 1, M1 + K)];
-    const slopeHi = slopes[Math.min(N - 1, M2 + K)];
+    const slopeLo = slopes[Math.min(N - 1, Math.max(0, M1 + K - 1))];
+    const slopeHi = slopes[Math.min(N - 1, M2 + K + 1)];
     const intLo = med(x.map((xv, i) => y[i] - slopeHi * xv).sort((a, b) => a - b));
     const intHi = med(x.map((xv, i) => y[i] - slopeLo * xv).sort((a, b) => a - b));
 

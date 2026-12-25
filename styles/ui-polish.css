@@ -1317,3 +1317,7 @@ html[data-hc] body[data-theme="dark"] #titlebar #omSearch {
   }
 }
 
+
+/* Off-window header/footer cells on wide sheets (see psMarkOffscreenCols) */
+table#sheet th.ps-th-off, table#sheet td.ps-th-off { position: static !important; background: none !important; box-shadow: none !important; }
+table#sheet .ps-th-off > * { display: none !important; }

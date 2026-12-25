@@ -179,7 +179,8 @@
     // Skewness & Excess Kurtosis
     let m3 = 0, m4 = 0;
     for(let i=0;i<n;i++){ const z = (vals[i] - m) / (s || 1e-12); m3 += z*z*z; m4 += z*z*z*z; }
-    const skew = m3 / n, kurt = m4 / n - 3;
+    /* bias-corrected G1 and G2, the same as Descriptive Statistics */
+    const skew = m3 * n / ((n - 1) * (n - 2)), kurt = m4 * n * (n + 1) / ((n - 1) * (n - 2) * (n - 3)) - 3 * (n - 1) * (n - 1) / ((n - 2) * (n - 3));
 
     // Grubbs Max Deviation Outlier Test
     let maxIdx = 0, maxDev = -1;
@@ -200,7 +201,7 @@
     const qq = sorted.map((v, i) => ({ x: normInv((i + 0.5) / n), y: (v - m) / (s || 1e-12), raw: v }));
 
     return {
-      n, mean: m, sd: s, median: sorted[n >> 1], skew, kurt,
+      n, mean: m, sd: s, median: n % 2 ? sorted[n >> 1] : (sorted[n/2 - 1] + sorted[n/2]) / 2, skew, kurt,
       ad2, ad2Mod, adP, isNormal: adP >= alpha,
       grubbs: { value: vals[maxIdx], index: maxIdx, G, Gcrit, p: pGrubbs, isOutlier: G > Gcrit },
       qq
@@ -225,7 +226,8 @@
     const sd = Math.sqrt(Math.max(1e-18, (n1 * n2 / 12) * ((N + 1) - ties / (N * (N - 1)))));
     const z = (Math.abs(U1 - mu) - 0.5) / sd;
     const p = 2 * (1 - normCdf(Math.max(0, z)));
-    return { U, z, p: clamp(p, 0, 1) };
+    const ex = ties ? null : psExact.mwu(U, n1, n2);
+    return { U, z, p: ex === null ? clamp(p, 0, 1) : ex, exact: ex !== null };
   }
 
   function wilcoxonSignedRank(a, b){
@@ -250,7 +252,8 @@
     const mu = n*(n+1)/4;
     const sd = Math.sqrt(Math.max(1e-18, n*(n+1)*(2*n+1)/24 - ties/48));
     const z = (Math.abs(wPlus - mu) - 0.5) / sd;
-    return { n, W, z, p: clamp(2 * (1 - normCdf(Math.max(0, z))), 0, 1) };
+    const ex = ties ? null : psExact.wsr(W, n);
+    return { n, W, z, p: ex === null ? clamp(2 * (1 - normCdf(Math.max(0, z))), 0, 1) : ex, exact: ex !== null };
   }
 
   /* ---- 3. Hypothesis Tests & Effect Size + TOST ---- */

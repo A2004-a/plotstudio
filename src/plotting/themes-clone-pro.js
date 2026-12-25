@@ -73,7 +73,7 @@
     if($('lineSizeSelect')) $('lineSizeSelect').value = String(t.lineSize || 2);
     if($('pointSizeSelect')) $('pointSizeSelect').value = String(t.pointSize || 3.5);
     if($('showLegend')) $('showLegend').checked = !!t.showLegend;
-    if($('showGrid') && t.showGrid) $('showGrid').value = String(t.showGrid);
+    if($('showGrid') && t.showGrid) $('showGrid').value = {off:'none', on:'solid', x:'solid', y:'solid'}[t.showGrid] || String(t.showGrid);
     const card = $('chartCard');
     const isAppDark = document.body.getAttribute('data-theme') === 'dark';
     if(card){
@@ -96,7 +96,7 @@
           const sc = ch.options.scales[k];
           if(!sc) return;
           if(!sc.grid) sc.grid = {};
-          sc.grid.display = t.showGrid === 'on' || (t.showGrid === k);
+          sc.grid.display = t.showGrid === 'x' || t.showGrid === 'y' ? t.showGrid === k : !!t.showGrid && !/^(off|none)$/.test(t.showGrid);
           if(t.bgColor === '#0f172a') sc.grid.color = 'rgba(148,163,184,0.22)';
           if(!sc.ticks) sc.ticks = {};
           if(t.inkColor) sc.ticks.color = t.inkColor;
@@ -165,7 +165,7 @@
         const py = v => pad.t + ph * (1 - (v - (yLo - 0.08 * spY)) / (1.16 * spY));
         let inner = '<rect width="'+W+'" height="'+H+'" fill="'+bg+'"/>';
         inner += '<text x="'+(W/2)+'" y="16" font-size="11.5" font-weight="700" text-anchor="middle" fill="'+ink+'">'+esc(yName)+' vs '+esc(cols[xColIdx].longName||cols[xColIdx].name)+'</text>';
-        if(t && t.showGrid && t.showGrid !== 'off'){
+        if(t && t.showGrid && !/^(off|none)$/.test(t.showGrid)){
           for(let g = 1; g < 4; g++){
             const gy = pad.t + (g / 4) * ph;
             inner += '<line x1="'+pad.l+'" y1="'+gy.toFixed(1)+'" x2="'+(pad.l+pw)+'" y2="'+gy.toFixed(1)+'" stroke="'+(bg==='#181e27'?'#2a3444':'#cbd5e1')+'" stroke-dasharray="3,2"/>';

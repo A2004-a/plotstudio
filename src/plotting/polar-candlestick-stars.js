@@ -72,7 +72,7 @@
   function sg(x,y,win,deg){ const n=x.length, h=(win-1)>>1; return x.map((_,i)=>{ let lo=Math.max(0,i-h), hi=Math.min(n-1,i+h); while(hi-lo+1<win&&(lo>0||hi<n-1)){ if(lo>0) lo--; if(hi-lo+1<win&&hi<n-1) hi++; } const idx=[]; for(let j=lo;j<=hi;j++) idx.push(j); return wlocal(x,y,i,idx,idx.map(()=>1),Math.min(deg,idx.length-1)); }); }
   function lowess(x,y,f){ const n=x.length, k=Math.max(3,Math.min(n,Math.ceil(f*n))); let rw=new Array(n).fill(1), out=y.slice();
     for(let it=0;it<3;it++){ out=x.map((_,i)=>{ const dist=x.map((t,j)=>[Math.abs(t-x[i]),j]).sort((a,b)=>a[0]-b[0]).slice(0,k), dm=dist[k-1][0]||1e-12; const idx=dist.map(d=>d[1]), w=dist.map((d,m)=>{ const u=d[0]/dm, t=u>=1?0:(1-u**3)**3; return t*rw[idx[m]]; }); if(w.reduce((a,b)=>a+b,0)<1e-12) return y[i]; return wlocal(x,y,i,idx,w,1); });
-      const res=y.map((v,i)=>Math.abs(v-out[i])), s=res.slice().sort((a,b)=>a-b), med=s[n>>1]||1e-12; rw=res.map(r=>{ const u=r/(6*med); return u>=1?0:(1-u*u)**2; }); } return out; }
+      const res=y.map((v,i)=>Math.abs(v-out[i])), s=res.slice().sort((a,b)=>a-b), med=(s[(n-1)>>1]+s[n>>1])/2||1e-12; rw=res.map(r=>{ const u=r/(6*med); return u>=1?0:(1-u*u)**2; }); } return out; }
   function gauss(x,y,sig){ return x.map((xi,i)=>{ let s=0,w=0; for(let j=0;j<x.length;j++){ const d=(x[j]-xi)/sig; if(Math.abs(d)>5) continue; const k=Math.exp(-.5*d*d); s+=k*y[j]; w+=k; } return w?s/w:y[i]; }); }
   function movavg(y,win){ const h=(win-1)>>1, n=y.length; return y.map((_,i)=>{ let s=0,c=0; for(let j=Math.max(0,i-h);j<=Math.min(n-1,i+h);j++){ s+=y[j]; c++; } return s/c; }); }
   function natSpline(x,y){ const n=x.length, h=[],al=[0]; for(let i=0;i<n-1;i++) h.push(x[i+1]-x[i]); for(let i=1;i<n-1;i++) al.push(3*((y[i+1]-y[i])/h[i]-(y[i]-y[i-1])/h[i-1]));

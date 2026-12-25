@@ -75,10 +75,11 @@
     else if(e.key==='Enter'){ e.preventDefault(); if(shown[sel]) run(shown[sel]); }
     else if(e.key==='Escape'){ close(); }
   });
+  window.PSCommandPalette={ list:()=>{ if(!cmds) scan(); return cmds; }, run };
   document.addEventListener('keydown',e=>{ if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&!e.altKey&&e.key.toLowerCase()==='k'){ e.preventDefault(); open(); } });
   /* a small ⌘ button in the menu bar so touch screens can open it too */
   const b=document.createElement('button'); b.className='m-stub'; b.textContent='⌘ Commands'; b.title='Command palette (Ctrl+K)'; b.dataset.en='⌘ Commands';
-  b.onclick=e=>{ e.stopPropagation(); open(); };
+  b.onclick=e=>{ e.stopPropagation(); if(window.PSSearchHub) PSSearchHub.open('all'); else open(); };
   const s=$('omSearch'); mb.insertBefore(b,s||null);
   /* rebuild the list whenever menus may have changed (after other scripts register items) */
   setTimeout(()=>{ cmds=null; },1500);
@@ -1164,16 +1165,18 @@
     niceTicks(lo,hi,Math.max(3,Math.floor(ph/42))).forEach(t=>{ const y=Y(t); ctx.strokeStyle='rgba(128,128,128,0.22)'; ctx.beginPath(); ctx.moveTo(mg.left,y); ctx.lineTo(mg.left+pw,y); ctx.stroke(); ctx.strokeStyle=ink; ctx.beginPath(); ctx.moveTo(mg.left-4,y); ctx.lineTo(mg.left,y); ctx.stroke(); ctx.fillStyle=ink; ctx.fillText(fmt(t,6),mg.left-7,y); });
     ctx.strokeStyle=ink; ctx.strokeRect(mg.left+0.5,mg.top+0.5,pw,ph);
     if(lo<0){ ctx.strokeStyle=ink; ctx.lineWidth=1.2; ctx.beginPath(); ctx.moveTo(mg.left,Y(0)); ctx.lineTo(mg.left+pw,Y(0)); ctx.stroke(); }
-    const geo=[];
+    const geo=[], late=[]; let lastR=-1e9; /* labels are thinned instead of overlapping */
+    ctx.font='11px sans-serif'; const every=Math.max(1,Math.ceil((rotate?15:Math.max(...bars.map(b=>ctx.measureText(b.label).width))+6)/slot));
     bars.forEach((b,i)=>{
       const cx=mg.left+slot*(i+0.5), x0=cx-bw/2, y1=Y(Math.max(b.from,b.to)), y2=Y(Math.min(b.from,b.to));
       ctx.fillStyle=b.kind==='pos'?S.pos:(b.kind==='neg'?S.neg:S.tot); ctx.fillRect(x0,y1,bw,Math.max(1,y2-y1));
       if(S.connect&&i<n-1){ const nx=mg.left+slot*(i+1.5)-bw/2; ctx.strokeStyle=_th.dark?'rgba(148,163,184,0.75)':'rgba(90,90,90,0.7)'; ctx.setLineDash([3,3]); ctx.lineWidth=1; ctx.beginPath(); ctx.moveTo(x0+bw,Y(b.cum)); ctx.lineTo(nx,Y(b.cum)); ctx.stroke(); ctx.setLineDash([]); }
-      if(S.labels){ ctx.fillStyle=ink; ctx.font='11px sans-serif'; ctx.textAlign='center'; const txt=(b.kind==='total'?'':(b.delta>0?'+':''))+fmt(b.delta,S.dec); const up=b.kind!=='neg'; ctx.textBaseline=up?'bottom':'top'; ctx.fillText(txt,cx,up?y1-3:y2+3); }
+      if(S.labels){ ctx.fillStyle=ink; ctx.font='11px sans-serif'; ctx.textAlign='center'; const txt=(b.kind==='total'?'':(b.delta>0?'+':''))+fmt(b.delta,S.dec); const up=b.kind!=='neg'; ctx.textBaseline=up?'bottom':'top'; const tw=ctx.measureText(txt).width/2; if(b.kind==='total'||(cx-tw>lastR+3&&!(bars[n-1].kind==='total'&&cx+tw>mg.left+slot*(n-0.5)-tw))){ late.push([txt,cx,up?y1-3:y2+3,up]); lastR=cx+tw; } }
       ctx.fillStyle=ink; ctx.font='11px sans-serif'; const ly=mg.top+ph+8;
-      if(rotate){ ctx.save(); ctx.translate(cx,ly); ctx.rotate(-Math.PI/4); ctx.textAlign='right'; ctx.textBaseline='middle'; ctx.fillText(b.label,4,4); ctx.restore(); } else { ctx.textAlign='center'; ctx.textBaseline='top'; ctx.fillText(b.label,cx,ly); }
+      if(b.kind==='total'?false:(i%every!==0||(bars[n-1].kind==='total'&&n-1-i<every))){} else if(rotate){ ctx.save(); ctx.translate(cx,ly); ctx.rotate(-Math.PI/4); ctx.textAlign='right'; ctx.textBaseline='middle'; ctx.fillText(b.label,4,4); ctx.restore(); } else { ctx.textAlign='center'; ctx.textBaseline='top'; ctx.fillText(b.label,cx,ly); }
       geo.push({x0,x1:x0+bw,b});
     });
+    ctx.font='11px sans-serif'; ctx.textAlign='center'; ctx.lineJoin='round'; late.forEach(q=>{ ctx.textBaseline=q[3]?'bottom':'top'; ctx.strokeStyle=_th.paper; ctx.lineWidth=3; ctx.strokeText(q[0],q[1],q[2]); ctx.fillStyle=ink; ctx.fillText(q[0],q[1],q[2]); }); ctx.lineWidth=1;
     ctx.fillStyle=dim; ctx.font='12px sans-serif'; ctx.textBaseline='alphabetic'; ctx.textAlign='center';
     const yl=($('yAxisLabelInput')&&$('yAxisLabelInput').value.trim())||d.name;
     ctx.save(); ctx.translate(13,mg.top+ph/2); ctx.rotate(-Math.PI/2); ctx.fillText(yl,0,0); ctx.restore();
@@ -1709,7 +1712,7 @@
   function dialog(){
     const o=S, row=(...q)=>'<div style="display:flex;gap:6px;margin-top:5px">'+q.map(x=>'<div style="flex:1">'+x+'</div>').join('')+'</div>';
     showPrompt('Top X Axis',
-      '<label><input type="checkbox" id="taOn"'+(o.on?' checked':'')+'> <b>Show a top X axis</b> with converted units</label>'+
+      '<label><input type="checkbox" id="taOn" checked> <b>Show a top X axis</b> with converted units</label>'+
       row('Conversion<br><select class="num" id="taPre" style="width:100%">'+PRE.map(p=>'<option value="'+p[0]+'"'+(o.preset===p[0]?' selected':'')+'>'+p[1]+'</option>').join('')+'</select>')+
       row('a (multiply)<br><input class="num" id="taA" style="width:100%" value="'+o.a+'">','b (add)<br><input class="num" id="taB" style="width:100%" value="'+o.b+'">','k (for k/x)<br><input class="num" id="taK" style="width:100%" value="'+o.k+'">')+
       '<div class="small" style="margin:3px 0">a, b are used by “Custom linear”; k by “Custom reciprocal”. Presets ignore them.</div>'+

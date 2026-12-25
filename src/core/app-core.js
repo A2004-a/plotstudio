@@ -97,25 +97,58 @@ let redoStack = [];
 const UNDO_LIMIT = 50;
 let suppressSnapshot = false;
 let _snapLastAt = 0, _snapLastCost = 0, _snapBytes = 0;
+/* Structural-sharing history: cell arrays are copied only when they differ from the previous snapshot, everything
+   else is kept as small JSON. (Was: JSON.stringify of the whole project for every step.) */
+let _snapLastVals = [];
+function _psSameVals(a, b){
+  if(a === b) return true;
+  if(!a || !b || a.length !== b.length) return false;
+  for(let i = 0; i < a.length; i++) if(a[i] !== b[i]) return false;
+  return true;
+}
+function psCaptureState(){
+  const vals = [], prev = _snapLastVals;
+  const skel = sheets.map(sh=>Object.assign({}, sh, {columns:(sh.columns||[]).map(c=>{
+    const v = c.values || [], k = vals.length;
+    let hit = _psSameVals(prev[k], v) ? prev[k] : null;
+    if(!hit) for(let q = Math.max(0, k-2); q <= k+2 && !hit; q++) if(q !== k && _psSameVals(prev[q], v)) hit = prev[q];
+    if(!hit) _snapBytes += v.length * 8;
+    vals.push(hit || v.slice());
+    return Object.assign({}, c, {values:k});
+  })}));
+  _snapLastVals = vals;
+  return {__ps:1, json:JSON.stringify({activeSheetIdx, sheets:skel, graphs, activeGraphIdx, reports, activeReportIdx}), vals};
+}
+function psExpandState(snap){
+  if(typeof snap === 'string') return JSON.parse(snap);
+  const st = JSON.parse(snap.json);
+  st.sheets.forEach(sh=>sh.columns.forEach(c=>{ c.values = snap.vals[c.values].slice(); }));
+  return st;
+}
+window.psExpandState = psExpandState;
+function _psTrimHistory(){
+  while(undoStack.length > UNDO_LIMIT) undoStack.shift();
+  if(_snapBytes > 200e6){ /* recount what is really retained; drop the oldest steps only when over the cap */
+    const count = ()=>{ const seen = new Set(); let b = 0; undoStack.forEach(x=>x.vals.forEach(v=>{ if(!seen.has(v)){ seen.add(v); b += v.length*8; } })); return b; };
+    _snapBytes = count();
+    while(_snapBytes > 200e6 && undoStack.length > 3){ undoStack.splice(0, Math.max(1, undoStack.length>>2)); _snapBytes = count(); }
+  }
+}
 function snapshotState(){
   if(suppressSnapshot) return;
-  /* step 1 perf: when a snapshot is expensive (big data), merge rapid-fire edits into ONE undo step
-     (the earliest pre-edit state is kept), and cap undo memory instead of keeping 50 full copies. */
   const now = performance.now();
-  if(_snapLastCost > 12 && undoStack.length && now - _snapLastAt < 400){ _snapLastAt = now; redoStack = []; return; }
+  if(_snapLastCost > 40 && undoStack.length && now - _snapLastAt < 400){ _snapLastAt = now; redoStack = []; return; }
   const t0 = performance.now();
   syncActiveSheetFromState();
   syncActiveGraphFromUI();
-  const snap = JSON.stringify({activeSheetIdx, sheets, graphs, activeGraphIdx, reports, activeReportIdx});
-  undoStack.push(snap); _snapBytes += snap.length;
-  const MAXB = 120e6; /* ~120M characters of undo history at most */
-  while(undoStack.length > UNDO_LIMIT || (_snapBytes > MAXB && undoStack.length > 3)){ _snapBytes -= undoStack.shift().length; }
+  undoStack.push(psCaptureState());
+  _psTrimHistory();
   redoStack = [];
   updateUndoRedoUI();
   _snapLastCost = performance.now() - t0; _snapLastAt = performance.now();
 }
 function restoreSnapshot(snap){
-  const state = JSON.parse(snap);
+  const state = psExpandState(snap);
   sheets = state.sheets;
   activeSheetIdx = state.activeSheetIdx;
   columns = sheets[activeSheetIdx].columns;
@@ -133,11 +166,12 @@ function doUndo(){
   if(!undoStack.length){ setStatus('Nothing to undo.'); return; }
   syncActiveSheetFromState();
   syncActiveGraphFromUI();
-  redoStack.push(JSON.stringify({activeSheetIdx, sheets, graphs, activeGraphIdx, reports, activeReportIdx}));
-  const snap = undoStack.pop();
+  redoStack.push(psCaptureState());
+  const snap = undoStack.pop(), inGrid = psInGrid();
   suppressSnapshot = true;
   restoreSnapshot(snap);
   suppressSnapshot = false;
+  if(inGrid) psRefocusCell();
   updateUndoRedoUI();
   setStatus('Undid last change.');
 }
@@ -145,11 +179,12 @@ function doRedo(){
   if(!redoStack.length){ setStatus('Nothing to redo.'); return; }
   syncActiveSheetFromState();
   syncActiveGraphFromUI();
-  undoStack.push(JSON.stringify({activeSheetIdx, sheets, graphs, activeGraphIdx, reports, activeReportIdx}));
-  const snap = redoStack.pop();
+  undoStack.push(psCaptureState());
+  const snap = redoStack.pop(), inGrid = psInGrid();
   suppressSnapshot = true;
   restoreSnapshot(snap);
   suppressSnapshot = false;
+  if(inGrid) psRefocusCell();
   updateUndoRedoUI();
   setStatus('Redid change.');
 }
@@ -198,7 +233,7 @@ async function doAutosave(force){
     }
     const dot = document.querySelector('#statusbar .dot');
     if(dot){ dot.style.background = '#7CFC9A'; }
-    setStatus((ok?'Autosaved \u00b7 ':'Autosaved (limited storage) \u00b7 ') + new Date().toLocaleTimeString());
+    if(!ok) setStatus('Autosaved (limited storage)'); /* normal saves show in the status bar indicator, so they no longer replace results */
     try{ if(window.__psAutosaveDone) window.__psAutosaveDone(meta); }catch(e){}
   }catch(e){ /* ignore autosave failures */ }
   finally{ _asBusy=false; _asLastEnd=performance.now(); if(_asAgain){ _asAgain=false; scheduleAutosave(); } }
@@ -209,6 +244,8 @@ function scheduleAutosave(){
   const wait=Math.min(8000, Math.max(1500, _asCost*25));
   autosaveTimer = setTimeout(()=>{ autosaveTimer=null; const run=()=>doAutosave(false); if(window.requestIdleCallback) requestIdleCallback(run,{timeout:3000}); else run(); }, wait);
 }
+/* used by the Mac app before it quits */
+window.psFlushAutosave = async ()=>{ clearTimeout(autosaveTimer); autosaveTimer = null; for(let i = 0; _asBusy && i < 40; i++) await new Promise(r=>setTimeout(r, 50)); if(_asDirty) await doAutosave(false); };
 document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState==='hidden'){ doAutosave(false); try{ flushMirror(); }catch(e){} } });
 window.addEventListener('pagehide', ()=>{ doAutosave(false); try{ flushMirror(); }catch(e){} });
 
@@ -2516,7 +2553,7 @@ function renderGraphTabs(){
   });
 }
 
-function setStatus(msg){ document.getElementById('statMsg').textContent = msg; }
+function setStatus(msg){ document.getElementById('statMsg').textContent = msg; window._psStatusAt = performance.now(); }
 function refreshCounts(){
   document.getElementById('statRows').textContent = 'Rows: '+numRows + (numRows>VIRTUALIZE_THRESHOLD ? ' (virtualized)' : '');
   document.getElementById('statCols').textContent = 'Columns: '+columns.length;
@@ -2528,15 +2565,32 @@ function refreshCounts(){
 const VIRTUALIZE_THRESHOLD = 300;
 const ROW_BUFFER = 60; // rows rendered above/below the visible viewport, so scrolling/keyboard-nav rarely hits the window edge
 let sheetRowHeight = 27; // re-measured after each virtualized render
+const PS_COL_VIRT = 30; // above this many columns only the ones near the viewport get cell inputs
+let _psColLeft = null;  // measured left edge of each column (n+1 entries)
+function computeColWindow(){
+  const n = columns.length;
+  if(n <= PS_COL_VIRT) return {cs:0, ce:n};
+  const wrap = document.getElementById('sheetWrap');
+  const x0 = (wrap ? wrap.scrollLeft : 0) - 500, x1 = (wrap ? wrap.scrollLeft + wrap.clientWidth : 1200) + 500;
+  const L = _psColLeft && _psColLeft.length === n + 1 ? _psColLeft : null;
+  if(!L) return {cs:Math.max(0, Math.floor(x0/110)), ce:Math.min(n, Math.ceil(x1/80))};
+  const at = x=>{ let lo = 0, hi = n; while(lo < hi){ const m = (lo+hi)>>1; if(L[m+1] <= x) lo = m+1; else hi = m; } return lo; };
+  return {cs:Math.min(n-1, at(x0)), ce:Math.min(n, at(x1) + 1)};
+}
+/* Browsers cap how tall an element can be (about 33 million px). Past PS_MAX_H the scrollbar is scaled, so every row stays reachable. */
+const PS_MAX_H = /firefox/i.test(navigator.userAgent) ? 15e6 : 30e6;
+function psScrollScale(viewH){ const full = numRows * sheetRowHeight; return full <= PS_MAX_H ? 1 : (PS_MAX_H - viewH) / (full - viewH); }
+function psTopRow(wrap){ return wrap ? Math.floor(wrap.scrollTop / psScrollScale(wrap.clientHeight) / sheetRowHeight + 1e-6) : 0; }
+function psScrollToRow(wrap, r){ wrap.scrollTop = Math.max(0, (r * sheetRowHeight - wrap.clientHeight / 2) * psScrollScale(wrap.clientHeight)); }
 function computeRowWindow(){
   if(numRows <= VIRTUALIZE_THRESHOLD) return {start:0, end:numRows};
   const wrap = document.getElementById('sheetWrap');
-  const scrollTop = wrap ? wrap.scrollTop : 0;
   const viewH = wrap ? wrap.clientHeight : 600;
-  const firstVisible = Math.floor(scrollTop / sheetRowHeight);
+  const firstVisible = psTopRow(wrap);
   const visibleCount = Math.ceil(viewH / sheetRowHeight);
-  const start = Math.max(0, firstVisible - ROW_BUFFER);
-  const end = Math.min(numRows, firstVisible + visibleCount + ROW_BUFFER);
+  const buf = columns.length > PS_COL_VIRT ? 24 : ROW_BUFFER;
+  const start = Math.max(0, Math.min(numRows - visibleCount, firstVisible) - buf);
+  const end = Math.min(numRows, firstVisible + visibleCount + buf);
   return {start, end};
 }
 let sheetScrollListenerAttached = false;
@@ -2545,23 +2599,28 @@ function attachSheetVirtualizationScrollListener(){
   if(sheetScrollListenerAttached) return;
   sheetScrollListenerAttached = true;
   document.getElementById('sheetWrap').addEventListener('scroll', ()=>{
-    if(numRows <= VIRTUALIZE_THRESHOLD) return;
+    if(numRows <= VIRTUALIZE_THRESHOLD && columns.length <= PS_COL_VIRT) return;
     if(sheetScrollRAF) return;
     sheetScrollRAF = requestAnimationFrame(()=>{
       sheetScrollRAF = null;
-      /* step 2 perf: only rebuild the grid when the visible rows get close to the edge of what is
-         already rendered (was: a full rebuild on every scroll frame). */
+      /* only the body rows are refreshed, and only when the viewport nears the edge of what is rendered */
       const rg = window.__psRowRange;
-      if(rg){
+      if(rg && rg.n === numRows && rg.nc === columns.length){
         const wrap = document.getElementById('sheetWrap');
-        const first = Math.floor(wrap.scrollTop / sheetRowHeight);
+        const first = psTopRow(wrap);
         const last = first + Math.ceil(wrap.clientHeight / sheetRowHeight);
-        const MARGIN = 20;
-        if((rg.start === 0 || first - MARGIN >= rg.start) && (rg.end >= numRows || last + MARGIN <= rg.end) && rg.n === numRows) return;
+        const M = columns.length > PS_COL_VIRT ? 6 : 20;
+        let ok = psScrollScale(wrap.clientHeight) === 1 && (rg.start === 0 || first - M >= rg.start) && (rg.end >= numRows || last + M <= rg.end);
+        if(ok && columns.length > PS_COL_VIRT){
+          const L = _psColLeft, a = wrap.scrollLeft, b = a + wrap.clientWidth;
+          ok = !!L && (rg.cs === 0 || L[rg.cs] <= a - 60) && (rg.ce >= columns.length || L[rg.ce] >= b + 60);
+        }
+        if(ok) return;
+        if(document.querySelector('#sheet tbody')){ renderSheetBody(); return; }
       }
       renderSheet();
     });
-  });
+  }, {passive:true});
 }
 
 function escHdr(v){ return String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
@@ -2575,18 +2634,23 @@ function psBuildSheetStatsRowHtml(){
   const ex = window._excludedRowIndices;
   columns.forEach((c)=>{
     if(c.type === 'none' || c.type === 'disregard'){
-      const filled = c.values.filter(x => x !== undefined && String(x).trim() !== '').length;
+      let filled = 0;
+      for(let r=0; r<c.values.length; r++){ const x = c.values[r]; if(x !== undefined && x !== '' && String(x).trim() !== '') filled++; }
       fCells += `<td class="ps-sum-cell"><span class="ps-sum-main">n=${filled}</span><span class="ps-sum-sub">${psEsc(c.type==='disregard'?'disregard':'text')}</span></td>`;
       return;
     }
-    const unmaskedRaw = [];
+    /* date parsing stops at the first non-date cell, so numeric columns cost one test instead of one per row */
+    const dtParsed = [];
+    let isDateSummary = true;
     for(let r=0; r<c.values.length; r++){
       if(ex && ex.has && ex.has(r)) continue;
       const sv = c.values[r] === undefined ? '' : String(c.values[r]).trim();
-      if(sv !== '') unmaskedRaw.push(sv);
+      if(sv === '') continue;
+      const d = psParseDateTime(sv);
+      if(!d){ isDateSummary = false; break; }
+      dtParsed.push(d);
     }
-    const dtParsed = unmaskedRaw.length ? unmaskedRaw.map(psParseDateTime) : [];
-    const isDateSummary = dtParsed.length > 0 && dtParsed.every(d => !!d);
+    if(!dtParsed.length) isDateSummary = false;
     if(isDateSummary){
       let dLo = Infinity, dHi = -Infinity, kLo = dtParsed[0].kind, kHi = dtParsed[0].kind;
       dtParsed.forEach(d=>{ if(d.ms < dLo){ dLo = d.ms; kLo = d.kind; } if(d.ms > dHi){ dHi = d.ms; kHi = d.kind; } });
@@ -2600,7 +2664,7 @@ function psBuildSheetStatsRowHtml(){
     } else {
       const m = mean(nums);
       const sd = nums.length > 1 ? stdev(nums) : NaN;
-      const lo = __psMin([...nums]), hi = __psMax([...nums]);
+      const lo = __psMin(nums), hi = __psMax(nums);
       fCells += `<td class="ps-sum-cell" title="N=${nums.length}, Mean=${fmtS(m)}, SD=${isFinite(sd)?fmtS(sd):'—'}, Min=${fmtS(lo)}, Max=${fmtS(hi)}"><span class="ps-sum-main">${fmtS(m)}${isFinite(sd)?' ± '+fmtS(sd):''}</span><span class="ps-sum-sub">n=${nums.length} · [${fmtS(lo)}, ${fmtS(hi)}]</span></td>`;
     }
   });
@@ -2622,8 +2686,260 @@ function psUpdateSheetStatsFooter(){
     table.appendChild(foot);
   }
   foot.innerHTML = psBuildSheetStatsRowHtml();
+  psMarkOffscreenCols();
 }
 window.psUpdateSheetStatsFooter = psUpdateSheetStatsFooter;
+
+/* ---- keyboard focus and ranges in the grid ---- */
+function psInGrid(){ const a = document.activeElement; return !!(a && a.closest && a.closest('#sheet td') && a.dataset.ri !== undefined); }
+/* put the keyboard in a cell without disturbing the selected range */
+function psRefocusCell(at){
+  const f = at || selFocus; if(!f) return null;
+  const el = document.getElementById('cell_'+f.ri+'_'+f.ci); if(!el) return null;
+  const a = selAnchor, b = selFocus; window.__psShiftNav = true;
+  try{ el.focus({preventScroll:true}); el.select(); }finally{ window.__psShiftNav = false; }
+  selAnchor = a; selFocus = b; updateSelectionVisual(true); return el;
+}
+function psRangeIsMulti(){ const b = selRangeBounds(); return !!b && (b.ciMax > b.ciMin || b.riMax > b.riMin); }
+function psClearRange(b, verb){
+  snapshotState();
+  for(let ci=b.ciMin; ci<=b.ciMax; ci++) for(let ri=b.riMin; ri<=b.riMax; ri++) if(columns[ci] && ri < numRows) columns[ci].values[ri] = '';
+  renderSheet(); psRefocusCell(); scheduleAutosave();
+  try{ if(window.PS_REACTIVE) PS_REACTIVE.markDirty(['sheet','cols','fx','stats','axis']); }catch(_){}
+  setStatus((verb||'Cleared')+' '+(b.ciMax-b.ciMin+1)*(b.riMax-b.riMin+1)+' cell(s).');
+}
+function psRangeText(b){
+  const rows = [];
+  for(let ri=b.riMin; ri<=b.riMax; ri++){ const row = []; for(let ci=b.ciMin; ci<=b.ciMax; ci++){ const v = columns[ci] && columns[ci].values[ri]; row.push(v === undefined || v === null ? '' : v); } rows.push(row.join('\t')); }
+  return rows.join('\n');
+}
+/* only part of one cell's text is highlighted: leave copy and cut to the text field */
+function psPartialText(t){ const n = t.selectionEnd - t.selectionStart; return n > 0 && n < t.value.length && !psRangeIsMulti(); }
+['copy','cut'].forEach(kind=>document.addEventListener(kind, e=>{
+  if(!psInGrid() || !e.clipboardData) return;
+  const t = document.activeElement, b = selRangeBounds(); if(!b || psPartialText(t)) return;
+  e.preventDefault(); e.clipboardData.setData('text/plain', psRangeText(b));
+  const n = (b.ciMax-b.ciMin+1)*(b.riMax-b.riMin+1);
+  if(kind === 'cut') psClearRange(b, 'Cut'); else setStatus('Copied '+n+' cell(s).');
+}));
+/* click selects a cell (typing replaces it), a second click edits, dragging selects a block */
+function psWireCellMouse(table){
+  let drag = null, timer = 0, px = 0, py = 0;
+  const wrap = document.getElementById('sheetWrap');
+  const isCell = t=>t && t.tagName === 'INPUT' && t.dataset.ri !== undefined && t.dataset.ci !== undefined;
+  const extend = ()=>{
+    const r = wrap.getBoundingClientRect(), x = Math.min(r.right-24, Math.max(r.left+4, px)), y = Math.min(r.bottom-24, Math.max(r.top+4, py));
+    const td = (document.elementFromPoint(x, y)||{closest(){}}).closest('#sheet tbody td'), inp = td && (td.querySelector('input[data-ri]') || td.classList.contains('rownum') && td.parentElement.querySelector('input[data-ri]'));
+    if(!inp) return;
+    const f = {ci:drag.row ? columns.length-1 : +inp.dataset.ci, ri:+inp.dataset.ri};
+    if(selFocus && f.ci === selFocus.ci && f.ri === selFocus.ri) return;
+    drag.moved = true; selAnchor = drag.from; selFocus = f; updateSelectionVisual(true);
+  };
+  table.addEventListener('mousedown', e=>{
+    const rn = e.button === 0 && e.target.closest && e.target.closest('td.rownum');
+    if(rn && Number.isInteger(+rn.dataset.ri)){
+      const ri = +rn.dataset.ri, from = {ci:0, ri:e.shiftKey && selAnchor ? selAnchor.ri : ri};
+      e.preventDefault(); selAnchor = from; selFocus = {ci:Math.max(0, columns.length-1), ri};
+      psRefocusCell({ci:(window.__psRowRange||{}).cs||0, ri}); updateSelectionVisual(); drag = {from, row:true}; return;
+    }
+    if(e.button !== 0 || !isCell(e.target) || matchMedia('(pointer:coarse)').matches) return;
+    const t = e.target, at = {ci:+t.dataset.ci, ri:+t.dataset.ri};
+    if(e.shiftKey && selAnchor){ e.preventDefault(); selFocus = at; updateSelectionVisual(); return; }
+    if(document.activeElement === t && !psRangeIsMulti()) { drag = {from:at, edit:t}; return; }
+    e.preventDefault();
+    if(document.activeElement && document.activeElement !== t) document.activeElement.blur();
+    const live = document.getElementById(t.id) || t; /* leaving the previous cell can re-draw the grid */
+    live.focus({preventScroll:true}); live.select(); selAnchor = at; selFocus = at; updateSelectionVisual(); drag = {from:at};
+  });
+  /* right-click inside the selection keeps it */
+  table.addEventListener('mousedown', e=>{
+    if(!(e.button === 2 || e.button === 0 && e.ctrlKey) || !isCell(e.target)) return;
+    const b = selRangeBounds(), ci = +e.target.dataset.ci, ri = +e.target.dataset.ri;
+    if(b && psRangeIsMulti() && ci >= b.ciMin && ci <= b.ciMax && ri >= b.riMin && ri <= b.riMax){ e.preventDefault(); e.stopImmediatePropagation(); }
+  }, true);
+  /* click a column letter to select the column, Shift-click for several */
+  table.addEventListener('click', e=>{
+    const top = e.target.closest && e.target.closest('th.colhead .oc-top'); if(!top || e.target.closest('.oc-desig,.oc-mx,.sortArrow,button,canvas')) return;
+    const ci = +top.closest('th').dataset.ci; if(!Number.isInteger(ci) || !numRows) return;
+    selAnchor = {ci:e.shiftKey && selAnchor ? selAnchor.ci : ci, ri:0}; selFocus = {ci, ri:numRows-1};
+    psRefocusCell({ci, ri:(window.__psRowRange||{}).start||0}); updateSelectionVisual();
+  });
+  table.addEventListener('dblclick', e=>{ const rn = e.target.closest && e.target.closest('td.rownum'); if(rn && Number.isInteger(+rn.dataset.ri)){ psToggleRowMaskRange(+rn.dataset.ri, +rn.dataset.ri); return; } if(isCell(e.target)){ const n = e.target.value.length; e.target.setSelectionRange(n, n); } });
+  document.addEventListener('mousemove', e=>{
+    if(!drag) return;
+    if(!(e.buttons & 1)){ drag = null; clearInterval(timer); timer = 0; return; }
+    px = e.clientX; py = e.clientY;
+    if(drag.edit){ if(document.elementFromPoint(px, py) === drag.edit) return; drag.edit.select(); drag.edit = null; }
+    e.preventDefault(); extend();
+    const r = wrap.getBoundingClientRect(), dx = px > r.right-20 ? 1 : px < r.left+4 ? -1 : 0, dy = py > r.bottom-20 ? 1 : py < r.top+4 ? -1 : 0;
+    clearInterval(timer); timer = 0;
+    if(dx || dy) timer = setInterval(()=>{ if(!drag) return clearInterval(timer); wrap.scrollLeft += dx*30; wrap.scrollTop += dy*44; extend(); }, 50);
+  });
+  document.addEventListener('mouseup', ()=>{
+    clearInterval(timer); timer = 0; const d = drag; drag = null;
+    if(d && d.moved){ updateSelectionVisual(); if(!psInGrid()) psRefocusCell(); }
+  });
+}
+
+/* One set of listeners for the whole grid (was five per cell, re-attached on every render). */
+function psWireCellEvents(table){
+  if(table.__psCellsWired) return;
+  table.__psCellsWired = true;
+  psWireCellMouse(table);
+  const isCell = t=>t && t.tagName === 'INPUT' && t.dataset.ri !== undefined && t.dataset.ci !== undefined;
+  /* the undo step is taken when a cell is really changed, not every time one is clicked */
+  const preEdit = (t, ci, ri)=>{
+    if(t._preEditSnapshotted) return;
+    const cur = columns[ci] && columns[ci].values[ri];
+    if(String(cur === undefined || cur === null ? '' : cur) === t.value) return;
+    snapshotState(); t._preEditSnapshotted = true;
+  };
+  table.addEventListener('focusin', e=>{
+    if(!isCell(e.target)) return;
+    const ci = +e.target.dataset.ci, ri = +e.target.dataset.ri;
+    if(!window.__psShiftNav){ selAnchor = {ci,ri}; }
+    e.target._orig = e.target.value;
+    selFocus = {ci,ri};
+    updateSelectionVisual();
+  });
+  table.addEventListener('click', e=>{
+    if(!isCell(e.target)) return;
+    const ci = +e.target.dataset.ci, ri = +e.target.dataset.ri;
+    if(e.shiftKey && selAnchor){ selFocus = {ci,ri}; } else { selAnchor = {ci,ri}; selFocus = {ci,ri}; }
+    updateSelectionVisual();
+  });
+  table.addEventListener('input', e=>{
+    if(!isCell(e.target)) return;
+    const ci = +e.target.dataset.ci, ri = +e.target.dataset.ri;
+    preEdit(e.target, ci, ri);
+    if(columns[ci]){ columns[ci].values[ri] = e.target.value; }
+    clearTimeout(window.__psFootLiveT);
+    window.__psFootLiveT = setTimeout(()=>{ try{ psUpdateSheetStatsFooter(); }catch(_){} }, numRows > 20000 ? 400 : 80);
+    scheduleAutosave();
+  });
+  table.addEventListener('change', e=>{
+    if(!isCell(e.target)) return;
+    const ci = +e.target.dataset.ci, ri = +e.target.dataset.ri;
+    if(!columns[ci]) return;
+    preEdit(e.target, ci, ri);
+    columns[ci].values[ri] = e.target.value;
+    e.target._preEditSnapshotted = false;
+    clearTimeout(window.__psFootLiveT);
+    window.__psFootLiveT = setTimeout(()=>{ try{ psUpdateSheetStatsFooter(); }catch(_){} }, numRows > 20000 ? 200 : 0);
+    scheduleAutosave();
+  });
+  table.addEventListener('keydown', e=>{
+    if(!isCell(e.target)) return;
+    const ci = +e.target.dataset.ci, ri = +e.target.dataset.ri;
+    if((e.ctrlKey||e.metaKey) && 'cxv'.includes(e.key.toLowerCase())){ return; /* the copy, cut and paste events do the work */ }
+    if((e.ctrlKey||e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase()==='z'){ e.preventDefault(); doUndo(); return; }
+    if((e.ctrlKey||e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase()==='a'){ e.preventDefault(); selAnchor = {ci:0, ri:0}; selFocus = {ci:columns.length-1, ri:numRows-1}; e.target.select(); updateSelectionVisual(); return; }
+    if((e.key==='Delete' || e.key==='Backspace') && psRangeIsMulti()){ e.preventDefault(); psClearRange(selRangeBounds()); return; }
+    if(e.key==='F2'){ e.preventDefault(); const n = e.target.value.length; e.target.setSelectionRange(n, n); return; }
+    if(e.key==='Escape'){
+      const t = e.target;
+      if(t._orig !== undefined && t.value !== t._orig){ t.value = t._orig; if(columns[ci]) columns[ci].values[ri] = t._orig; if(t._preEditSnapshotted){ undoStack.pop(); t._preEditSnapshotted = false; updateUndoRedoUI(); } scheduleAutosave(); try{ psUpdateSheetStatsFooter(); }catch(_){} }
+      t.select(); selAnchor = selFocus = {ci,ri}; updateSelectionVisual(); return;
+    }
+    if((e.ctrlKey||e.metaKey) && (e.key.toLowerCase()==='y' || (e.shiftKey && e.key.toLowerCase()==='z'))){ e.preventDefault(); doRedo(); return; }
+    let nci=ci, nri=ri, move=false;
+    if(e.shiftKey && e.key.startsWith('Arrow') && psRangeIsMulti()){ nci = selFocus.ci; nri = selFocus.ri; }
+    if(e.key==='ArrowDown'){ nri=Math.min(numRows-1,ri+1); move=true; }
+    else if(e.key==='ArrowUp'){ nri=Math.max(0,ri-1); move=true; }
+    else if(e.key==='ArrowLeft' && e.target.selectionStart===0){ nci=Math.max(0,ci-1); move=true; }
+    else if(e.key==='ArrowRight' && e.target.selectionEnd===e.target.value.length){ nci=Math.min(columns.length-1,ci+1); move=true; }
+    else if(e.key==='Enter'){ nri=e.shiftKey?Math.max(0,ri-1):Math.min(numRows-1,ri+1); move=true; }
+    else if(e.key==='PageDown'){ nri=Math.min(numRows-1,ri+20); move=true; }
+    else if(e.key==='PageUp'){ nri=Math.max(0,ri-20); move=true; }
+    else if(e.key==='Home' && e.target.selectionStart===0){ nci=0; if(e.ctrlKey||e.metaKey) nri=0; move=true; }
+    else if(e.key==='End' && e.target.selectionEnd===e.target.value.length){ nci=columns.length-1; if(e.ctrlKey||e.metaKey) nri=numRows-1; move=true; }
+    if((e.ctrlKey||e.metaKey) && (e.key==='ArrowDown'||e.key==='ArrowUp')){
+      /* Spreadsheet-style jump to the edge of the current data block */
+      const vals=columns[ci].values, dir=e.key==='ArrowDown'?1:-1, has=i=>vals[i]!==undefined&&String(vals[i]).trim()!=='';
+      let i=ri+dir; if(i>=0&&i<numRows){ if(has(ri)&&has(i)){ while(i+dir>=0&&i+dir<numRows&&has(i+dir)) i+=dir; } else { while(i>=0&&i<numRows&&!has(i)) i+=dir; i=Math.max(0,Math.min(numRows-1,i)); } nri=i; }
+      move=true;
+    }
+    else if((e.ctrlKey||e.metaKey) && (e.key==='ArrowLeft'||e.key==='ArrowRight')){ nci=e.key==='ArrowLeft'?0:columns.length-1; move=true; }
+    if(move){
+      e.preventDefault();
+      let next = table.querySelector(`input[data-ci="${nci}"][data-ri="${nri}"]`);
+      if(!next && (numRows > VIRTUALIZE_THRESHOLD || columns.length > PS_COL_VIRT)){
+        // Target row is outside the currently-rendered virtualization window — scroll to it and re-render.
+        const wrap = document.getElementById('sheetWrap');
+        if(nri < window.__psRowRange.start || nri >= window.__psRowRange.end) psScrollToRow(wrap, nri);
+        if(_psColLeft) wrap.scrollLeft = Math.max(0, _psColLeft[nci] - wrap.clientWidth/2);
+        renderSheetBody();
+        next = table.querySelector(`input[data-ci="${nci}"][data-ri="${nri}"]`);
+      }
+      if(next){ const ext=e.shiftKey&&e.key!=='Enter'; window.__psShiftNav=ext; try{ next.focus(); next.select(); }finally{ window.__psShiftNav=false; } if(!ext){ selAnchor={ci:nci,ri:nri}; } selFocus={ci:nci,ri:nri}; updateSelectionVisual(); next.scrollIntoView({block:'nearest',inline:'nearest'}); }
+    }
+  });
+}
+function psSheetRowsHtml(){
+  const {start, end} = computeRowWindow(), {cs, ce} = computeColWindow();
+  const nc = columns.length, frozenN = Math.min(psGetFrozenCols(), cs);
+  window.__psRowRange = {start, end, n:numRows, cs, ce, nc};
+  const colspan = nc + 1;
+  let html = '';
+  /* scaled scrollbar: place the rendered rows where the viewport is instead of at their true offset */
+  let above = start*sheetRowHeight, below = (numRows-end)*sheetRowHeight;
+  const wrapS = document.getElementById('sheetWrap');
+  if(wrapS && psScrollScale(wrapS.clientHeight) < 1){ above = Math.min(PS_MAX_H - (end-start)*sheetRowHeight, Math.max(0, wrapS.scrollTop - (psTopRow(wrapS)-start)*sheetRowHeight)); below = Math.max(0, PS_MAX_H - above - (end-start)*sheetRowHeight); }
+  if(start > 0){
+    html += `<tr class="spacerRow" style="height:${Math.round(above)}px;"><td colspan="${colspan}" style="padding:0; border:none;"></td></tr>`;
+  }
+  const cell = (ci, r)=>{
+    const c = columns[ci], v = c.values[r] !== undefined && c.values[r] !== null ? c.values[r] : '';
+    return `<td><input id="cell_${r}_${ci}" name="cell_${r}_${ci}" data-ci="${ci}" data-ri="${r}" value="${String(v).replace(/&/g,'&amp;').replace(/"/g,'&quot;')}"></td>`;
+  };
+  for(let r=start;r<end;r++){
+    const masked = _psRowMasked(r);
+    html += `<tr class="${masked?'ps-masked-row':''}"><td class="rownum${masked?' ps-row-masked':''}" data-ri="${r}" title="${masked?'Masked row (excluded from plots, stats & curve fits). Click to select, double-click to unmask.':'Row '+(r+1)+' — click to select row, double-click to mask/unmask.'}">${r+1}${masked?'<span class="ps-mask-dot">⊘</span>':''}</td>`;
+    for(let ci=0; ci<frozenN; ci++) html += cell(ci, r);
+    if(cs > frozenN) html += `<td class="ps-colgap" colspan="${cs-frozenN}"></td>`;
+    for(let ci=cs; ci<ce; ci++) html += cell(ci, r);
+    if(ce < nc) html += `<td class="ps-colgap" colspan="${nc-ce}"></td>`;
+    html += '</tr>';
+  }
+  if(end < numRows){
+    html += `<tr class="spacerRow" style="height:${Math.round(below)}px;"><td colspan="${colspan}" style="padding:0; border:none;"></td></tr>`;
+  }
+  return html;
+}
+/* Scroll path: swap only the rows. Header, sparklines, statistics, column lists and undo are untouched. */
+/* Wide sheets: header/footer cells outside the column window keep their box but drop sticky positioning and content,
+   so the browser paints ~20 of them instead of every column. */
+function psMarkOffscreenCols(){
+  const table = document.getElementById('sheet'), rg = window.__psRowRange;
+  if(!table || !rg || !_psColLeft) return;
+  const fz = psGetFrozenCols(), rows = [table.tHead && table.tHead.rows[0], table.tFoot && table.tFoot.rows[0]];
+  rows.forEach(tr=>{
+    if(!tr) return;
+    for(let k = 0; k < rg.nc; k++){ const c = tr.cells[k+1]; if(c) c.classList.toggle('ps-th-off', k >= fz && (k < rg.cs || k >= rg.ce)); }
+  });
+}
+function renderSheetBody(){
+  const table = document.getElementById('sheet'), tb = table && table.tBodies[0];
+  if(!tb) return;
+  const ae = document.activeElement;
+  const keep = ae && ae.id && tb.contains(ae) ? {id:ae.id, a:ae.selectionStart, b:ae.selectionEnd, edited:ae._preEditSnapshotted} : null;
+  tb.innerHTML = psSheetRowsHtml();
+  psMarkOffscreenCols();
+  if(psGetFrozenCols() > 0) psApplyFrozenColumns();
+  if(keep){
+    const el = document.getElementById(keep.id);
+    if(el){
+      const sa = selAnchor, sf = selFocus;
+      window.__psShiftNav = true;
+      try{ el.focus({preventScroll:true}); el.setSelectionRange(keep.a, keep.b); }catch(_){} finally{ window.__psShiftNav = false; }
+      el._preEditSnapshotted = keep.edited; selAnchor = sa; selFocus = sf;
+    }
+  }
+  updateSelectionVisual(true);
+  if(typeof window.psPaintCellFormats === 'function') window.psPaintCellFormats();
+}
+window.psRenderSheetBody = renderSheetBody;
+window.selRangeBounds = selRangeBounds; window.updateSelectionVisual = updateSelectionVisual; window.renderAnnotationList = renderAnnotationList; window.psRefocusCell = psRefocusCell; window.generateUniqueColName = generateUniqueColName; window.generateUniqueColNames = generateUniqueColNames;
 
 function renderSheet(){
   attachSheetVirtualizationScrollListener();
@@ -2652,96 +2968,48 @@ function renderSheet(){
     </th>`;
   });
   html += '</tr></thead><tbody>';
-  const {start, end} = computeRowWindow();
-  window.__psRowRange = {start, end, n:numRows};
-  const colspan = columns.length + 1;
-  if(start > 0){
-    html += `<tr class="spacerRow" style="height:${Math.round(start*sheetRowHeight)}px;"><td colspan="${colspan}" style="padding:0; border:none;"></td></tr>`;
-  }
-  for(let r=start;r<end;r++){
-    const masked = _psRowMasked(r);
-    html += `<tr class="${masked?'ps-masked-row':''}"><td class="rownum${masked?' ps-row-masked':''}" data-ri="${r}" title="${masked?'Masked row (excluded from plots, stats & curve fits). Click to select, double-click to unmask.':'Row '+(r+1)+' — click to select row, double-click to mask/unmask.'}">${r+1}${masked?'<span class="ps-mask-dot">⊘</span>':''}</td>`;
-    columns.forEach((c,ci)=>{
-      const v = c.values[r] !== undefined ? c.values[r] : '';
-      html += `<td><input id="cell_${r}_${ci}" name="cell_${r}_${ci}" data-ci="${ci}" data-ri="${r}" value="${String(v).replace(/"/g,'&quot;')}"></td>`;
-    });
-    html += '</tr>';
-  }
-  if(end < numRows){
-    html += `<tr class="spacerRow" style="height:${Math.round((numRows-end)*sheetRowHeight)}px;"><td colspan="${colspan}" style="padding:0; border:none;"></td></tr>`;
-  }
+  html += psSheetRowsHtml();
   html += '</tbody>';
   if(!isMatrixSh && window._psShowSheetStats !== false){
     html += `<tfoot id="sheetStatsFoot">${psBuildSheetStatsRowHtml()}</tfoot>`;
   }
+  table.style.tableLayout = ''; table.style.width = '';
+  /* re-drawing must not take the keyboard away from the cell in use */
+  const keepEl = psInGrid() ? document.activeElement : null, keep = keepEl && {id:keepEl.id, a:keepEl.selectionStart, b:keepEl.selectionEnd, snap:keepEl._preEditSnapshotted, orig:keepEl._orig, sa:selAnchor, sf:selFocus};
   table.innerHTML = html;
+  if(keep){
+    const el = document.getElementById(keep.id);
+    if(el){ window.__psShiftNav = true; try{ el.focus({preventScroll:true}); el.setSelectionRange(keep.a, keep.b); }catch(_){} finally{ window.__psShiftNav = false; } el._preEditSnapshotted = keep.snap; el._orig = keep.orig; selAnchor = keep.sa; selFocus = keep.sf; }
+  }
   // Re-measure actual row height from a real rendered row (font/padding-accurate) for next window calc
+  { /* moving to a cell must not leave it behind the fixed row numbers, header or totals; the header grows when sparklines load */
+    const wr = document.getElementById('sheetWrap');
+    const pad = () => {
+      const th0 = table.tHead && table.tHead.rows[0] && table.tHead.rows[0].cells[0];
+      if(wr && th0) wr.style.scrollPadding = Math.round(table.tHead.offsetHeight)+'px 6px '+(table.tFoot ? Math.round(table.tFoot.offsetHeight) : 0)+'px '+Math.round(th0.offsetWidth)+'px';
+    };
+    pad();
+    if(window.ResizeObserver && table.tHead){
+      if(window._psPadRO) window._psPadRO.disconnect();
+      window._psPadRO = new ResizeObserver(pad);
+      window._psPadRO.observe(table.tHead);
+      if(table.tFoot) window._psPadRO.observe(table.tFoot);
+    }
+  }
   const sampleRow = table.querySelector('tbody tr:not(.spacerRow)');
   if(sampleRow){ const h = sampleRow.getBoundingClientRect().height; if(h>4) sheetRowHeight = h; }
+  if(columns.length > PS_COL_VIRT){
+    const ths = table.tHead.rows[0].cells, wx = document.getElementById('sheetWrap'), base = wx.getBoundingClientRect().left - wx.scrollLeft;
+    _psColLeft = new Array(columns.length + 1);
+    for(let k = 0; k < columns.length; k++) _psColLeft[k] = ths[k+1].getBoundingClientRect().left - base;
+    _psColLeft[columns.length] = ths[columns.length].getBoundingClientRect().right - base;
+    for(let k = 0; k < columns.length; k++) ths[k+1].style.width = (_psColLeft[k+1] - _psColLeft[k]) + 'px';
+    ths[0].style.width = _psColLeft[0] + 'px';
+    table.style.tableLayout = 'fixed'; table.style.width = _psColLeft[columns.length] + 'px';
+    psMarkOffscreenCols();
+  } else { _psColLeft = null; table.style.tableLayout = ''; table.style.width = ''; }
 
-  table.querySelectorAll('td input').forEach(inp=>{
-    inp.addEventListener('focus', e=>{
-      const ci = +e.target.dataset.ci, ri = +e.target.dataset.ri;
-      if(!e.target._preEditSnapshotted){ snapshotState(); e.target._preEditSnapshotted = true; }
-      if(!e.shiftKey && !window.__psShiftNav){ selAnchor = {ci,ri}; }
-      selFocus = {ci,ri};
-      updateSelectionVisual();
-    });
-    inp.addEventListener('click', e=>{
-      const ci = +e.target.dataset.ci, ri = +e.target.dataset.ri;
-      if(e.shiftKey && selAnchor){ selFocus = {ci,ri}; } else { selAnchor = {ci,ri}; selFocus = {ci,ri}; }
-      updateSelectionVisual();
-    });
-    inp.addEventListener('input', e=>{
-      const ci = +e.target.dataset.ci, ri = +e.target.dataset.ri;
-      if(columns[ci]){ columns[ci].values[ri] = e.target.value; }
-      clearTimeout(window.__psFootLiveT);
-      window.__psFootLiveT = setTimeout(()=>{ try{ psUpdateSheetStatsFooter(); }catch(_){} }, 80);
-    });
-    inp.addEventListener('change', e=>{
-      const ci = +e.target.dataset.ci, ri = +e.target.dataset.ri;
-      columns[ci].values[ri] = e.target.value;
-      e.target._preEditSnapshotted = false;
-      psUpdateSheetStatsFooter();
-      scheduleAutosave();
-    });
-    inp.addEventListener('keydown', e=>{
-      const ci = +e.target.dataset.ci, ri = +e.target.dataset.ri;
-      if((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==='c'){ copySelection(); return; }
-      if((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==='v'){ return; /* let native paste handler run */ }
-      if((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==='z'){ e.preventDefault(); doUndo(); return; }
-      if((e.ctrlKey||e.metaKey) && (e.key.toLowerCase()==='y' || (e.shiftKey && e.key.toLowerCase()==='z'))){ e.preventDefault(); doRedo(); return; }
-      let nci=ci, nri=ri, move=false;
-      if(e.key==='ArrowDown'){ nri=Math.min(numRows-1,ri+1); move=true; }
-      else if(e.key==='ArrowUp'){ nri=Math.max(0,ri-1); move=true; }
-      else if(e.key==='ArrowLeft' && e.target.selectionStart===0){ nci=Math.max(0,ci-1); move=true; }
-      else if(e.key==='ArrowRight' && e.target.selectionEnd===e.target.value.length){ nci=Math.min(columns.length-1,ci+1); move=true; }
-      else if(e.key==='Enter'){ nri=e.shiftKey?Math.max(0,ri-1):Math.min(numRows-1,ri+1); move=true; }
-      else if(e.key==='PageDown'){ nri=Math.min(numRows-1,ri+20); move=true; }
-      else if(e.key==='PageUp'){ nri=Math.max(0,ri-20); move=true; }
-      else if(e.key==='Home' && e.target.selectionStart===0){ nci=0; if(e.ctrlKey||e.metaKey) nri=0; move=true; }
-      else if(e.key==='End' && e.target.selectionEnd===e.target.value.length){ nci=columns.length-1; if(e.ctrlKey||e.metaKey) nri=numRows-1; move=true; }
-      if((e.ctrlKey||e.metaKey) && (e.key==='ArrowDown'||e.key==='ArrowUp')){
-        /* Spreadsheet-style jump to the edge of the current data block */
-        const vals=columns[ci].values, dir=e.key==='ArrowDown'?1:-1, has=i=>vals[i]!==undefined&&String(vals[i]).trim()!=='';
-        let i=ri+dir; if(i>=0&&i<numRows){ if(has(ri)&&has(i)){ while(i+dir>=0&&i+dir<numRows&&has(i+dir)) i+=dir; } else { while(i>=0&&i<numRows&&!has(i)) i+=dir; i=Math.max(0,Math.min(numRows-1,i)); } nri=i; }
-        move=true;
-      }
-      else if((e.ctrlKey||e.metaKey) && (e.key==='ArrowLeft'||e.key==='ArrowRight')){ nci=e.key==='ArrowLeft'?0:columns.length-1; move=true; }
-      if(move){
-        e.preventDefault();
-        let next = table.querySelector(`input[data-ci="${nci}"][data-ri="${nri}"]`);
-        if(!next && numRows > VIRTUALIZE_THRESHOLD){
-          // Target row is outside the currently-rendered virtualization window — scroll to it and re-render.
-          const wrap = document.getElementById('sheetWrap');
-          wrap.scrollTop = Math.max(0, nri*sheetRowHeight - wrap.clientHeight/2);
-          renderSheet();
-          next = table.querySelector(`input[data-ci="${nci}"][data-ri="${nri}"]`);
-        }
-        if(next){ const ext=e.shiftKey&&e.key!=='Enter'; window.__psShiftNav=ext; try{ next.focus(); next.select(); }finally{ window.__psShiftNav=false; } if(!ext){ selAnchor={ci:nci,ri:nri}; } selFocus={ci:nci,ri:nri}; updateSelectionVisual(); next.scrollIntoView({block:'nearest',inline:'nearest'}); }
-      }
-    });
-  });
+  psWireCellEvents(table);
   table.querySelectorAll('.oc-desig').forEach(bg=>{
     const openMenu = (e)=>{
       e.stopPropagation(); e.preventDefault();
@@ -2778,20 +3046,6 @@ function renderSheet(){
     };
     bg.addEventListener('click', openMenu);
     bg.addEventListener('keydown', e=>{ if(e.key==='Enter'||e.key===' '){ openMenu(e); } });
-  });
-  table.querySelectorAll('td.rownum').forEach(rn=>{
-    rn.addEventListener('click', e=>{
-      const ri = +rn.dataset.ri;
-      if(!Number.isInteger(ri)) return;
-      if(e.shiftKey && selAnchor){ selAnchor = {ci:0, ri:selAnchor.ri}; selFocus = {ci:Math.max(0,columns.length-1), ri}; }
-      else { selAnchor = {ci:0, ri}; selFocus = {ci:Math.max(0,columns.length-1), ri}; }
-      updateSelectionVisual();
-    });
-    rn.addEventListener('dblclick', e=>{
-      e.stopPropagation();
-      const ri = +rn.dataset.ri;
-      if(Number.isInteger(ri)) psToggleRowMaskRange(ri, ri);
-    });
   });
   table.querySelectorAll('th.colhead').forEach(th=>{
     th.addEventListener('dblclick', e=>{
@@ -2850,7 +3104,7 @@ function renderSheet(){
       PS_REACTIVE.markDirty(PS_REACTIVE.inLiveFx ? ['cols','fx','stats','axis'] : ['sheet','cols','fx','stats','axis']);
     }
   }catch(_){}
-  try{ if(window.PSX && PSX.sparklines && typeof PSX.sparklines.paint === 'function') PSX.sparklines.paint(false); }catch(_){}
+  try{ if(window.PSX && PSX.sparklines && typeof PSX.sparklines.paint === 'function' && numRows*columns.length <= 20000) PSX.sparklines.paint(false); }catch(_){}
   try{ if(window.PSX && typeof PSX.syncNoData === 'function') PSX.syncNoData(); }catch(_){}
 }
 
@@ -2861,7 +3115,7 @@ function selRangeBounds(){
     riMin: Math.min(selAnchor.ri, selFocus.ri), riMax: Math.max(selAnchor.ri, selFocus.ri)
   };
 }
-function updateSelectionVisual(){
+function updateSelectionVisual(quiet){
   const table = document.getElementById('sheet');
   if(!table) return;
   table.querySelectorAll('td.cell-selected, td.cell-range').forEach(td=>td.classList.remove('cell-selected','cell-range'));
@@ -2869,9 +3123,10 @@ function updateSelectionVisual(){
   const handle = document.getElementById('fillHandle');
   if(!b){ if(handle) handle.style.display='none'; document.getElementById('statSel').textContent='Selection: —'; return; }
   let lastTd = null;
-  for(let ci=b.ciMin; ci<=b.ciMax; ci++){
-    for(let ri=b.riMin; ri<=b.riMax; ri++){
-      const inp = table.querySelector(`input[data-ci="${ci}"][data-ri="${ri}"]`);
+  const rg = window.__psRowRange || {start:0, end:numRows}; /* only rendered rows can be highlighted */
+  for(let ri=Math.max(b.riMin, rg.start), rEnd=Math.min(b.riMax, rg.end-1); ri<=rEnd; ri++){
+    for(let ci=b.ciMin; ci<=b.ciMax; ci++){
+      const inp = document.getElementById('cell_'+ri+'_'+ci);
       if(inp){ const td = inp.closest('td'); td.classList.add(ci===selFocus.ci&&ri===selFocus.ri ? 'cell-selected' : 'cell-range'); if(ci===b.ciMax && ri===b.riMax) lastTd = td; }
     }
   }
@@ -2885,18 +3140,12 @@ function updateSelectionVisual(){
   } else if(handle){
     handle.style.display = 'none'; // target cell isn't currently rendered (e.g. scrolled out of the virtualized window)
   }
-  try{ if(window.PS_REACTIVE) PS_REACTIVE.markDirty('sel', true); }catch(_){}
+  if(!quiet) try{ if(window.PS_REACTIVE) PS_REACTIVE.markDirty('sel', true); }catch(_){}
 }
 function copySelection(){
   const b = selRangeBounds();
   if(!b) return;
-  const rows = [];
-  for(let ri=b.riMin; ri<=b.riMax; ri++){
-    const row = [];
-    for(let ci=b.ciMin; ci<=b.ciMax; ci++){ row.push(columns[ci] && columns[ci].values[ri]!==undefined ? columns[ci].values[ri] : ''); }
-    rows.push(row.join('\t'));
-  }
-  const text = rows.join('\n');
+  const text = psRangeText(b);
   if(navigator.clipboard && navigator.clipboard.writeText){
     navigator.clipboard.writeText(text).then(()=>setStatus('Copied selection to clipboard.')).catch(()=>setStatus('Copy failed — clipboard access blocked.'));
   }
@@ -2940,7 +3189,7 @@ function performFill(src, target){
     const col = columns[ci]; if(!col) continue;
     const srcRawVals = [];
     for(let ri=src.riMin; ri<=src.riMax; ri++) srcRawVals.push(col.values[ri]);
-    const srcNums = srcRawVals.map(v=>parseFloat(v));
+    const srcNums = srcRawVals.map(v=>String(v ?? '').trim()==='' ? NaN : Number(v)); /* dates such as 2024-01-01 are not numbers */
     const isArithmeticSeq = srcNums.length>=2 && srcNums.every(v=>!isNaN(v));
     const step = isArithmeticSeq ? (srcNums[srcNums.length-1]-srcNums[0])/(srcNums.length-1) : 0;
     let offset = 1;
@@ -3258,25 +3507,26 @@ function refreshColumnSelectors(){
   if(mxCheck && graphs[activeGraphIdx] && graphs[activeGraphIdx].multiXPair === undefined){
     mxCheck.checked = multiXExists;
   }
+  let optHtml = '', yHtml = '';
   columns.forEach((c,ci)=>{
     const pr = pairing[ci];
     const label = `${psEsc(c.name)} — ${psEsc(c.longName)}`;
-    xSel.innerHTML += `<option value="${ci}">${label}</option>`;
-    statSel.innerHTML += `<option value="${ci}">${label}</option>`;
-    errSel.innerHTML += `<option value="${ci}">${label}</option>`;
-    zSel.innerHTML += `<option value="${ci}">${label}</option>`;
-    colorBySel.innerHTML += `<option value="${ci}">${label}</option>`;
+    optHtml += `<option value="${ci}">${label}</option>`;
     const checked = hadCheckboxesBefore ? prevYChecked.has(String(ci)) : c.type==='Y';
     const onAxis2 = prevAxis2.has(ci);
     const pairHint = (c.type==='Y' && pr.xIdx>=0 && columns[pr.xIdx] && multiXExists) ? `<span class="ps-pair-tag" title="Paired with ${psEsc(columns[pr.xIdx].name)}">←${psEsc(columns[pr.xIdx].name)}</span>` : '';
     const yErrCi = c.type==='Y' ? psPairedErrForCol(ci,'yEr') : -1;
     const errHint = yErrCi>=0 ? `<span class="ps-pair-tag" title="Linked yEr±: ${psEsc(columns[yErrCi].name)}">±${psEsc(columns[yErrCi].name)}</span>` : '';
-    yList.innerHTML += `<label><input type="checkbox" class="ycheck" value="${ci}" ${checked?'checked':''}> ${label}${pairHint}${errHint}
+    yHtml += `<label><input type="checkbox" class="ycheck" value="${ci}" ${checked?'checked':''}> ${label}${pairHint}${errHint}
       <span class="axisToggle ${onAxis2?'on':''}" data-ci="${ci}" title="Plot this series on a secondary Y axis">2nd axis</span></label>`;
   });
+  [xSel, statSel, errSel, zSel].forEach(el=>{ el.innerHTML = optHtml; });
+  colorBySel.insertAdjacentHTML('beforeend', optHtml);
+  yList.innerHTML = yHtml;
   const xDefault = columns.findIndex(c=>c.type==='X');
   xSel.value = (prevX!=='' && columns[+prevX]) ? prevX : (xDefault>=0 ? xDefault : 0);
-  if(prevStat && columns[+prevStat]) statSel.value = prevStat;
+  if(prevStat && columns[+prevStat] && statSel._psPicked) statSel.value = prevStat;
+  else if(columns.length) statSel.value = String(psDefaultCol()); /* a Y column, not time */
   if(prevErr && columns[+prevErr]) errSel.value = prevErr;
   if(prevColorBy && columns[+prevColorBy]) colorBySel.value = prevColorBy;
   if(prevZ && columns[+prevZ]) zSel.value = prevZ;
@@ -3302,6 +3552,14 @@ function getSelectedYCols(){
 function axisLabel(inputId, fallback){
   const v = document.getElementById(inputId).value.trim();
   return v || fallback;
+}
+/* several series on one axis: name them all, or fall back to their shared unit, instead of using just the first name */
+function psAutoYLabel(cis){
+  const cs = cis.map(ci=>columns[ci]).filter(Boolean), names = cs.map(c=>c.longName||c.name);
+  if(cs.length < 2) return names[0] || '';
+  const units = [...new Set(cs.map(c=>(c.units||'').trim()))];
+  if(units.length === 1 && units[0]) return units[0];
+  return cs.length <= 3 && names.join(', ').length <= 48 ? names.join(', ') : 'Value';
 }
 function updateAxisPlaceholders(){
   const yCi = getSelectedYCols()[0];
@@ -4169,7 +4427,7 @@ PS_REACTIVE.onDirty(['sheet','cols'], ()=>{ if(!PS_REACTIVE.inLiveFx) psTriggerL
   wrap.parentNode.insertBefore(bar, wrap);
   const inp = document.getElementById('psFxIn'), nm = document.getElementById('psFxName'), ck = document.getElementById('psFxLiveCk');
   let lastKey = null;
-  const curCi = ()=>{ const f=selFocus||selAnchor; const ci=f?f.ci:0; return columns[ci]?ci:-1; };
+  const curCi = ()=>{ const f=selFocus||selAnchor; const ci=f?f.ci:psDefaultCol(); return columns[ci]?ci:-1; };
   const sync = (force)=>{
     const ci = curCi(); if(ci<0) return; const c = columns[ci];
     const key = ci+'|'+c.name+'|'+(c.fx||'')+'|'+c.fxLive+'|'+columns.length+'|'+psGetFrozenCols();
@@ -4293,7 +4551,9 @@ function buildGraphTypeUI(){
 }
 
 window.__psBuildGT=buildGraphTypeUI;
-function currentColors(){ return PALETTES[currentPalette]; }
+/* the default palette is too dark to read on the dark canvas, so it has a lighter twin (same hue order) */
+const PALETTE_CLASSIC_DARK = ['#5AA7E0','#F0814B','#56BE84','#B08FE0','#DDB243','#7FB6CB'];
+function currentColors(){ return currentPalette==='classic' && document.body.getAttribute('data-theme')==='dark' ? PALETTE_CLASSIC_DARK : PALETTES[currentPalette]; }
 
 (function(){ const _rcs = refreshColumnSelectors; refreshColumnSelectors = function(){ const r = _rcs.apply(this, arguments); try{ psEbFill(); }catch(e){} return r; }; })();
 /* Point (circle) size chosen in the toolbar. Returns the size in px, or `def` when the box is empty (= Auto). */
@@ -4349,6 +4609,8 @@ function buildDatasetsForStandard(gtype){
   }
   const xLabels = filterRows ? keep.map(r=>baseXVals[r]===undefined?'':baseXVals[r]) : baseXVals;
 
+  /* bubble area is proportional to |Y|, largest bubble 22 px, whatever the units */
+  const bubbleMax = gtype==='bubble' ? (yCis.reduce((m,ci)=>columns[ci].values.reduce((q,v)=>{ const a=Math.abs(parseFloat(v)); return a>q ? a : q; }, m), 0) || 1) : 1;
   const datasets = yCis.map((ci,i)=>{
     const col = columns[ci];
     const xCi = getXColForY(ci);
@@ -4360,7 +4622,7 @@ function buildDatasetsForStandard(gtype){
     switch(gtype){
       case 'line': type='line'; extra={fill:false, tension:0, pointRadius:0, pointHoverRadius:5, pointHitRadius:8, spanGaps:true}; break;
       case 'lineMarkers': type='line'; extra={fill:false, tension:0, pointRadius:(ptSize!==null?ptSize:Math.max(3, lineSize*2+1)), pointHoverRadius:(ptSize!==null?ptSize+2:Math.max(5, lineSize*2+3)), pointStyle:'circle', spanGaps:true}; break;
-      case 'area': type='line'; extra={fill:true, tension:0, backgroundColor:color+'55', pointRadius:0, pointHoverRadius:5, pointHitRadius:8, spanGaps:true}; break;
+      case 'area': type='line'; extra={fill:'origin', tension:0, backgroundColor:color+'55', pointRadius:0, pointHoverRadius:5, pointHitRadius:8, spanGaps:true}; break;
       case 'step': type='line'; extra={fill:false, stepped:true, pointRadius:0, pointHoverRadius:5, pointHitRadius:8, spanGaps:true}; break;
       case 'bar': case 'stackedBar': case 'barh': type='bar'; extra={}; break;
       case 'scatter': type='scatter'; extra=Object.assign({showLine:false, pointRadius:(ptSize!==null?ptSize:lineSize*2)}, ptSize!==null?{pointHoverRadius:ptSize+2, pointHitRadius:Math.max(ptSize,6)}:{}); break;
@@ -4375,7 +4637,7 @@ function buildDatasetsForStandard(gtype){
         if(_psRowMasked(ri)) continue;
         const xv = parseFloat(xVals[ri]), yVal = yv[ri];
         if(isNaN(xv) || isNaN(yVal)) continue;
-        ptData.push(gtype==='bubble' ? {x:xv, y:yVal, _r:ri, r:Math.max(3, Math.abs(yVal)/3)} : {x:xv, y:yVal, _r:ri});
+        ptData.push(gtype==='bubble' ? {x:xv, y:yVal, _r:ri, r:4+18*Math.sqrt(Math.abs(yVal)/bubbleMax)} : {x:xv, y:yVal, _r:ri});
       }
     } else if(xy){
       ptData = [];
@@ -4395,7 +4657,7 @@ function buildDatasetsForStandard(gtype){
       _psColLongName: col.longName,
       _ci: ci, _xci: xCi, _rows: (gtype==='scatter'||gtype==='bubble'||xy) ? undefined : keep,
       data: ptData,
-      borderColor: color, backgroundColor: color+ (gtype==='bar'||gtype==='pie'||gtype==='doughnut'||gtype==='polar' ? 'CC' : '33'),
+      borderColor: color, backgroundColor: color+ (['bar','barh','stackedBar'].includes(gtype)||gtype==='pie'||gtype==='doughnut'||gtype==='polar' ? 'CC' : '33'),
       borderWidth:lineSize,
       yAxisID: (window._axis2Cols && window._axis2Cols.has(ci)) ? 'y1' : 'y'
     }, extra, {type});
@@ -4434,20 +4696,21 @@ function buildHistogram(){
   if(ci===null) return null;
   const vals = numericUnmasked(columns[ci].values);
   if(vals.length<1) return null; // no numeric data in the selected column
-  const bins = 8;
-  const min = __psMin([...vals]), max = __psMax([...vals]);
-  const width = (max-min)/bins || 1;
+  /* Freedman–Diaconis bin width (Sturges when the IQR is 0), rounded to 1, 2, 2.5 or 5 × 10^n so the edges are readable */
+  const min = __psMin([...vals]), max = __psMax([...vals]), n = vals.length, span = max-min;
+  const iqr = quantile(vals,.75)-quantile(vals,.25);
+  let raw = iqr > 0 ? 2*iqr/Math.cbrt(n) : span/(Math.log2(n)+1);
+  raw = Math.max(raw, span/80); if(!(raw > 0)) raw = Math.abs(min)*0.1 || 1;
+  if(n >= 10) raw = Math.min(raw, span/5 || raw);
+  const mag = Math.pow(10, Math.floor(Math.log10(raw))), f = raw/mag, width = (f<1.5?1:f<2.25?2:f<3.5?2.5:f<7.5?5:10)*mag;
+  const k0 = Math.floor(min/width + 1e-9), bins = Math.max(1, Math.floor(max/width + 1e-9) - k0 + 1), start = k0*width;
   const counts = new Array(bins).fill(0);
-  vals.forEach(v=>{
-    let idx = Math.floor((v-min)/width);
-    if(idx>=bins) idx = bins-1;
-    if(idx<0) idx = 0;
-    counts[idx]++;
-  });
-  const labels = counts.map((_,i)=> (min+i*width).toFixed(2)+'–'+(min+(i+1)*width).toFixed(2));
+  vals.forEach(v=>{ counts[Math.max(0, Math.min(bins-1, Math.floor((v-start)/width + 1e-9)))]++; });
+  const edge = i => +(start+i*width).toPrecision(10);
+  const labels = counts.map((_,i)=> edge(i)+'–'+edge(i+1));
   return {
-    labels,
-    datasets:[{label:'Frequency: '+columns[ci].longName, data:counts, backgroundColor: currentColors()[0]+'CC'}]
+    labels, _edges: counts.map((_,i)=>edge(i)).concat(edge(bins)),
+    datasets:[{label:columns[ci].longName+' (n = '+n+')', data:counts, backgroundColor: currentColors()[0]+'B3', borderColor: currentColors()[0], borderWidth:1, barPercentage:1, categoryPercentage:1}]
   };
 }
 
@@ -4471,7 +4734,8 @@ function buildQQ(){
   }
   const points = vals.map((v,i)=>({x: m+sd*invNorm((i+0.5)/n), y:v}));
   return {
-    datasets:[{label:'Sample vs Theoretical Normal', data:points, showLine:false, pointRadius:4, backgroundColor:currentColors()[0]}]
+    datasets:[{label:'Sample vs Theoretical Normal', data:points, showLine:false, pointRadius:4, backgroundColor:currentColors()[0]},
+      {label:'Normal reference line', type:'line', data:[points[0], points[n-1]].map(p=>({x:p.x, y:p.x})), pointRadius:0, pointHitRadius:0, borderColor:currentColors()[1], borderWidth:1.5, borderDash:[6,4]}]
   };
 }
 
@@ -4482,16 +4746,14 @@ function buildBox(){
     yCis = firstY>=0 ? [firstY] : [];
   }
   if(!yCis.length) return null;
-  const colors = currentColors();
   const stats = [];
   for(const ci of yCis){
     const vals = numericUnmasked(columns[ci].values);
     if(vals.length<1) continue; // skip columns with no numeric data rather than emitting Infinity/NaN stats
-    stats.push({
-      name: columns[ci].name,
-      min: __psMin([...vals]), max: __psMax([...vals]),
-      q1: quantile(vals,.25), median: median(vals), q3: quantile(vals,.75)
-    });
+    const q1 = quantile(vals,.25), q3 = quantile(vals,.75), lo = q1-1.5*(q3-q1), hi = q3+1.5*(q3-q1);
+    let wLo = Infinity, wHi = -Infinity; const out = [];
+    vals.forEach(v=>{ if(v<lo||v>hi) out.push(v); else { if(v<wLo) wLo=v; if(v>wHi) wHi=v; } });
+    stats.push({ name: columns[ci].longName||columns[ci].name, n: vals.length, min: __psMin([...vals]), max: __psMax([...vals]), mean: mean(vals), q1, median: median(vals), q3, wLo, wHi, out });
   }
   return stats.length ? stats : null;
 }
@@ -4722,6 +4984,7 @@ document.getElementById('resetZoomBtn').onclick = resetChartZoom;
   }, {passive:false});
 
   canvas.addEventListener('mousedown', e=>{
+    if(window._psGadgetDrag) return; /* a gadget region is being dragged */
     if(!chartIsZoomable()) return;
     if(e.button && e.button !== 0) return;
     const p = relPos(e);
@@ -4872,6 +5135,22 @@ document.getElementById('resetZoomBtn').onclick = resetChartZoom;
 // rotation and scroll-to-zoom, using a simple rotate+orthographic projection
 // with painter's-algorithm depth sorting. No WebGL/three.js required.
 function normRange(v,min,max){ return max>min ? ((v-min)/(max-min))*2-1 : 0; }
+/* round tick values (1, 2, 5 × 10^n) inside [lo, hi] */
+function psDefaultCol(){ /* nothing selected: use the plotted Y column, not the X column */
+  const y = getSelectedYCols()[0]; if(y !== undefined && columns[y]) return y;
+  const i = columns.findIndex(c=>c.type==='Y'); return i >= 0 ? i : 0;
+}
+window.psDefaultCol = psDefaultCol;
+function psNiceTicks(lo, hi, n){
+  if(!(hi > lo)) return [lo];
+  const raw = (hi-lo)/Math.max(1,n), mag = Math.pow(10, Math.floor(Math.log10(raw))), f = raw/mag, st = (f<1.5?1:f<3?2:f<7?5:10)*mag, out = [];
+  for(let v = Math.ceil(lo/st - 1e-9)*st; v <= hi + st*1e-9; v += st) out.push(Math.abs(v) < st*1e-9 ? 0 : +v.toPrecision(12));
+  return out;
+}
+window.psNiceTicks = psNiceTicks;
+/* fit parameters keep 6 significant digits (a slope of 1.2e-7 is not "0.00000") and join with a proper sign */
+function psSig(v){ if(!isFinite(v)) return String(v); const a = Math.abs(v); return a !== 0 && (a < 1e-4 || a >= 1e7) ? v.toExponential(4) : String(+v.toPrecision(6)); }
+function psTerm(v, unit){ return (v < 0 ? ' − ' : ' + ') + psSig(Math.abs(v)) + (unit || ''); }
 function fmtNum(v){ if(!isFinite(v)) return String(v); return (Math.abs(v)<0.001 && v!==0) || Math.abs(v)>=100000 ? v.toExponential(2) : Number(v.toFixed(3)).toString(); }
 function lerpColor(c1,c2,t){
   function hex2rgb(h){ h=h.replace('#',''); return [parseInt(h.substr(0,2),16),parseInt(h.substr(2,2),16),parseInt(h.substr(4,2),16)]; }
@@ -5208,7 +5487,7 @@ function psOpenXYZMatrixDialog(){
   const xDef = getXColForY(yDef);
   const zEl = document.getElementById('zColSelect');
   let zDef = zEl && zEl.value!=='' ? +zEl.value : columns.findIndex((c,i)=>i!==xDef && i!==yDef);
-  if(zDef < 0) zDef = Math.min(columns.length-1, 2);
+  if(zDef < 0 || zDef===xDef || zDef===yDef){ const free = columns.map((c,i)=>i).filter(i=>i!==xDef && i!==yDef); zDef = free.find(i=>columns[i].values.slice(0,50).some(v=>String(v??'').trim()!=='' && isFinite(+v))) ?? free[0]; }
   showPrompt('XYZ Gridding → Matrix Sheet (IDW)', `<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px">`+
     `<label>X column<br><select class="num" id="xgX" style="width:100%">${opts(xDef)}</select></label>`+
     `<label>Y column<br><select class="num" id="xgY" style="width:100%">${opts(yDef)}</select></label>`+
@@ -5355,7 +5634,7 @@ class Mini3D{
     const z1 = x*sy + z*cy;
     const y1 = y*cx - z1*sx;
     const z2 = y*sx + z1*cx;
-    const scale = Math.min(this.canvas.width, this.canvas.height) * 0.30 * this.zoom;
+    const W = this.canvas.width, H = this.canvas.height, scale = Math.max(Math.min(W, H) * 0.18, Math.min(W * 0.30, H * 0.30, (W - 110) / 2.84)) * this.zoom; /* leaves room for axis labels */
     return { x: this.canvas.width/2 + x1*scale, y: this.canvas.height/2 - y1*scale, depth: z2 };
   }
   render(){
@@ -5405,25 +5684,41 @@ class Mini3D{
     });
     ctx.globalAlpha = 1;
   }
+  /* ticks at round values on the three visible box edges, labels pushed away from the box centre */
   _drawAxisLabels(color){
     const {ctx, canvas, scene} = this;
     if(!scene || !scene.ranges) return;
-    ctx.fillStyle = color; ctx.font = '11px sans-serif'; ctx.textAlign = 'center';
-    const r = scene.ranges;
-    const mid = (a,b) => fmtNum(a + (b - a)*0.5);
-    const labelPts = [
-      {p:[1.18,-1,-1], text: (scene.axisLabels.x||'X') + '  ' + fmtNum(r.x[1])},
-      {p:[0,-1.14,-1], text: mid(r.x[0], r.x[1])},
-      {p:[-1.18,-1,-1], text: fmtNum(r.x[0])},
-      {p:[-1,1.18,-1], text: (scene.axisLabels.y||'Z') + '  ' + fmtNum(r.y[1])},
-      {p:[-1,-1.18,-1], text: fmtNum(r.y[0])},
-      {p:[-1,-1,1.18], text: (scene.axisLabels.z||'Y') + '  ' + fmtNum(r.z[1])},
-      {p:[-1,-1,-1.18], text: fmtNum(r.z[0])}
+    const r = scene.ranges, c0 = this.project(0,0,0), W = canvas.width, H = canvas.height;
+    const edges = [ /* candidate edges per axis: the one furthest from the centre on screen is labelled */
+      {k:'x', name: scene.axisLabels.x||'X', at:(t,s)=>[t,-1,s], sides:[-1,1]},
+      {k:'z', name: scene.axisLabels.z||'Y', at:(t,s)=>[s,-1,t], sides:[-1,1]},
+      {k:'y', name: scene.axisLabels.y||'Z', at:(t,s)=>[s[0],t,s[1]], sides:[[-1,-1],[-1,1],[1,-1],[1,1]]}
     ];
-    labelPts.forEach(lp=>{
-      const pr = this.project(lp.p[0], lp.p[1], lp.p[2]);
-      ctx.fillText(lp.text, pr.x, pr.y);
+    ctx.save();
+    edges.forEach(e=>{
+      const score = s=>{ const m = this.project(...e.at(0,s)); return e.k==='y' ? -m.x : m.y; };
+      const side = e.sides.slice().sort((a,b)=>score(b)-score(a))[0], range = r[e.k];
+      const p0 = this.project(...e.at(-1,side)), p1 = this.project(...e.at(1,side)), m = this.project(...e.at(0,side));
+      let nx = -(p1.y-p0.y), ny = p1.x-p0.x; const L = Math.hypot(nx,ny); if(L < 12) return;
+      nx /= L; ny /= L; if((m.x-c0.x)*nx + (m.y-c0.y)*ny < 0){ nx=-nx; ny=-ny; }
+      ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(p0.x,p0.y); ctx.lineTo(p1.x,p1.y); ctx.stroke();
+      ctx.font = '11px sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = nx < -0.35 ? 'right' : (nx > 0.35 ? 'left' : 'center');
+      let widest = 0;
+      psNiceTicks(range[0], range[1], Math.max(2, Math.min(6, Math.floor(L/34)))).forEach(v=>{
+        const q = this.project(...e.at(normRange(v, range[0], range[1]), side)), txt = fmtNum(v);
+        ctx.beginPath(); ctx.moveTo(q.x,q.y); ctx.lineTo(q.x+nx*5,q.y+ny*5); ctx.stroke();
+        ctx.fillText(txt, q.x+nx*10, q.y+ny*11); widest = Math.max(widest, ctx.measureText(txt).width);
+      });
+      ctx.font = '600 12px sans-serif';
+      let ang = Math.atan2(p1.y-p0.y, p1.x-p0.x); if(ang > Math.PI/2) ang -= Math.PI; else if(ang <= -Math.PI/2) ang += Math.PI;
+      const off = 20 + widest*Math.abs(nx) + 9, half = ctx.measureText(e.name).width/2;
+      const ex = Math.abs(Math.cos(ang))*half + 8, ey = Math.abs(Math.sin(ang))*half + 8;
+      ctx.translate(Math.max(ex, Math.min(W-ex, m.x+nx*off)), Math.max(ey, Math.min(H-ey, m.y+ny*off))); ctx.rotate(ang);
+      ctx.textAlign = 'center'; ctx.fillText(e.name, 0, 0);
+      ctx.rotate(-ang); ctx.translate(-Math.max(ex, Math.min(W-ex, m.x+nx*off)), -Math.max(ey, Math.min(H-ey, m.y+ny*off)));
     });
+    ctx.restore();
     if(scene.mode === 'surface' && scene.ranges.y && canvas.width > 260){
       const o = psGetSurfaceOpt();
       const bx = canvas.width - 74, bw = 13, by = 34, bh = Math.max(80, Math.min(220, canvas.height - 84));
@@ -5454,9 +5749,10 @@ class Mini3D{
     projected.sort((a,b)=>a.depth-b.depth);
     projected.forEach(p=>{
       ctx.beginPath();
-      ctx.fillStyle = p.color || '#2C6E9E';
-      ctx.arc(p.x, p.y, 4.5, 0, Math.PI*2);
-      ctx.fill();
+      ctx.fillStyle = p.color || '#2C6E9E'; ctx.globalAlpha = 0.72 + 0.28*Math.max(0, Math.min(1, (p.depth+1.7)/3.4));
+      ctx.arc(p.x, p.y, Math.max(2.5, 4.4 + p.depth*0.7), 0, Math.PI*2);
+      ctx.fill(); ctx.globalAlpha = 1;
+      ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 0.8; ctx.stroke();
     });
   }
   _drawSurface(){
@@ -5715,8 +6011,10 @@ function renderContour(){
     return true;
   };
   let totalSegs = 0;
-  for(let lvl=1; lvl<=levels; lvl++){
-    const target = zmin + (zmax - zmin) * lvl / (levels + 1);
+  /* contour lines at round values, about as many as asked for */
+  let lvls = psNiceTicks(zmin, zmax, levels + 1).filter(v=>v > zmin && v < zmax);
+  if(lvls.length < 2) lvls = Array.from({length:levels}, (_,q)=>zmin + (zmax - zmin)*(q+1)/(levels+1));
+  for(const target of lvls){
     const segs = psMarchingSquares(grid, target);
     if(!segs.length) continue;
     totalSegs += segs.length;
@@ -5769,17 +6067,17 @@ function renderContour(){
   ctx.strokeStyle = inkDim; ctx.fillStyle = ink; ctx.font='11px sans-serif'; ctx.lineWidth=1;
   ctx.strokeRect(margin.left+0.5, margin.top+0.5, plotW, plotH);
   ctx.textAlign='center'; ctx.textBaseline='alphabetic';
-  for(let t=0;t<=4;t++){
-    const xv = xRange[0] + (xRange[1]-xRange[0])*t/4, px = margin.left + plotW*t/4;
+  psNiceTicks(xRange[0], xRange[1], Math.max(2, Math.min(8, Math.floor(plotW/60)))).forEach(xv=>{
+    const px = margin.left + plotW*(xv-xRange[0])/((xRange[1]-xRange[0])||1);
     ctx.beginPath(); ctx.moveTo(px, margin.top+plotH); ctx.lineTo(px, margin.top+plotH+4); ctx.stroke();
     ctx.fillText(fmtNum(xv), px, margin.top+plotH+16);
-  }
+  });
   ctx.textAlign='right';
-  for(let t=0;t<=4;t++){
-    const yv = yRange[0] + (yRange[1]-yRange[0])*t/4, py = margin.top + plotH - plotH*t/4;
+  psNiceTicks(yRange[0], yRange[1], Math.max(2, Math.min(9, Math.floor(plotH/45)))).forEach(yv=>{
+    const py = margin.top + plotH - plotH*(yv-yRange[0])/((yRange[1]-yRange[0])||1);
     ctx.beginPath(); ctx.moveTo(margin.left-4, py); ctx.lineTo(margin.left, py); ctx.stroke();
     ctx.fillText(fmtNum(yv), margin.left-7, py+4);
-  }
+  });
   ctx.textAlign='center';
   ctx.fillText(axisLabel('xAxisLabelInput', xLabel || 'X'), margin.left+plotW/2, canvas.height-6);
   ctx.save(); ctx.translate(14, margin.top+plotH/2); ctx.rotate(-Math.PI/2); ctx.fillText(axisLabel('yAxisLabelInput', yLabel || 'Y'), 0, 0); ctx.restore();
@@ -5855,15 +6153,17 @@ function plotGraph(){
 
   const yFirstCi = getSelectedYCols()[0];
   const xColForLabel = columns[getXColForY(yFirstCi)];
-  const yColForLabel = columns[yFirstCi];
+  const yColForLabel = columns[yFirstCi] ? {longName: psAutoYLabel(getSelectedYCols())} : undefined;
+  const xIsYear = !!xColForLabel && /\b(year|yr)\b/i.test(xColForLabel.longName||''); /* 1999, not 1,999 */
+  Chart.defaults.animation = false; /* graphs appear at once; animating every live update made points and error bars drift apart */
   const commonOptions = {
     responsive:true, maintainAspectRatio:false,
     plugins:{ legend:{display:showLegend, labels:{color: getComputedStyle(document.body).getPropertyValue('--ink')}},
               tooltip:{enabled:true} },
     scales:{
-      x:{ grid:{display:showGrid, color:'#88888833', borderDash: gridDash}, ticks:{color:getComputedStyle(document.body).getPropertyValue('--ink-dim'), autoSkip:true, autoSkipPadding:8, maxRotation:45},
+      x:{ grid:{display:showGrid, color:'#88888833', borderDash: gridDash}, border:{dash: gridDash}, ticks:Object.assign({color:getComputedStyle(document.body).getPropertyValue('--ink-dim'), autoSkip:true, autoSkipPadding:8, maxRotation:45}, xIsYear?{format:{useGrouping:false}}:{}),
           title:{display:true, text: axisLabel('xAxisLabelInput', xColForLabel ? xColForLabel.longName : 'X'), color:getComputedStyle(document.body).getPropertyValue('--ink-dim')} },
-      y:{ type: logY?'logarithmic':'linear', grid:{display:showGrid, color:'#88888833', borderDash: gridDash}, ticks:{color:getComputedStyle(document.body).getPropertyValue('--ink-dim'), autoSkip:true, autoSkipPadding:6},
+      y:{ type: logY?'logarithmic':'linear', grid:{display:showGrid, color:'#88888833', borderDash: gridDash}, border:{dash: gridDash}, ticks:{color:getComputedStyle(document.body).getPropertyValue('--ink-dim'), autoSkip:true, autoSkipPadding:6},
           title:{display:true, text: axisLabel('yAxisLabelInput', yColForLabel ? yColForLabel.longName : 'Y'), color:getComputedStyle(document.body).getPropertyValue('--ink-dim')} }
     }
   };
@@ -5871,26 +6171,21 @@ function plotGraph(){
   if(gtype==='box'){
     const stats = buildBox();
     if(!stats){ setStatus('Select at least one Y column (or add data) to plot a box chart.'); return; }
-    const labels = stats.map(s=>s.name);
-    chart = new Chart(ctx, {
-      type:'bar',
-      data:{
-        labels,
-        datasets:[
-          {label:'Min–Max', grouped:false, data:stats.map(s=>[s.min,s.max]), backgroundColor:'#00000000', borderColor:currentColors()[0], borderWidth:2, borderSkipped:false, barPercentage:.15},
-          {label:'Q1–Q3 (IQR)', grouped:false, data:stats.map(s=>[s.q1,s.q3]), backgroundColor:currentColors()[1]+'88', borderColor:currentColors()[1], borderWidth:1, barPercentage:.5},
-          {label:'Median', grouped:false, data:stats.map(s=>[s.median-0.006*(s.max-s.min||1), s.median+0.006*(s.max-s.min||1)]), backgroundColor:currentColors()[2], barPercentage:.55}
-        ]
-      },
-      options: (()=>{ const o=JSON.parse(JSON.stringify(commonOptions)); o.scales.x.title.display=false; return o; })()
-    });
+    const cols = currentColors(), o = JSON.parse(JSON.stringify(commonOptions));
+    o.scales.x.title.display = false; o.scales.x.grid.display = false; o.plugins.legend.display = false;
+    o.scales.y.beginAtZero = false; o.scales.y.grace = '4%'; o.layout = {padding:{top:6}};
+    o.scales.y.afterDataLimits = s=>{ const pos = stats.map(q=>q.min).filter(v=>s.type!=='logarithmic'||v>0); if(pos.length) s.min = Math.min(...pos); s.max = Math.max(...stats.map(q=>q.max)); const p = s.type==='logarithmic' ? 0 : (s.max-s.min)*0.05||1; s.min -= p; s.max += p; };
+    o.plugins.tooltip = {callbacks:{label:c=>{ const s=stats[c.dataIndex]; return ['n = '+s.n, 'median '+psSig(s.median)+'   mean '+psSig(s.mean), 'Q1 '+psSig(s.q1)+'   Q3 '+psSig(s.q3), 'whiskers '+psSig(s.wLo)+' to '+psSig(s.wHi), 'outliers '+s.out.length]; }}};
+    chart = new Chart(ctx, { type:'bar',
+      data:{ labels:stats.map(s=>s.name), datasets:[{label:'Q1–Q3, median, mean ◇, 1.5 × IQR whiskers', _psBox:stats, data:stats.map(s=>[s.q1,s.q3]), backgroundColor:stats.map((_,k)=>cols[k%cols.length]+'59'), borderColor:stats.map((_,k)=>cols[k%cols.length]), borderWidth:1.6, borderSkipped:false, barPercentage:.55, maxBarThickness:110}] },
+      options:o });
     return;
   }
 
   if(gtype==='histogram'){
     const data = buildHistogram();
     if(!data){ setStatus('Select at least one Y column (or add data) to plot a histogram.'); return; }
-    { const o=JSON.parse(JSON.stringify(commonOptions)); o.scales.x.title.text=axisLabel('xAxisLabelInput', yColForLabel?yColForLabel.longName:'Value'); o.scales.y.title.text=axisLabel('yAxisLabelInput','Frequency'); o.plugins.legend.display=showLegend; chart = new Chart(ctx, {type:'bar', data, options:o}); }
+    { const o=JSON.parse(JSON.stringify(commonOptions)); o.scales.x.title.text=axisLabel('xAxisLabelInput', yColForLabel?yColForLabel.longName:'Value'); o.scales.y.title.text=axisLabel('yAxisLabelInput','Frequency'); o.plugins.legend.display=showLegend; o.scales.x.grid.display=false; o.scales.y.ticks.precision=0; o.scales.y.grace='6%'; if(!(document.getElementById('xAxisLabelInput')||{}).value){ const _d=data.datasets[0].label; o.scales.x.title.text=_d.replace(/ \(n = \d+\)$/,''); } o.scales.x.offset=true; chart = new Chart(ctx, {type:'bar', data, options:o}); }
     return;
   }
 
@@ -5905,7 +6200,12 @@ function plotGraph(){
     const data = buildPieLikeData(gtype);
     if(!data){ setStatus('Select at least one Y column (or add data) to plot this chart.'); return; }
     const map = {pie:'pie', doughnut:'doughnut', polar:'polarArea'};
-    chart = new Chart(ctx, {type: map[gtype], data, options:{responsive:true, maintainAspectRatio:false, plugins:{legend:{display:showLegend}}}});
+    const ink = getComputedStyle(document.body).getPropertyValue('--ink').trim(), tot = data.datasets[0].data.reduce((q,v)=>q+Math.abs(v),0)||1, many = data.labels.length > 12;
+    Object.assign(data.datasets[0], {borderColor: getComputedStyle(document.body).getPropertyValue('--panel').trim()||'#fff', borderWidth:1.5, _psPct: gtype!=='polar'});
+    chart = new Chart(ctx, {type: map[gtype], data, options:{responsive:true, maintainAspectRatio:false, layout:{padding:10}, cutout: gtype==='doughnut'?'58%':undefined,
+      plugins:{ legend:{display:showLegend, position: many?'right':'bottom', labels:{color:ink, boxWidth:11, boxHeight:11, padding:many?5:10, font:many?{size:10}:undefined}},
+        tooltip:{callbacks:{label:c=>' '+c.label+': '+psSig(+c.raw)+(gtype==='polar'?'':'  ('+(100*Math.abs(c.raw)/tot).toFixed(1)+'%)')}} },
+      scales: gtype==='polar' ? {r:{grid:{color:'#88888840'}, ticks:{color:ink, backdropColor:'transparent'}}} : undefined }});
     return;
   }
 
@@ -5921,7 +6221,8 @@ function plotGraph(){
       data: rowsKept.map(r=>{ const v=parseFloat(columns[ci].values[r]); return isNaN(v)?null:v; }),
       borderColor: colors[i%colors.length], backgroundColor: colors[i%colors.length]+'33'
     }));
-    chart = new Chart(ctx, {type:'radar', data:{labels, datasets}, options:{responsive:true, maintainAspectRatio:false, plugins:{legend:{display:showLegend}}}});
+    const ink = getComputedStyle(document.body).getPropertyValue('--ink').trim();
+    chart = new Chart(ctx, {type:'radar', data:{labels, datasets}, options:{responsive:true, maintainAspectRatio:false, plugins:{legend:{display:showLegend, labels:{color:ink}}}, scales:{r:{beginAtZero:true, grid:{color:'#88888840'}, angleLines:{color:'#88888840'}, pointLabels:{color:ink}, ticks:{color:ink, backdropColor:'transparent', maxTicksLimit:6}}}}});
     return;
   }
 
@@ -5935,23 +6236,19 @@ function plotGraph(){
       const yv = numericUnmasked(columns[ci].values);
       if(!yv.length) return;
       const m = mean(yv), sd = stdev(yv);
-      const bandPts = [], scatterPts = [];
+      const scatterPts = []; let x0 = Infinity, x1 = -Infinity;
       for(let ri=0; ri<numRows; ri++){
         if(_psRowMasked(ri)) continue;
         const x = parseFloat(xvRaw[ri]), y = parseFloat(columns[ci].values[ri]);
-        if(isNaN(x)) continue;
-        bandPts.push({x, y:m});
-        if(!isNaN(y)) scatterPts.push({x, y, _r:ri});
+        if(isNaN(x) || isNaN(y)) continue;
+        scatterPts.push({x, y, _r:ri}); if(x<x0) x0=x; if(x>x1) x1=x;
       }
-      datasets.push({
-        label: columns[ci].name+' (mean±SD band)',
-        data: bandPts, borderColor: colors[i%colors.length], borderDash:[4,4], pointRadius:0, fill:false, type:'line'
-      });
-      datasets.push({
-        label: columns[ci].name+' points', _ci: ci, _xci: px,
-        data: scatterPts,
-        backgroundColor: colors[i%colors.length], type:'scatter', showLine:false, pointRadius:psPointSize(4)
-      });
+      if(!scatterPts.length) return;
+      const col = colors[i%colors.length], nm = columns[ci].longName||columns[ci].name, flat = v=>[{x:x0,y:v},{x:x1,y:v}];
+      datasets.push({ label: nm, _ci: ci, _xci: px, data: scatterPts, backgroundColor: col, borderColor: col, type:'scatter', showLine:false, pointRadius:psPointSize(4) });
+      datasets.push({ label: nm+' mean ± SD: '+(+m.toPrecision(4))+' ± '+(+sd.toPrecision(3)), data: flat(m), borderColor: col, backgroundColor: col, borderWidth:1.6, borderDash:[6,4], pointRadius:0, pointHitRadius:0, fill:false, type:'line' });
+      datasets.push({ label: '−SD', _psHide:true, data: flat(m-sd), borderColor:'transparent', pointRadius:0, pointHitRadius:0, fill:false, type:'line' });
+      datasets.push({ label: '± SD', _psHide:true, data: flat(m+sd), borderColor:'transparent', backgroundColor: col+'26', pointRadius:0, pointHitRadius:0, fill:'-1', type:'line' });
     });
     chart = new Chart(ctx, {type:'scatter', data:{datasets}, options: commonOptions});
     return;
@@ -5983,7 +6280,8 @@ function plotGraph(){
         data: pts, backgroundColor: colors[0], borderColor: colors[0],
         pointRadius:psPointSize(4), showLine:false, _errorBars:true
       }] },
-      options: commonOptions
+      options: Object.assign({}, commonOptions, {scales: Object.assign({}, commonOptions.scales, {y: Object.assign({}, commonOptions.scales.y, {afterDataLimits: s=>{ /* whiskers stay inside the axes */
+        const u = s.getUserBounds(); pts.forEach(p=>{ if(!u.maxDefined && p.y+p.err > s.max) s.max = p.y+p.err; if(!u.minDefined && p.y-p.err < s.min && (s.type!=='logarithmic' || p.y-p.err > 0)) s.min = p.y-p.err; }); }})})})
     });
     return;
   }
@@ -6028,7 +6326,7 @@ function plotGraph(){
       indexAxis: gtype==='barh' ? 'y' : 'x',
       scales: Object.assign({}, commonOptions.scales, {
         x: Object.assign({}, commonOptions.scales.x, isXY?{type:'linear', title:{display:true, text: axisLabel('xAxisLabelInput', (xColForLabel ? xColForLabel.longName : 'X')), color:getComputedStyle(document.body).getPropertyValue('--ink-dim')}}:{title:{display:true, text: axisLabel('xAxisLabelInput', (xColForLabel ? xColForLabel.longName : 'X'))}}),
-        y: Object.assign({}, commonOptions.scales.y, {title:{display:true, text: axisLabel('yAxisLabelInput', (getSelectedYCols()[0]!==undefined ? columns[getSelectedYCols()[0]].longName : 'Y')), color:getComputedStyle(document.body).getPropertyValue('--ink-dim')}}),
+        y: Object.assign({}, commonOptions.scales.y, {title:{display:true, text: axisLabel('yAxisLabelInput', (getSelectedYCols()[0]!==undefined ? psAutoYLabel(getSelectedYCols().filter(ci=>!(usesAxis2 && window._axis2Cols && window._axis2Cols.has(ci)))) || columns[getSelectedYCols()[0]].longName : 'Y')), color:getComputedStyle(document.body).getPropertyValue('--ink-dim')}}),
         y1: usesAxis2 ? { type: logY?'logarithmic':'linear', position:'right', grid:{display:false}, ticks:{color:getComputedStyle(document.body).getPropertyValue('--ink-dim')},
               title:{display:true, text: (axis2Ci!==undefined ? columns[axis2Ci].longName : '2nd axis'), color:getComputedStyle(document.body).getPropertyValue('--ink-dim')} } : undefined
       }),
@@ -6037,7 +6335,17 @@ function plotGraph(){
   };
   if(!usesAxis2) delete config.options.scales.y1;
   /* keep points on the plot edge fully visible */
-  if(isXY){ config.options.scales.x.grace='4%'; }
+  if(isXY){ /* 2% breathing room instead of a whole empty tick interval */
+    config.options.scales.x.bounds = 'data';
+    config.options.scales.x.afterDataLimits = s=>{ if(s.type==='logarithmic' || !(s.max > s.min)) return; const u = s.getUserBounds ? s.getUserBounds() : {}, p = (s.max-s.min)*(gtype==='bubble'?0.07:0.02); if(!u.minDefined) s.min -= p; if(!u.maxDefined) s.max += p; };
+    const niceX = config.options.scales.x.afterBuildTicks;
+    config.options.scales.x.afterBuildTicks = s=>{ if(niceX) niceX(s); const o = s.options.ticks||{};
+      if(s.type!=='linear' || o.stepSize || !s.ticks.length) return; /* padding, zooming and panning must not shift the ticks off round values */
+      const v = psNiceTicks(s.min, s.max, Math.max(3, Math.min(11, Math.floor(s.width/60)))); if(v.length > 1) s.ticks = v.map(value=>({value})); };
+  }
+  if(gtype==='area') config.options.scales.y.beginAtZero = true;
+  if(gtype==='bar' || gtype==='stackedBar') config.options.scales.y.grace = '4%';
+  if(gtype==='barh') config.options.scales.x.grace = '4%';
   if(!['bar','stackedBar','barh'].includes(gtype)) config.options.scales.y.grace='4%';
   if(gtype==='barh'){
     const xt=config.options.scales.x.title, yt=config.options.scales.y.title;
@@ -6191,6 +6499,7 @@ let promptResolve = null;
 function showPrompt(title, bodyHtml, onOk){
   document.getElementById('promptTitle').textContent = title;
   document.getElementById('promptBody').innerHTML = bodyHtml;
+  try{ if(window.psSmartPickers) psSmartPickers(document.getElementById('promptBody')); }catch(_){}
   document.getElementById('promptModal').classList.add('show');
   promptResolve = onOk;
   const firstField = document.getElementById('promptBody').querySelector('input, select, textarea');
@@ -6199,8 +6508,21 @@ function showPrompt(title, bodyHtml, onOk){
 document.getElementById('closePrompt').onclick = ()=>document.getElementById('promptModal').classList.remove('show');
 document.getElementById('promptCancel').onclick = ()=>document.getElementById('promptModal').classList.remove('show');
 document.getElementById('promptOk').onclick = ()=>{
-  if(promptResolve) promptResolve();
-  document.getElementById('promptModal').classList.remove('show');
+  const m = document.getElementById('promptModal'), body = document.getElementById('promptBody'), fn = promptResolve, msg = ()=>(document.getElementById('statMsg')||{}).textContent||'', was = msg();
+  const old = body.querySelector('.ps-refuse'); if(old) old.remove();
+  /* close before running: many tools show their result in this same dialog */
+  m.classList.remove('show');
+  let why = '';
+  if(fn){
+    setStatus('');
+    try{ fn(); }catch(e){ console.warn(e); why = 'This could not be finished: '+(e && e.message || e); setStatus(why); }
+    const now = msg(); if(!now) setStatus(was);
+    if(!why && /^(\W|[\w \/–-]{2,40}:\s)*(needs?|choose|pick|tick|enter|select|no peaks|type a|nothing|not enough|could ?n.t|cannot|can.t|invalid|error)\b|\bneeds? (at least|\d)|\bmust (be|have|contain)\b/i.test(now)) why = now;
+  }
+  /* the tool refused: keep the dialog and its settings, and say why */
+  if(why && promptResolve === fn && !m.classList.contains('show')){
+    const p = document.createElement('p'); p.className = 'ps-refuse'; p.setAttribute('role','alert'); p.textContent = why; body.appendChild(p); m.classList.add('show'); try{ p.scrollIntoView({block:'nearest'}); }catch(_){}
+  }
 };
 
 // Native confirm()/alert()/prompt() are frequently blocked (or silently no-op) inside a
@@ -6235,6 +6557,7 @@ function showConfirm(title, message, onYes, onNo){
 })();
 function showNotice(title, message){ showStub(title, `<p>${message}</p>`); }
 
+function psGraphShown(){ return !!chart || !!(window.PSExport && PSExport.hasGraph && PSExport.hasGraph()); }
 function stubMsg(featureName, why){
   showStub(featureName, `<p><b>${featureName}</b> needs capabilities a single browser-side HTML file can't provide: ${why}</p>
   <p>In a production build this would call a backend service or a licensed SDK. See <i>ℹ Scope & Limits</i> in the title bar for the full list.</p>`);
@@ -6268,13 +6591,19 @@ document.getElementById('sheetWrap').addEventListener('paste', e=>{
   const target = e.target;
   if(!(target && target.tagName==='INPUT' && target.dataset.ci!==undefined)) return;
   const text = (e.clipboardData || window.clipboardData).getData('text');
-  if(!text || (!text.includes('\t') && !text.includes('\n'))) return; // let single-cell paste behave natively
+  if(!text) return;
+  if(!text.includes('\t') && !text.includes('\n')){
+    if(!psRangeIsMulti()) return; // let single-cell paste behave natively
+    const b = selRangeBounds(); e.preventDefault(); snapshotState(); // one value pasted over a block fills the block
+    for(let ci=b.ciMin; ci<=b.ciMax; ci++) for(let ri=b.riMin; ri<=b.riMax; ri++) if(columns[ci]) columns[ci].values[ri] = text;
+    renderSheet(); psRefocusCell(); scheduleAutosave(); return setStatus('Pasted into the selected cells.');
+  }
   e.preventDefault();
   snapshotState();
   const rows = text.replace(/\r/g,'').split('\n');
   while(rows.length && rows[rows.length-1]==='') rows.pop();
   const grid = rows.map(r=>r.split('\t'));
-  const startCi = +target.dataset.ci, startRi = +target.dataset.ri;
+  const selB = psRangeIsMulti() ? selRangeBounds() : null, startCi = selB ? selB.ciMin : +target.dataset.ci, startRi = selB ? selB.riMin : +target.dataset.ri;
   let neededCols = startCi, neededRows = startRi;
   grid.forEach((cells,rOff)=>{
     neededRows = Math.max(neededRows, startRi+rOff);
@@ -6293,6 +6622,7 @@ document.getElementById('sheetWrap').addEventListener('paste', e=>{
     cells.forEach((val,cOff)=>{ columns[startCi+cOff].values[startRi+rOff] = val; });
   });
   renderSheet();
+  selAnchor = {ci:startCi, ri:startRi}; selFocus = {ci:startCi+Math.max(...grid.map(g=>g.length))-1, ri:startRi+grid.length-1}; psRefocusCell(selAnchor);
   setStatus(`Pasted ${grid.length} row(s) into worksheet`);
   scheduleAutosave();
 });
@@ -6959,6 +7289,14 @@ function psCsvPrepare(buf){
   return {fields,rows,notes,badRows};
 }
 window.psCsvPrepare=psCsvPrepare;
+/* data imported into an empty graph is plotted right away; a graph that already has Y columns chosen is left alone */
+function psPlotFreshImport(){
+  syncActiveSheetFromState(); renderSheetTabs();
+  const boxes = [...document.querySelectorAll('.ycheck')];
+  if(boxes.some(b=>b.checked)) return;
+  boxes.filter(b=>columns[+b.value] && columns[+b.value].type==='Y').slice(0, 8).forEach(b=>{ b.checked = true; });
+  if(boxes.some(b=>b.checked)) plotGraph();
+}
 document.getElementById('fileInputCsv').addEventListener('change', e=>{
   const file = e.target.files[0]; if(!file) return;
   confirmOverwriteIfNeeded(()=>{
@@ -6984,6 +7322,7 @@ document.getElementById('fileInputCsv').addEventListener('change', e=>{
           scheduleAutosave();
           setStatus(`Imported ${numRows} rows × ${columns.length} columns from ${file.name}` + (P.notes.length ? ' ('+P.notes.join('; ')+')' : '') + (badRows ? ` — ${badRows} row(s) had a different number of fields and were padded/trimmed.` : ''));
           switchView('sheet');
+          psPlotFreshImport();
         }catch(err){
           showNotice('Import failed', `Could not process ${file.name}: ${err.message}`);
         }
@@ -7028,6 +7367,7 @@ document.getElementById('fileInputXlsx').addEventListener('change', e=>{
         scheduleAutosave();
         setStatus(`Imported ${numRows} rows × ${columns.length} columns from ${file.name} (sheet: ${wb.SheetNames[0]})`);
         switchView('sheet');
+          psPlotFreshImport();
       }catch(err){
         showNotice('Import failed', `Could not read ${file.name} as a spreadsheet file: ${err.message}`);
       }
@@ -7061,6 +7401,8 @@ document.addEventListener('keydown', e=>{
   // this check Ctrl+Z while typing in them would silently hijack the WORKSHEET undo instead of undoing
   // the user's last keystroke. Worksheet cells are also inputs and are correctly included here too —
   // they already have their own dedicated keydown listener that handles Ctrl+Z/Y itself.
+  if(ctrlOrMeta && e.key.toLowerCase()==='z' && ae && ae.id==='psFxIn' && !ae.value){ e.preventDefault(); if(e.shiftKey) doRedo(); else doUndo(); return; } /* formula just applied, box empty */
+  if(e.defaultPrevented) return; /* the worksheet cell already handled it; its undo re-draws the grid, so focus has left the cell by now */
   if(isTextField && ctrlOrMeta && (e.key.toLowerCase()==='z' || e.key.toLowerCase()==='y')) return;
   if(ctrlOrMeta && e.key.toLowerCase()==='z' && !e.shiftKey){ e.preventDefault(); doUndo(); }
   else if(ctrlOrMeta && (e.key.toLowerCase()==='y' || (e.shiftKey && e.key.toLowerCase()==='z'))){ e.preventDefault(); doRedo(); }
@@ -7230,7 +7572,7 @@ document.getElementById('mNamedRange').onclick = ()=>{
   `, ()=>{
     const name = document.getElementById('pRangeName').value.trim();
     const ci = +document.getElementById('pRangeCol').value;
-    if(!name) return;
+    if(!name) return setStatus('Enter a name for the range.');
     if(!window._namedRanges) window._namedRanges = {};
     window._namedRanges[name] = ci;
     renderNamedRangeList();
@@ -7279,6 +7621,7 @@ if(document.getElementById('psPlotDetailsQuickBtn')){
 }
 document.getElementById('showLegend').onchange = plotGraph;
 document.getElementById('showGrid').onchange = plotGraph;
+['multiXPairCheck','errColSelect'].forEach(id=>{ const e=document.getElementById(id); if(e) e.addEventListener('change', ()=>{ syncActiveGraphFromUI(); if(psGraphShown()) plotGraph(); }); });
 document.getElementById('lineSizeSelect').onchange = plotGraph;
 document.getElementById('btnLineDec').onclick = () => { let el = document.getElementById('lineSizeSelect'); if(el.value > 1) { el.value--; plotGraph(); } };
 document.getElementById('btnLineInc').onclick = () => { let el = document.getElementById('lineSizeSelect'); if(el.value < 20) { el.value++; plotGraph(); } };
@@ -7335,7 +7678,7 @@ document.getElementById('addTrendBtn').onclick = ()=>{
   if(chart.stop) chart.stop();
   chart.update('none');
   const rep = psComputeFitStats((p,x)=>p[0]*x+p[1], [fit.a, fit.b], ['a','b'], xs, ys, { weights: wsActive, r2: fit.r2 });
-  const eq = `y = ${fit.a.toFixed(5)}·x + ${fit.b.toFixed(5)}    (R² = ${fit.r2.toFixed(4)})${wRes.label}${rep.text}`;
+  const eq = `y = ${psSig(fit.a)}·x${psTerm(fit.b)}    (R² = ${fit.r2.toFixed(4)})${wRes.label}${rep.text}`;
   const eqEl = document.getElementById('fitEq');
   if(eqEl){ eqEl.style.whiteSpace = 'pre-wrap'; eqEl.textContent = eq; }
   window._lastFit = {
@@ -7370,11 +7713,12 @@ document.getElementById('addHLineBtn').onclick = ()=>{
 function psOpenRightPanelSec(secId, focusId){
   const sec = document.getElementById(secId);
   if(!sec) return;
+  if(document.body.classList.contains('ps-nr') && window.psTogglePane) psTogglePane('right');
   sec.classList.remove('collapsed');
   const hd = sec.querySelector(':scope > .head');
   if(hd) hd.setAttribute('aria-expanded', 'true');
   if(window.innerWidth <= 860 && typeof openDrawer==='function') openDrawer('rightpane');
-  try{ sec.scrollIntoView({ block:'nearest', behavior:'smooth' }); }catch(_){}
+  try{ sec.scrollIntoView({ block:'start' }); }catch(_){}
   if(focusId){
     const f = document.getElementById(focusId);
     if(f) setTimeout(()=>{ try{ f.focus(); }catch(_){} }, 40);
@@ -7627,8 +7971,8 @@ function computeStats(){
     <div class="k">N</div><div class="v">${vals.length}</div>
     <div class="k">Mean</div><div class="v">${m.toFixed(4)}</div>
     <div class="k">Std Dev</div><div class="v">${sd.toFixed(4)}</div>
-    <div class="k">Min</div><div class="v">${__psMin([...vals]).toFixed(4)}</div>
-    <div class="k">Max</div><div class="v">${__psMax([...vals]).toFixed(4)}</div>
+    <div class="k">Min</div><div class="v">${__psMin(vals).toFixed(4)}</div>
+    <div class="k">Max</div><div class="v">${__psMax(vals).toFixed(4)}</div>
     <div class="k">Median</div><div class="v">${median(vals).toFixed(4)}</div>
     <div class="k">Q1</div><div class="v">${quantile(vals,.25).toFixed(4)}</div>
     <div class="k">Q3</div><div class="v">${quantile(vals,.75).toFixed(4)}</div>
@@ -7637,8 +7981,8 @@ function computeStats(){
     ${maskedCnt ? `<div class="k">Masked rows</div><div class="v">${maskedCnt} excluded</div>` : ''}
   `;
 }
-document.getElementById('statColSelect').onchange = computeStats;
-document.getElementById('aStats').onclick = ()=>{ document.querySelector('#rightpane .panel-sec').classList.remove('collapsed'); computeStats(); };
+document.getElementById('statColSelect').onchange = function(){ this._psPicked = true; computeStats(); };
+document.getElementById('aStats').onclick = ()=>{ const sec = document.querySelector('#rightpane .panel-sec'); if(!sec.id) sec.id = 'statsPanelSec'; psOpenRightPanelSec(sec.id); computeStats(); setStatus('Descriptive statistics are in the panel on the right.'); };
 if(document.getElementById('psSaveStatsReportBtn')) document.getElementById('psSaveStatsReportBtn').onclick = ()=>psCreateStatsReportSheet();
 if(document.getElementById('psCreateFitReportBtn')) document.getElementById('psCreateFitReportBtn').onclick = ()=>psCreateFitReportSheet(window._lastFit);
 if(document.getElementById('psAddNoteReportBtn')) document.getElementById('psAddNoteReportBtn').onclick = ()=>addReport();
@@ -9043,7 +9387,7 @@ function runFit(){
     r2 = f.r2;
     const rep = psComputeFitStats(preset.f, fittedParams, paramLabels, xs, ys, { weights: wsActive, r2 });
     seOut = rep.se; fitStats = rep.stats;
-    eq = `y = ${f.a.toFixed(5)}·x + ${f.b.toFixed(5)}    (R² = ${f.r2.toFixed(4)})${wLabel}${excludedNote}${rep.text}`;
+    eq = `y = ${psSig(f.a)}·x${psTerm(f.b)}    (R² = ${f.r2.toFixed(4)})${wLabel}${excludedNote}${rep.text}`;
     window._lastFitModel = { f: preset.f, p: fittedParams.slice() };
     if(chart){
       if(window.psPauseLivePlot) window.psPauseLivePlot(1200);
@@ -9065,8 +9409,8 @@ function runFit(){
     r2 = ssTot > 0 ? 1 - ssRes / ssTot : 1;
     const rep = psComputeFitStats(preset.f, fittedParams, paramLabels, xs, ys, { r2 });
     seOut = rep.se; fitStats = rep.stats;
-    if(type === 'poly2') eq = `y = ${fittedParams[0].toFixed(5)}·x² + ${fittedParams[1].toFixed(5)}·x + ${fittedParams[2].toFixed(5)}    (R² = ${r2.toFixed(4)})${excludedNote}${rep.text}`;
-    else eq = `y = ${fittedParams[0].toFixed(5)}·e^(${fittedParams[1].toFixed(5)}·x)    (R² = ${r2.toFixed(4)})${excludedNote}${rep.text}`;
+    if(type === 'poly2') eq = `y = ${psSig(fittedParams[0])}·x²${psTerm(fittedParams[1], '·x')}${psTerm(fittedParams[2])}    (R² = ${r2.toFixed(4)})${excludedNote}${rep.text}`;
+    else eq = `y = ${psSig(fittedParams[0])}·e^(${psSig(fittedParams[1])}·x)    (R² = ${r2.toFixed(4)})${excludedNote}${rep.text}`;
     window._lastFitModel = { f: preset.f, p: fittedParams.slice() };
     if(chart){
       if(window.psPauseLivePlot) window.psPauseLivePlot(1200);
@@ -9100,7 +9444,7 @@ function runFit(){
     const ssRes = xs.reduce((s, x, i)=>s + (predictFn(x) - ys[i])**2, 0);
     r2 = ssTot > 0 ? 1 - ssRes / ssTot : 1;
 
-    eq = `y = ${preset.label}    [${paramLabels.map((pl, i)=>pl + '=' + fittedParams[i].toFixed(5) + (pOpts.fixed[i] ? ' (fixed)' : '')).join(', ')}]   (R² = ${r2.toFixed(4)})${wLabel}${excludedNote}`;
+    eq = `y = ${preset.label}    [${paramLabels.map((pl, i)=>pl + '=' + psSig(fittedParams[i]) + (pOpts.fixed[i] ? ' (fixed)' : '')).join(', ')}]   (R² = ${r2.toFixed(4)})${wLabel}${excludedNote}`;
     if(freeIdx.length && freeIdx.length < paramLabels.length){
       const atBndFree = (lmRes.atBound || []).map(gi=>freeIdx.indexOf(gi)).filter(idx=>idx >= 0);
       const rep = psComputeFitStats((q, x)=>preset.f(expandFree(q), x), freeIdx.map(i=>fittedParams[i]), freeIdx.map(i=>paramLabels[i]), xs, ys, { weights: wsActive, r2, atBound: atBndFree });
@@ -9816,8 +10160,8 @@ function runFFT(){
   }
 
   const [fftNameX, fftNameY] = generateUniqueColNames(2);
-  const newColX = {name: fftNameX, longName: xUnitOk ? 'Frequency' : 'Norm Freq (cyc/pt)', type:'X', values: freqs.map(v=>v.toFixed(6))};
-  const newColY = {name: fftNameY, longName: columns[ci].longName+' |FFT|', type:'Y', values: mags.map(v=>v.toFixed(6))};
+  const newColX = {name: fftNameX, longName: xUnitOk ? 'Frequency' : 'Norm Freq (cyc/pt)', type:'X', values: freqs.map(v=>String(+v.toPrecision(8)))};
+  const newColY = {name: fftNameY, longName: columns[ci].longName+' |FFT|', type:'Y', values: mags.map(v=>String(+v.toPrecision(8)))};
   snapshotState();
   columns.push(newColX, newColY);
   const xIdx = columns.length - 2, yIdx = columns.length - 1;
@@ -11485,6 +11829,22 @@ window.psLoadSampleDataset = psLoadSampleDataset;
     }catch(e){ release(); return; }
     let when='a previous session', metaT=Date.now();
     try{ const m=JSON.parse(await storeGet('autosave:meta', false)); if(m&&m.t){ metaT=m.t; when=new Date(m.t).toLocaleString()+' ('+m.sheets+' sheet'+(m.sheets===1?'':'s')+', '+(m.bytes/1024).toFixed(0)+' KB)'; } }catch(e){}
+    /* The Mac app reopens the last project by itself. If the previous automatic restore never finished, ask instead, so a bad project can't lock the app. */
+    if(/[?&]psapp=mac/.test(location.search)){
+      let unfinished = true;
+      try{ unfinished = localStorage.getItem('ps_restoring') === '1'; localStorage.setItem('ps_restoring', '1'); }catch(e){}
+      if(!unfinished){
+        try{
+          restoreProjectFromObject(JSON.parse(saved));
+          undoStack = []; redoStack = []; updateUndoRedoUI();
+          setStatus('Reopened your last project ('+when+').');
+        }catch(e){ await storeSet('history:'+metaT, saved, false); setStatus('Could not reopen the last project. It is kept under File ▸ Recover / Version History.'); }
+        try{ localStorage.removeItem('ps_restoring'); }catch(e){}
+        release();
+        return;
+      }
+      try{ localStorage.removeItem('ps_restoring'); }catch(e){}
+    }
     const cm = document.getElementById('confirmModal');
     let decided = false, restored = false;
     const finish = ()=>{
@@ -12424,12 +12784,12 @@ window.addEventListener('beforeunload', (e) => {
 
 /* ---- Real actions for 5 toolbar icons: Sort Asc/Desc, Normalize, Smooth, Column Stats ---- */
 window.__psIcons=(function(){
-  const curCol=()=>{ const f=selFocus||selAnchor; const ci=f?f.ci:0; return columns[ci]?ci:-1; };
+  const curCol=()=>{ const f=selFocus||selAnchor; const ci=f?f.ci:psDefaultCol(); return columns[ci]?ci:-1; };
   const nums=c=>c.values.map(v=>parseFloat(v));
   const fmt=v=>+v.toPrecision(6);
   return {
-    sortasc(){ const ci=curCol(); if(ci<0) return setStatus('No column to sort.'); sortByColumn(ci,'asc'); },
-    sortdesc(){ const ci=curCol(); if(ci<0) return setStatus('No column to sort.'); sortByColumn(ci,'desc'); },
+    sortasc(){ const ci=(selFocus||selAnchor)?curCol():0; if(ci<0) return setStatus('No column to sort.'); sortByColumn(ci,'asc'); },
+    sortdesc(){ const ci=(selFocus||selAnchor)?curCol():0; if(ci<0) return setStatus('No column to sort.'); sortByColumn(ci,'desc'); },
     normalize(){
       const ci=curCol(); if(ci<0) return setStatus('Select a column first.');
       const c=columns[ci], a=nums(c).filter(v=>!isNaN(v));
@@ -12470,7 +12830,7 @@ window.__psIcons=(function(){
 (function(){
   const H = window.__psIcons;
   const fmt = v=>+v.toPrecision(6);
-  const curCol = ()=>{ const f=selFocus||selAnchor; const ci=f?f.ci:0; return columns[ci]?ci:-1; };
+  const curCol = ()=>{ const f=selFocus||selAnchor; const ci=f?f.ci:psDefaultCol(); return columns[ci]?ci:-1; };
   const nums = c=>c.values.map(v=>parseFloat(v));
   const esc = s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 
@@ -12481,7 +12841,7 @@ window.__psIcons=(function(){
     let inp = table.querySelector(`input[data-ci="${ci}"][data-ri="${ri}"]`);
     if(!inp && numRows > VIRTUALIZE_THRESHOLD){
       const wrap = document.getElementById('sheetWrap');
-      wrap.scrollTop = Math.max(0, ri*sheetRowHeight - wrap.clientHeight/2);
+      psScrollToRow(wrap, ri);
       renderSheet();
       inp = table.querySelector(`input[data-ci="${ci}"][data-ri="${ri}"]`);
     }
@@ -12542,7 +12902,7 @@ window.__psIcons=(function(){
     const [nx, ny] = generateUniqueColNames(2);
     snapshotState();
     columns.push({name:nx, longName:'Freq bin', type:'X', values: mags.map((_,i)=>i)});
-    columns.push({name:ny, longName:c.longName+' |FFT|', type:'Y', values: mags.map(m=>m.toFixed(5))});
+    columns.push({name:ny, longName:c.longName+' |FFT|', type:'Y', values: mags.map(m=>String(+m.toPrecision(8)))});
     renderSheet(); scheduleAutosave();
   try{ if(window.PS_REACTIVE) PS_REACTIVE.markDirty(['sheet','cols','fx','stats','axis']); }catch(_){}
   try{ if(window.PSX && typeof PSX.syncNoData === 'function') PSX.syncNoData(); }catch(_){}
@@ -12598,8 +12958,8 @@ window.__psIcons=(function(){
     const order = ['none','solid','dashed'];
     s.value = order[(order.indexOf(s.value)+1)%order.length];
     syncActiveGraphFromUI();
-    if(chart) plotGraph();
-    setStatus('Gridlines: '+s.value+(chart?'':' (applies on next Plot)'));
+    if(psGraphShown()) plotGraph();
+    setStatus('Gridlines: '+s.value+(psGraphShown()?'.':' (applies on next Plot).'));
   };
 
   /* 7. Legend: show / hide */
@@ -12607,8 +12967,8 @@ window.__psIcons=(function(){
     const cb = document.getElementById('showLegend');
     cb.checked = !cb.checked;
     syncActiveGraphFromUI();
-    if(chart) plotGraph();
-    setStatus('Legend '+(cb.checked?'shown':'hidden')+(chart?'.':' (applies on next Plot).'));
+    if(psGraphShown()) plotGraph();
+    setStatus('Legend '+(cb.checked?'shown':'hidden')+(psGraphShown()?'.':' (applies on next Plot).'));
   };
 
   /* 8 & 9. Histogram and Pie: switch graph type and plot the current X/Y selection */
@@ -12642,7 +13002,7 @@ window.__psIcons=(function(){
 /* ---- Real actions for 10 more toolbar icons: Save, Open, Print, Copy, Cut, Curve Fit, Set Column Values, Zoom In/Out, Mask ---- */
 (function(){
   const H = window.__psIcons;
-  const curCol = ()=>{ const f=selFocus||selAnchor; const ci=f?f.ci:0; return columns[ci]?ci:-1; };
+  const curCol = ()=>{ const f=selFocus||selAnchor; const ci=f?f.ci:psDefaultCol(); return columns[ci]?ci:-1; };
 
   /* 1. Save Project: download the whole project (sheets, graphs, styles) as JSON */
   H.save = function(){ saveProject(); };
@@ -12817,7 +13177,7 @@ window.__psIcons=(function(){
       'Use column letters, <b>i</b> (row no.), <b>A[i-1]</b> (previous row), <b>^</b> for powers. Blank cells give blank results.</p>'+
       '<div>'+chips+'</div>', ()=>{
       const expr = document.getElementById('pFxExpr').value.trim();
-      if(!expr) return;
+      if(!expr) return setStatus('Enter an equation, for example C = A + B.');
       const sel = +document.getElementById('pFxCol').value;
       const r1 = parseInt(document.getElementById('pFxR1').value), r2 = parseInt(document.getElementById('pFxR2').value);
       const range = (isNaN(r1)&&isNaN(r2)) ? null : [isNaN(r1)?1:r1, isNaN(r2)?1e9:r2];
@@ -12859,7 +13219,7 @@ window.__psIcons=(function(){
     const cx = (xs.min+xs.max)/2, cy = (ys.min+ys.max)/2;
     const nxMin = cx-(cx-xs.min)*f, nxMax = cx+(xs.max-cx)*f;
     const nyMin = cy-(cy-ys.min)*f, nyMax = cy+(ys.max-cy)*f;
-    if(nxMax-nxMin<1e-9 || nyMax-nyMin<1e-9) return setStatus('Cannot zoom in any further.');
+    if(!(nxMax-nxMin>1e-12*Math.max(1e-290,Math.abs(cx))) || !(nyMax-nyMin>1e-12*Math.max(1e-290,Math.abs(cy)))) return setStatus(f<1 ? 'Cannot zoom in any further.' : 'Cannot zoom out any further.');
     chart.options.scales.x.min = nxMin; chart.options.scales.x.max = nxMax;
     chart.options.scales.y.min = nyMin; chart.options.scales.y.max = nyMax;
     resampleDynamicFitCurves([nxMin, nxMax]);
@@ -12898,7 +13258,7 @@ window.__psIcons=(function(){
 /* ---- Real actions for 10 more toolbar icons: Line, Scatter, Column, Area, Box, New Worksheet, New Graph, Filter, Plot Colors, Axis (Log Y) ---- */
 (function(){
   const H = window.__psIcons;
-  const curCol = ()=>{ const f=selFocus||selAnchor; const ci=f?f.ci:0; return columns[ci]?ci:-1; };
+  const curCol = ()=>{ const f=selFocus||selAnchor; const ci=f?f.ci:psDefaultCol(); return columns[ci]?ci:-1; };
 
   /* 1-5. Chart-type icons: switch the graph type and plot with the current X / Y selection */
   function plotAs(type, label){
@@ -12980,8 +13340,8 @@ window.__psIcons=(function(){
     const cb = document.getElementById('logY');
     cb.checked = !cb.checked;
     syncActiveGraphFromUI();
-    if(chart) plotGraph();
-    setStatus('Y axis: '+(cb.checked?'logarithmic':'linear')+(chart?'.':' (applies on next Plot).'));
+    if(psGraphShown()) plotGraph();
+    setStatus('Y axis: '+(cb.checked?'logarithmic':'linear')+(psGraphShown()?'.':' (applies on next Plot).'));
   };
 })();
 
@@ -13333,6 +13693,14 @@ window.__psIcons=(function(){
     setTool('stamp'); setStatus('Mark tool: click the graph to stamp a ★ with its coordinates (stays on; Pointer turns it off).');
   };
 
+  /* dragging with the ruler measures from where the drag started to where it ended */
+  let rulerDown = null;
+  window.addEventListener('pointerdown', e=>{ rulerDown = window._psTool==='ruler' && e.target===cv ? {x:e.clientX, y:e.clientY} : null; }, true);
+  window.addEventListener('click', e=>{
+    const d = rulerDown; rulerDown = null;
+    if(!d || e.target!==cv || window._psTool!=='ruler' || (ruler && !ruler.b) || Math.hypot(e.clientX-d.x, e.clientY-d.y) < 6) return;
+    cv.dispatchEvent(new MouseEvent('click', {bubbles:true, clientX:d.x, clientY:d.y}));
+  }, true);
   /* click handler for Ruler and Mark */
   cv.addEventListener('click', e=>{
     const tool = window._psTool; if(tool!=='ruler' && tool!=='stamp') return;
@@ -13541,12 +13909,13 @@ window.__psIcons=(function(){
   const fmtState = {bold:false, italic:false};
   function applyFont(key){
     fmtState[key] = !fmtState[key];
+    window._psTextStyle = fmtState;
     Chart.defaults.font.weight = fmtState.bold ? 'bold' : 'normal';
     Chart.defaults.font.style  = fmtState.italic ? 'italic' : 'normal';
     const t=document.getElementById('chartTitle');
     if(t){ t.style.fontWeight = fmtState.bold ? '800' : ''; t.style.fontStyle = fmtState.italic ? 'italic' : ''; }
-    if(chart) chart.update();
-    setStatus((key==='bold'?'Bold':'Italic')+(fmtState[key]?' on':' off')+' for chart text'+(chart?'.':' (applies when you plot).'));
+    if(chart) chart.update(); else if(psGraphShown()) plotGraph();
+    setStatus((key==='bold'?'Bold':'Italic')+(fmtState[key]?' on':' off')+' for chart text'+(psGraphShown()?'.':' (applies when you plot).'));
   }
   H.bold = ()=>applyFont('bold');
   H.italic = ()=>applyFont('italic');

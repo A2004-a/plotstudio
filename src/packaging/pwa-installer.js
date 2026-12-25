@@ -45,7 +45,7 @@
 
  /* ===== step 203: version-aware install + update (old build -> new build) ===== */
  const BM=document.querySelector('meta[name="ps-build"]');
- const APP_VERSION='2026.2.0'; window.PS_APP_VERSION='2026.2.0';
+ const APP_VERSION='2026.6.0'; window.PS_APP_VERSION='2026.6.0';
  const BUILD=(()=>{const p=(BM&&BM.content||'').split(';');return{v:p[0]||'0',s:+p[1]||0,d:p[2]||''};})();
  const parseBuild=h=>{const m=/<meta name="ps-build" content="(\d+);(\d+);([\d-]*)"/.exec(h||'');return m?{v:m[1],s:+m[2],d:m[3]}:null;};
  const APP=new URLSearchParams(location.search).get('psapp')||'';
@@ -1182,7 +1182,7 @@ self.addEventListener('fetch',e=>{const r=e.request;if(r.method!=='GET'||new URL
         lastSig = sig();
         plotGraph();
         window._psLiveDirtyWhileGuarded = false;
-        try{ setStatus('Graph updated live.'); }catch(_){}
+        try{ if(!(performance.now() - (window._psStatusAt||-1e9) < 8000)){ setStatus('Graph updated live.'); window._psStatusAt = -1e9; } }catch(_){} /* never cover a tool's result */
       }catch(e){}
     }, ms||300);
   }
@@ -1198,7 +1198,7 @@ self.addEventListener('fetch',e=>{const r=e.request;if(r.method!=='GET'||new URL
   /* typing: push the value into the data model straight away so the graph can follow keystroke by keystroke */
   if(host){
     host.addEventListener('input',e=>{ const t=e.target; if(!t||!t.matches||!t.matches('td input[data-ci][data-ri]')) return;
-      try{ const ci=+t.dataset.ci, ri=+t.dataset.ri; if(columns[ci]) columns[ci].values[ri]=t.value; }catch(_){} schedule(350); },true);
+      schedule(350); },true); /* the grid's own handler stores the value (after taking the undo step) */
     host.addEventListener('change',()=>schedule(150),true);
   }
   /* Reactive dirty-flag listener (replaces 500ms interval poller; preserves all custom/3D/analysis/zoomed guards) */

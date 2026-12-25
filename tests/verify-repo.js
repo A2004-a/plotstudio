@@ -49,8 +49,8 @@ indexHtml.replace(/<script[^>]*\ssrc=["']([^"']+)["'][^>]*><\/script>/gi, (_, sr
   return '';
 });
 
-assert(cssRefs.length === 11, 'Expected 11 stylesheets, found ' + cssRefs.length);
-assert(jsRefs.length === 86, 'Expected 86 scripts (3 vendor + 83 modular), found ' + jsRefs.length);
+assert(cssRefs.length === 12, 'Expected 12 stylesheets, found ' + cssRefs.length);
+assert(jsRefs.length === 95, 'Expected 95 scripts (3 vendor + 92 modular), found ' + jsRefs.length);
 assert(new Set(cssRefs).size === cssRefs.length, 'Duplicate stylesheet links in index.html');
 assert(new Set(jsRefs).size === jsRefs.length, 'Duplicate script tags in index.html');
 
@@ -127,7 +127,7 @@ assert(dupIds.length === 0, 'Duplicate static DOM IDs: ' + dupIds.join(', '));
 const forbidRe =
   /\b(originpro|originlab|labtalk|originc|graphpad|sigmaplot|igor\s*pro|labview|tdms?|matlab|mathworks|tableau|prism|excel|google\s*drive|powerpoint)\b|\borigin\b/gi;
 const safeOriginCtx =
-  /location\.origin|\.origin\b|transform-origin|perspective-origin|cross-?origin|crossOrigin|allow-same-origin|(?:fill\s*[:=]\s*|fillMode\s*===\s*|fillArea\s*\?\s*|['"]FM['"].*?)['"]origin['"]|fill:\s*o\.fill\s*\?\s*'origin'|ds\.fill=o\.fill\?'origin'|origin:\s*cb198O\.checked|Linear through origin|through-origin|force through origin|Zero-crossing origin spines|Fill modes: To Baseline \('origin'\)|REVISED\/TABLEAU SIMPLEX|Build tableau columns|return\s*"origin"/i;
+  /location\.origin|format=json&origin=\*|\.origin\b|transform-origin|perspective-origin|cross-?origin|crossOrigin|allow-same-origin|(?:fill\s*[:=]\s*|fillMode\s*===\s*|fillArea\s*\?\s*|['"]FM['"].*?)['"]origin['"]|fill:\s*o\.fill\s*\?\s*'origin'|ds\.fill=o\.fill\?'origin'|origin:\s*cb198O\.checked|Linear through origin|through-origin|force through origin|Zero-crossing origin spines|Fill modes: To Baseline \('origin'\)|REVISED\/TABLEAU SIMPLEX|Build tableau columns|return\s*"origin"/i;
 
 const firstPartyFiles = [
   'index.html',

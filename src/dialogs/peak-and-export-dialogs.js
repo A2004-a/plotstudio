@@ -126,23 +126,8 @@
   const $=id=>document.getElementById(id);
   const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 
-  function render(scale,bg,title){
-    const cv=$('mainChart'), w=cv.width, h=cv.height, had=Object.prototype.hasOwnProperty.call(chart.options,'devicePixelRatio'), old=chart.options.devicePixelRatio;
-    const base=window.devicePixelRatio||1;
-    try{
-      chart.options.devicePixelRatio=scale; chart.resize(); chart.update('none');
-      const src=chart.canvas, tH=title?Math.round(34*scale):0;
-      const o=document.createElement('canvas'); o.width=src.width; o.height=src.height+tH;
-      const c=o.getContext('2d');
-      if(bg!=='transparent'){ c.fillStyle=bg; c.fillRect(0,0,o.width,o.height); }
-      if(title){ c.fillStyle='#111'; c.font='bold '+Math.round(16*scale)+'px Arial'; c.textAlign='center'; c.fillText(title,o.width/2,Math.round(24*scale)); }
-      c.drawImage(src,0,tH);
-      return o;
-    } finally {
-      if(had) chart.options.devicePixelRatio=old; else delete chart.options.devicePixelRatio;
-      chart.resize(); chart.update('none');
-    }
-  }
+  /* one renderer for every graph type (3D, contour and heatmap included) */
+  const render=(scale,bg,title)=>PSExport.renderToCanvas({preset:'0',scale:String(scale),bg,title:!!title},bg!=='transparent');
   const b64bytes=s=>{ const bin=atob(s), u=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i); return u; };
   function makePdf(jpgBytes,iw,ih,page){
     let pw,ph;
@@ -168,10 +153,12 @@
     const url=typeof blobOrUrl==='string'?blobOrUrl:URL.createObjectURL(blobOrUrl);
     triggerDownload(url,name); if(typeof blobOrUrl!=='string') setTimeout(()=>URL.revokeObjectURL(url),4000);
   }
-  function doExport(o){
-    if(!chart) return setStatus('Plot a graph first, then use Export Graph.');
+  async function doExport(o){
+    if(!PSExport.hasGraph()) return setStatus('Plot a graph first, then use Export Graph.');
     const ttl=($('chartTitle')&&$('chartTitle').value||'graph').trim(), name=ttl.replace(/[^\w\-]+/g,'_').slice(0,60)||'graph';
     const bg=o.fmt==='png'||o.fmt==='svg'?(o.bg==='transparent'?'transparent':o.bg):(o.bg==='transparent'?'#ffffff':o.bg);
+    if(o.fmt==='svg'){ const b=PSExport.toSvgBlob({bg,title:o.title}); if(b){ save(b,name+'.svg'); return setStatus('Exported vector SVG.'); } }
+    if(o.fmt==='pdf'){ const b=await psGraphPdf({bg,title:o.title,page:o.page}); if(b){ save(b,name+'.pdf'); return setStatus('Exported vector PDF (page: '+o.page.toUpperCase()+').'); } }
     let cv;
     try{ cv=render(o.scale,bg,o.title?ttl:''); }catch(e){ return setStatus('Export failed: '+e.message); }
     const info=cv.width+'×'+cv.height+' px';
@@ -186,10 +173,10 @@
     }
   }
   H.export=function(){
-    if(!chart) return setStatus('Plot a graph first, then use Export Graph.');
+    if(!PSExport.hasGraph()) return setStatus('Plot a graph first, then use Export Graph.');
     const sel=(id,opts,v)=>'<select class="num" style="width:100%" id="'+id+'">'+opts.map(a=>'<option value="'+a[0]+'"'+(a[0]===v?' selected':'')+'>'+a[1]+'</option>').join('')+'</select>';
     showPrompt('Export Graph',
-      '<label>Format<br>'+sel('exF',[['png','PNG (lossless)'],['jpeg','JPEG'],['pdf','PDF'],['svg','SVG (embedded picture)']],'png')+'</label><br><br>'+
+      '<label>Format<br>'+sel('exF',[['png','PNG (lossless)'],['jpeg','JPEG'],['pdf','PDF (vector)'],['svg','SVG (vector)']],'png')+'</label><br><br>'+
       '<label>Resolution<br>'+sel('exS',[['1','1× (screen)'],['2','2× (sharp)'],['3','3× (print ~300 dpi)'],['4','4× (large)']],'2')+'</label><br><br>'+
       '<label>Background<br>'+sel('exB',[['#ffffff','White'],['transparent','Transparent (PNG/SVG)'],['#f4f4f4','Light gray'],['#111111','Black']],'#ffffff')+'</label><br><br>'+
       '<label>PDF page<br>'+sel('exP',[['fit','Fit to graph'],['a4','A4'],['letter','US Letter']],'a4')+'</label><br><br>'+

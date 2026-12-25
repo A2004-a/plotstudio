@@ -535,11 +535,12 @@
           window.chart.draw();
           return;
         }
+        const pxForX = raw => xs.getPixelForValue(trFwd(window.chart, 'x', raw));
         const pL = pxForX(Math.min(state.xMin, state.xMax));
         const pR = pxForX(Math.max(state.xMin, state.xMax));
-        if(Math.abs(p.x - pL) < 10){ state.dragging = 'left'; e.stopPropagation(); }
-        else if(Math.abs(p.x - pR) < 10){ state.dragging = 'right'; e.stopPropagation(); }
-        else if(p.x > pL && p.x < pR){ state.dragging = 'move'; state.dragOffset = xVal - Math.min(state.xMin, state.xMax); e.stopPropagation(); }
+        if(Math.abs(p.x - pL) < 10){ state.dragging = 'left'; window._psGadgetDrag = true; e.stopImmediatePropagation(); }
+        else if(Math.abs(p.x - pR) < 10){ state.dragging = 'right'; window._psGadgetDrag = true; e.stopImmediatePropagation(); }
+        else if(p.x > pL && p.x < pR){ state.dragging = 'move'; state.dragOffset = xVal - Math.min(state.xMin, state.xMax); window._psGadgetDrag = true; e.stopImmediatePropagation(); }
       }, true);
 
       window.addEventListener('pointermove', e => {
@@ -560,7 +561,7 @@
         syncInputsFromState();
         window.chart.draw();
       });
-      window.addEventListener('pointerup', () => { state.dragging = null; });
+      ['pointerup','pointercancel'].forEach(t => window.addEventListener(t, () => { state.dragging = null; window._psGadgetDrag = false; }));
     }
   }
 

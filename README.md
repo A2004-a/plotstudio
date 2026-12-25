@@ -51,6 +51,9 @@
 | **Fitting & Optimization** | Bounded weighted Levenberg–Marquardt regression, NLFit Pro, multi-peak fitting, 95% confidence and prediction bands, Bayesian MCMC, and linear/Pareto optimization |
 | **Signal & Spectroscopy** | Welch PSD, STFT spectrogram, continuous wavelets, Savitzky–Golay smoothing, AsLS/arPLS baselines, peak analyzer, chromatography, DSC/TGA thermal, and 2D-COS Noda spectroscopy |
 | **Statistics & Calculus** | Descriptive stats, ANOVA + Tukey CLD, Kaplan–Meier survival, ROC/AUC, PCA/clustering, SPC control charts, DOE/RSM, ARIMA/time-series, plus PSCalc symbolic derivatives, quadrature, and RK45 ODEs |
+| **Search Hub** (`Ctrl+K` / `⌘K`) | Commands, cells, columns, graphs, notes and a calculator (all local), plus 14 key-free online engines: OpenAlex, Crossref, Europe PMC, arXiv, DOAJ, Our World in Data, World Bank, Zenodo, DataCite, Figshare, Hugging Face, GitHub, Wikipedia and PubChem. World Bank and Our World in Data series import and plot in one click; 16 web search engines open in the browser |
+| **Advanced Statistics** | Test Advisor (checks assumptions, picks the test, writes the methods text), linear mixed-effects models, ANCOVA, robust and quantile regression, PLS with cross-validation, t-SNE and DBSCAN |
+| **Smart Tools** | Volcano plots and clustered heatmaps, graph export as a Python script, Chart Gallery with suggestions for your data, Fill by Example, and a Data Health Check with one-click, undoable fixes |
 | **Workflow & Automation** | Plain-language **Auto** bar, command palette (`Ctrl+K`), sandboxed JavaScript and Python consoles, undo history timeline, and single-click **Auto / Light / Dark** theming |
 
 ---
@@ -59,11 +62,11 @@
 
 | OS | Installer / Package | Format | Installation Notes |
 | :--- | :--- | :--- | :--- |
-| **Windows** | [**Win64 Setup `.exe`**](https://github.com/A2004-a/plotstudio/releases/latest/download/PlotStudio-Setup-2026.2.0-win64.exe) · [Win32 `.exe`](https://github.com/A2004-a/plotstudio/releases/latest/download/PlotStudio-Setup-2026.2.0-win32.exe) | `.exe` | Run setup to install locally with Desktop &amp; Start Menu shortcuts *(unsigned build: **More info → Run anyway** if prompted)*. |
-| **macOS** | [**macOS Disk Image `.dmg`**](https://github.com/A2004-a/plotstudio/releases/latest/download/PlotStudio-2026.2.0-macOS.dmg) | `.dmg` (Universal `.app`) | Native Cocoa `WKWebView` app (Apple Silicon + Intel). Open `.dmg`, drag **PlotStudio.app** to **Applications**, then right-click **Open** on first launch. |
-| **Linux** | [**Debian / Ubuntu `.deb`**](https://github.com/A2004-a/plotstudio/releases/latest/download/plotstudio_2026.2.0_all.deb) · [Universal `.sh`](https://github.com/A2004-a/plotstudio/releases/latest/download/PlotStudio-Setup-2026.2.0.sh) | `.deb` / `.sh` | `sudo apt install ./plotstudio_2026.2.0_all.deb` or `bash PlotStudio-Setup-2026.2.0.sh` |
-| **Android** | [**Android Package `.apk`**](https://github.com/A2004-a/plotstudio/releases/latest/download/PlotStudio-2026.2.0-android.apk) | `.apk` | Download and install on Android (offline `WebView` app with file import and export). |
-| **iOS** | [**iOS Unsigned `.ipa`**](https://github.com/A2004-a/plotstudio/releases/latest/download/PlotStudio-2026.2.0-ios-unsigned.ipa) · [Safari Web App](https://a2004-a.github.io/plotstudio/) | `.ipa` / PWA | Sideload `.ipa` via AltStore, Sideloadly, or Xcode; or use **Safari → Share → Add to Home Screen** when hosted on HTTPS. |
+| **Windows** | [**Win64 Setup `.exe`**](https://github.com/A2004-a/plotstudio/releases/latest/download/PlotStudio-Setup-2026.6.0-win64.exe) · [Win32 `.exe`](https://github.com/A2004-a/plotstudio/releases/latest/download/PlotStudio-Setup-2026.6.0-win32.exe) | `.exe` | Run setup to install locally with Desktop &amp; Start Menu shortcuts *(unsigned build: **More info → Run anyway** if prompted)*. |
+| **macOS** | [**macOS Disk Image `.dmg`**](https://github.com/A2004-a/plotstudio/releases/latest/download/PlotStudio-2026.6.0-macOS.dmg) | `.dmg` (Universal `.app`) | Native Cocoa `WKWebView` app (Apple Silicon + Intel). Open `.dmg`, drag **PlotStudio.app** to **Applications**, then right-click **Open** on first launch. |
+| **Linux** | [**Debian / Ubuntu `.deb`**](https://github.com/A2004-a/plotstudio/releases/latest/download/plotstudio_2026.6.0_all.deb) · [Universal `.sh`](https://github.com/A2004-a/plotstudio/releases/latest/download/PlotStudio-Setup-2026.6.0.sh) | `.deb` / `.sh` | `sudo apt install ./plotstudio_2026.6.0_all.deb` or `bash PlotStudio-Setup-2026.6.0.sh` |
+| **Android** | [**Android Package `.apk`**](https://github.com/A2004-a/plotstudio/releases/latest/download/PlotStudio-2026.6.0-android.apk) | `.apk` | Download and install on Android (offline `WebView` app with file import and export). |
+| **iOS** | [**iOS Unsigned `.ipa`**](https://github.com/A2004-a/plotstudio/releases/latest/download/PlotStudio-2026.6.0-ios-unsigned.ipa) · [Safari Web App](https://a2004-a.github.io/plotstudio/) | `.ipa` / PWA | Sideload `.ipa` via AltStore, Sideloadly, or Xcode; or use **Safari → Share → Add to Home Screen** when hosted on HTTPS. |
 
 > [!NOTE]
 > All platform installers and the offline standalone HTML build (`dist/PlotStudio.html`) are published on [GitHub Releases](https://github.com/A2004-a/plotstudio/releases).
@@ -86,6 +89,7 @@ npm run build
 
 # 4. Build native packages (.exe, .deb, .sh, macOS .dmg) and Android .apk
 npm run build:packages
+npm run build:mac       # macOS .dmg only
 npm run build:android
 ```
 
@@ -99,7 +103,7 @@ Launch from VS Code with [.vscode/launch.json](.vscode/launch.json) (`F5`), or d
 | :--- | :--- |
 | `index.html` | Canonical entrypoint working over both `file://` and HTTP |
 | `vendor/` | Offline UMD bundles (`Chart.js`, `PapaParse`, `SheetJS`) |
-| `styles/` | 11 ordered stylesheets (`tokens` → `themes` → `suites` → `ui-polish`) |
+| `styles/` | 12 ordered stylesheets (`tokens` → `themes` → `suites` → `ui-polish`) |
 | `src/core/` | Boot shims, CDN fallback loader, math helpers, and core app runtime |
 | `src/ui/` | MDI windows, menus, command palette, toolbars, docks, export center, Pro Suites |
 | `src/dialogs/` | Peak Analyzer, Export Graph, Plot Details, Axes, Curve Fit, and Error Bars |

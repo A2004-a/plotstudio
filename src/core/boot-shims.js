@@ -1,3 +1,5 @@
+/* layout choice is applied before first paint */(function(){var m='modern';try{m=localStorage.getItem('ps_ui')||m}catch(e){}document.documentElement.dataset.ui=m})();
+;
 /* step 1 perf: background polling timers sleep while the tab is hidden */(function(){var si=window.setInterval;window.setInterval=function(fn,ms){var a=[].slice.call(arguments,2);if(typeof fn!=='function')return si.apply(window,arguments);return si.apply(window,[function(){if(document.hidden&&ms<60000)return;return fn.apply(this,arguments)},ms].concat(a))}})();
 ;
 /* step 4 perf: DOM watchers. Observers that watch a whole subtree (sheet, menus, page) used to run their callback on every

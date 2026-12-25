@@ -313,7 +313,7 @@
           if(o.lColor) tk.color=o.lColor;
           if(o.rot!==undefined&&k==='x'){ tk.minRotation=o.rot; tk.maxRotation=o.rot; }
           const b=s.border=Object.assign({},s.border); if(o.lineShow===false) b.display=false; if(o.lineW) b.width=o.lineW; if(o.lineC) b.color=o.lineC;
-          const g=s.grid=Object.assign({},s.grid); if(o.gridC) g.color=o.gridC; if(o.gridW) g.lineWidth=o.gridW; if(o.gridD&&DASH[o.gridD]) g.borderDash=DASH[o.gridD]; if(o.tickLen!==undefined) g.tickLength=o.tickLen;
+          const g=s.grid=Object.assign({},s.grid); if(o.gridC) g.color=o.gridC; if(o.gridW) g.lineWidth=o.gridW; if(o.gridD&&DASH[o.gridD]) b.dash=DASH[o.gridD]; if(o.tickLen!==undefined) g.tickLength=o.tickLen;
         });
       }catch(e){}
     },

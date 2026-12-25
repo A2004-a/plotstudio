@@ -13,7 +13,7 @@
       }
       const hb = document.getElementById('helpBtn');
       if(hb){
-        hb.textContent = '⌨';
+        hb.textContent = '?';
         hb.title = 'Shortcuts & Help';
         hb.setAttribute('aria-label', 'Shortcuts & Help');
       }
@@ -31,7 +31,7 @@
         db.textContent = m === 'auto' ? '◐' : (m === 'light' ? '☀' : '🌙');
       }
     }
-    if(mb && (window.innerWidth || 1280) > 720){
+    if(mb && (window.innerWidth || 1280) > 720 && document.documentElement.dataset.ui !== 'modern'){
       mb.querySelectorAll('.ps-menu-ovf').forEach(el=>el.classList.remove('ps-menu-ovf'));
       const um = document.getElementById('psUniMoreBtn');
       if(um) um.style.display = 'none';

@@ -47,7 +47,7 @@
 
   /* ---- shared helpers (also used by later steps) ---- */
   const H2=window._psHelpers={
-    cur(){ const f=selFocus||selAnchor; const i=f?f.ci:0; return columns[i]?i:-1; },
+    cur(){ const f=selFocus||selAnchor; const i=f?f.ci:psDefaultCol(); return columns[i]?i:-1; },
     xcol(yi){ if(typeof window.getXColForY==='function'&&columns[yi]&&columns[yi].type!=='X'){ const px=window.getXColForY(yi); return (px>=0&&px!==yi)?px:-1; } let xi=columns.findIndex(c=>c.type==='X'); return xi===yi?-1:xi; },
     xy(yi,xi){ const x=[],y=[],rows=[]; const X=xi>=0?columns[xi]:null; const ex=window._excludedRowIndices;
       for(let r=0;r<numRows;r++){ if(ex&&ex.has(r)) continue; const yv=parseFloat(columns[yi].values[r]); if(isNaN(yv)) continue; let xv=r+1; if(X){ xv=parseFloat(X.values[r]); if(isNaN(xv)) continue; } x.push(xv); y.push(yv); rows.push(r); }

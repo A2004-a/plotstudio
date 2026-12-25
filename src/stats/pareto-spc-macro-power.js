@@ -44,13 +44,14 @@
     niceTicks(0, d.total, Math.max(3, Math.floor(ph / 42))).forEach(t => { const y = Y(t); ctx.strokeStyle = 'rgba(128,128,128,0.22)'; ctx.beginPath(); ctx.moveTo(mg.left, y); ctx.lineTo(mg.left + pw, y); ctx.stroke(); ctx.strokeStyle = ink; ctx.beginPath(); ctx.moveTo(mg.left - 4, y); ctx.lineTo(mg.left, y); ctx.stroke(); ctx.fillStyle = ink; ctx.textAlign = 'right'; ctx.fillText(fmt(t, 4), mg.left - 7, y) });
     for (let p = 0; p <= 100; p += 20) { const y = YP(p); ctx.strokeStyle = ink; ctx.beginPath(); ctx.moveTo(mg.left + pw, y); ctx.lineTo(mg.left + pw + 4, y); ctx.stroke(); ctx.fillStyle = ink; ctx.textAlign = 'left'; ctx.fillText(p + '%', mg.left + pw + 7, y) }
     ctx.strokeStyle = ink; ctx.strokeRect(mg.left + .5, mg.top + .5, pw, ph);
-    const geo = [];
+    const geo = []; let lastR = -1e9; ctx.font = '11px sans-serif';
+    const every = Math.max(1, Math.ceil((rotate ? 15 : Math.max(...it.map(b => ctx.measureText(b.label).width)) + 6) / slot));
     it.forEach((b, i) => {
       const cx = mg.left + slot * (i + .5), x0 = cx - bw / 2, y1 = Y(b.value), y0 = Y(0);
       ctx.fillStyle = i <= d.vitalEnd ? S.vital : S.other; ctx.fillRect(x0, y1, bw, Math.max(1, y0 - y1));
-      if (S.labels) { ctx.fillStyle = ink; ctx.font = '11px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; ctx.fillText(fmt(b.value, S.dec), cx, y1 - 2) }
+      if (S.labels) { ctx.fillStyle = ink; ctx.font = '11px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; const vt = fmt(b.value, S.dec), tw = ctx.measureText(vt).width / 2; if (cx - tw > lastR + 3) { ctx.fillText(vt, cx, y1 - 2); lastR = cx + tw } }
       ctx.fillStyle = ink; ctx.font = '11px sans-serif'; const ly = mg.top + ph + 8;
-      if (rotate) { ctx.save(); ctx.translate(cx, ly); ctx.rotate(-Math.PI / 4); ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; ctx.fillText(b.label, 4, 4); ctx.restore() } else { ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.fillText(b.label, cx, ly) }
+      if (i % every) { } else if (rotate) { ctx.save(); ctx.translate(cx, ly); ctx.rotate(-Math.PI / 4); ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; ctx.fillText(b.label, 4, 4); ctx.restore() } else { ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.fillText(b.label, cx, ly) }
       geo.push({ x0, x1: x0 + bw, b })
     });
     /* threshold line */
@@ -733,6 +734,7 @@
         const p2 = $('pwP2w'); if (p2) p2.style.display = s === 'eff' ? 'none' : '';
         const nl = $('pwNL'); if (nl) nl.textContent = T.per ? 'Sample size per group' : 'Sample size n (pairs / observations)';
       };
+      if (!$('pwT')) return;
       $('pwT').onchange = refresh; $('pwS').onchange = refresh; refresh();
     }, 40);
   }
