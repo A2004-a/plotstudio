@@ -34,14 +34,16 @@
 
 ## Download
 
+**Current version: 2026.6.0** (26 December 2026) · [Release page](https://github.com/A2004-a/plotstudio/releases/tag/v2026.6.0)
+
 | System | File | How to install |
 | :--- | :--- | :--- |
-| **macOS** 11 or later, Apple silicon and Intel | [Disk image `.dmg`](https://github.com/A2004-a/plotstudio/releases/latest/download/PlotStudio-2026.6.0-macOS.dmg) | Open it and drag **PlotStudio** to **Applications**. See the note below for the first launch. |
-| **Windows** | [64-bit `.exe`](https://github.com/A2004-a/plotstudio/releases/latest/download/PlotStudio-Setup-2026.6.0-win64.exe) · [32-bit `.exe`](https://github.com/A2004-a/plotstudio/releases/latest/download/PlotStudio-Setup-2026.6.0-win32.exe) | Run the setup. If Windows warns you, choose **More info → Run anyway**. |
-| **Linux** | [Debian / Ubuntu `.deb`](https://github.com/A2004-a/plotstudio/releases/latest/download/plotstudio_2026.6.0_all.deb) · [Other systems `.sh`](https://github.com/A2004-a/plotstudio/releases/latest/download/PlotStudio-Setup-2026.6.0.sh) | `sudo apt install ./plotstudio_2026.6.0_all.deb` or `bash PlotStudio-Setup-2026.6.0.sh` |
-| **Android** 7 or later | [Package `.apk`](https://github.com/A2004-a/plotstudio/releases/latest/download/PlotStudio-2026.6.0-android.apk) | Open the file and allow the installation. |
-| **iOS** 13 or later | [Unsigned `.ipa`](https://github.com/A2004-a/plotstudio/releases/latest/download/PlotStudio-2026.6.0-ios-unsigned.ipa) | Needs a sideloading tool or Xcode; it is not on the App Store. |
-| **Any browser** | [Single file `PlotStudio.html`](https://github.com/A2004-a/plotstudio/releases/latest/download/PlotStudio.html) | Download it and open it. Nothing to install. |
+| **macOS** 11 or later, Apple silicon and Intel | [PlotStudio 2026.6.0 `.dmg`](https://github.com/A2004-a/plotstudio/releases/latest/download/PlotStudio-2026.6.0-macOS.dmg) | Open it and drag **PlotStudio** to **Applications**. See the note below for the first launch. |
+| **Windows** | [2026.6.0 64-bit `.exe`](https://github.com/A2004-a/plotstudio/releases/latest/download/PlotStudio-Setup-2026.6.0-win64.exe) · [2026.6.0 32-bit `.exe`](https://github.com/A2004-a/plotstudio/releases/latest/download/PlotStudio-Setup-2026.6.0-win32.exe) | Run the setup. If Windows warns you, choose **More info → Run anyway**. |
+| **Linux** | [2026.6.0 Debian / Ubuntu `.deb`](https://github.com/A2004-a/plotstudio/releases/latest/download/plotstudio_2026.6.0_all.deb) · [2026.6.0 other systems `.sh`](https://github.com/A2004-a/plotstudio/releases/latest/download/PlotStudio-Setup-2026.6.0.sh) | `sudo apt install ./plotstudio_2026.6.0_all.deb` or `bash PlotStudio-Setup-2026.6.0.sh` |
+| **Android** 7 or later | [PlotStudio 2026.6.0 `.apk`](https://github.com/A2004-a/plotstudio/releases/latest/download/PlotStudio-2026.6.0-android.apk) | Open the file and allow the installation. |
+| **iOS** 13 or later | [PlotStudio 2026.6.0 unsigned `.ipa`](https://github.com/A2004-a/plotstudio/releases/latest/download/PlotStudio-2026.6.0-ios-unsigned.ipa) | Needs a sideloading tool or Xcode; it is not on the App Store. |
+| **Any browser** | [2026.6.0 single file `PlotStudio.html`](https://github.com/A2004-a/plotstudio/releases/latest/download/PlotStudio.html) | Download it and open it. Nothing to install. |
 
 > [!IMPORTANT]
 > The installers are not signed with a paid developer certificate, so your system may warn you the first time.
