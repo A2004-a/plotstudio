@@ -179,3 +179,7 @@ See the [MCP guide](docs/MCP.md) for setup and the full tool list.
 
 - **Found a bug or have an idea?** [Open an issue](https://github.com/A2004-a/plotstudio/issues) with the steps you took and what you expected.
 - **Want to change the code?** Read the [contributing guide](CONTRIBUTING.md) and the [architecture notes](docs/ARCHITECTURE.md), then run `npm test` before opening a pull request.
+
+## License
+
+[MIT](LICENSE). The bundled libraries keep their own licences: Chart.js and Papa Parse (MIT) and SheetJS (Apache 2.0).
